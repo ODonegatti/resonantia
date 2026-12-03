@@ -1,0 +1,335 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://resonantia.dev/schemas/encounter-chart.v1.schema.json",
+  "title": "RESONANTIA EncounterChart v1",
+  "description": "Contrato oficial determinístico gerado pelo motor PyTorch (/worker) e consumido pelo Web Shell (/web) e Godot 4 (/game).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "track",
+    "analysis",
+    "bpm",
+    "time_signature",
+    "beats",
+    "onsets",
+    "sections",
+    "events"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0",
+      "description": "Versão fixa do contrato EncounterChart."
+    },
+    "track": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["sha256", "title", "artist", "duration_sec", "sample_rate_hz"],
+      "properties": {
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "Hash SHA-256 em hexadecimal minúsculo do arquivo de áudio."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "artist": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "duration_sec": {
+          "type": "number",
+          "exclusiveMinimum": 0.0,
+          "maximum": 3600.0
+        },
+        "sample_rate_hz": {
+          "type": "integer",
+          "minimum": 8000,
+          "maximum": 192000
+        }
+      }
+    },
+    "analysis": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["model_version", "seed", "generated_at"],
+      "properties": {
+        "model_version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "seed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "generated_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
+    "bpm": {
+      "type": "number",
+      "minimum": 30.0,
+      "maximum": 300.0
+    },
+    "time_signature": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["beats_per_bar", "beat_unit"],
+      "properties": {
+        "beats_per_bar": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16
+        },
+        "beat_unit": {
+          "type": "integer",
+          "enum": [2, 4, 8, 16]
+        }
+      }
+    },
+    "beats": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/Beat"
+      }
+    },
+    "onsets": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Onset"
+      }
+    },
+    "sections": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/Section"
+      }
+    },
+    "events": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/EncounterEvent"
+      }
+    }
+  },
+  "$defs": {
+    "Band": {
+      "type": "string",
+      "enum": ["BASS", "MID", "HIGH"]
+    },
+    "SectionType": {
+      "type": "string",
+      "enum": ["CALM", "BUILDUP", "DROP", "COOLDOWN"]
+    },
+    "EventType": {
+      "type": "string",
+      "enum": ["SPAWN_ENEMY", "ENEMY_ATTACK", "ARENA_PULSE", "BOSS_PHASE"]
+    },
+    "EnemyType": {
+      "type": "string",
+      "enum": ["SHARD", "PRISMA", "SERAPH_ROSACEA"]
+    },
+    "UnitInterval": {
+      "type": "number",
+      "minimum": 0.0,
+      "maximum": 1.0
+    },
+    "Beat": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["time_sec", "bar", "beat_in_bar", "strength", "energy"],
+      "properties": {
+        "time_sec": {
+          "type": "number",
+          "minimum": 0.0
+        },
+        "bar": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "beat_in_bar": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16
+        },
+        "strength": {
+          "$ref": "#/$defs/UnitInterval"
+        },
+        "energy": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["bass", "mid", "high"],
+          "properties": {
+            "bass": {
+              "$ref": "#/$defs/UnitInterval"
+            },
+            "mid": {
+              "$ref": "#/$defs/UnitInterval"
+            },
+            "high": {
+              "$ref": "#/$defs/UnitInterval"
+            }
+          }
+        }
+      }
+    },
+    "Onset": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["time_sec", "strength", "band"],
+      "properties": {
+        "time_sec": {
+          "type": "number",
+          "minimum": 0.0
+        },
+        "strength": {
+          "$ref": "#/$defs/UnitInterval"
+        },
+        "band": {
+          "$ref": "#/$defs/Band"
+        }
+      }
+    },
+    "Section": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "type", "start_sec", "end_sec", "intensity"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "type": {
+          "$ref": "#/$defs/SectionType"
+        },
+        "start_sec": {
+          "type": "number",
+          "minimum": 0.0
+        },
+        "end_sec": {
+          "type": "number",
+          "exclusiveMinimum": 0.0
+        },
+        "intensity": {
+          "$ref": "#/$defs/UnitInterval"
+        }
+      }
+    },
+    "EncounterEvent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "time_sec",
+        "telegraph_sec",
+        "type",
+        "angle_deg",
+        "radius_norm",
+        "band",
+        "intensity"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "time_sec": {
+          "type": "number",
+          "minimum": 0.0
+        },
+        "telegraph_sec": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 10.0
+        },
+        "type": {
+          "$ref": "#/$defs/EventType"
+        },
+        "enemy_type": {
+          "oneOf": [
+            { "$ref": "#/$defs/EnemyType" },
+            { "type": "null" }
+          ]
+        },
+        "angle_deg": {
+          "type": "number",
+          "minimum": 0.0,
+          "exclusiveMaximum": 360.0
+        },
+        "radius_norm": {
+          "$ref": "#/$defs/UnitInterval"
+        },
+        "band": {
+          "$ref": "#/$defs/Band"
+        },
+        "intensity": {
+          "$ref": "#/$defs/UnitInterval"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": ["SPAWN_ENEMY", "ENEMY_ATTACK"]
+              }
+            }
+          },
+          "then": {
+            "required": ["enemy_type"],
+            "properties": {
+              "enemy_type": {
+                "$ref": "#/$defs/EnemyType"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "BOSS_PHASE"
+              }
+            }
+          },
+          "then": {
+            "required": ["enemy_type"],
+            "properties": {
+              "enemy_type": {
+                "const": "SERAPH_ROSACEA"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "ARENA_PULSE"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "enemy_type": {
+                "type": "null"
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

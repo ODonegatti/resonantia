@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RESONANTIA — Vitral Gótico Rítmico</title>
+  <meta name="description" content="Arena de combate rítmico em estética Vitral Gótico Luminoso (Godot 4 WebGL2 + PyTorch Audio Engine)." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./css/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Moldura externa em latao com filigrana gotica nos 4 cantos -->
+    <div class="app-frame">
+      <svg class="corner-ornament corner-tl" viewBox="0 0 48 48" aria-hidden="true">
+        <path d="M2 46 V10 C2 5 5 2 10 2 H46 M8 30 C8 16 16 8 30 8 M10 10 L18 18" fill="none" stroke="currentColor" stroke-width="1.4" />
+        <polygon points="10,6 14,10 10,14 6,10" fill="currentColor" />
+      </svg>
+      <svg class="corner-ornament corner-tr" viewBox="0 0 48 48" aria-hidden="true">
+        <path d="M2 46 V10 C2 5 5 2 10 2 H46 M8 30 C8 16 16 8 30 8 M10 10 L18 18" fill="none" stroke="currentColor" stroke-width="1.4" />
+        <polygon points="10,6 14,10 10,14 6,10" fill="currentColor" />
+      </svg>
+      <svg class="corner-ornament corner-bl" viewBox="0 0 48 48" aria-hidden="true">
+        <path d="M2 46 V10 C2 5 5 2 10 2 H46 M8 30 C8 16 16 8 30 8 M10 10 L18 18" fill="none" stroke="currentColor" stroke-width="1.4" />
+        <polygon points="10,6 14,10 10,14 6,10" fill="currentColor" />
+      </svg>
+      <svg class="corner-ornament corner-br" viewBox="0 0 48 48" aria-hidden="true">
+        <path d="M2 46 V10 C2 5 5 2 10 2 H46 M8 30 C8 16 16 8 30 8 M10 10 L18 18" fill="none" stroke="currentColor" stroke-width="1.4" />
+        <polygon points="10,6 14,10 10,14 6,10" fill="currentColor" />
+      </svg>
+
+      <div class="app-grid">
+        <!-- Coluna esquerda: Web Shell Menu -->
+        <aside class="sidebar" aria-label="Menu principal RESONANTIA">
+          <header class="brand-header">
+            <h1 class="brand-title">RESONANTIA</h1>
+            <div class="prism-divider" aria-hidden="true">
+              <span class="prism-line prism-line-left"></span>
+              <span class="prism-gem"></span>
+              <span class="prism-line prism-line-right"></span>
+            </div>
+          </header>
+
+          <nav class="menu-stack" aria-label="Modos de jogo">
+            <button
+              id="btn-play-demo"
+              type="button"
+              class="gothic-btn gothic-btn-primary"
+              disabled
+              aria-describedby="engine-hint"
+            >
+              <span class="btn-diamond btn-diamond-left" aria-hidden="true"></span>
+              <span class="btn-label">PLAY DEMO</span>
+              <span class="btn-diamond btn-diamond-right" aria-hidden="true"></span>
+            </button>
+
+            <button
+              id="btn-upload-track"
+              type="button"
+              class="gothic-btn gothic-btn-muted"
+              disabled
+              title="Disponível na Sprint 4 (Upload MP3/WAV/OGG + Fila Redis)"
+            >
+              <span class="btn-diamond btn-diamond-left" aria-hidden="true"></span>
+              <span class="btn-label">UPLOAD TRACK</span>
+              <span class="btn-diamond btn-diamond-right" aria-hidden="true"></span>
+            </button>
+
+            <button
+              id="btn-calibrate-audio"
+              type="button"
+              class="gothic-btn gothic-btn-muted"
+              disabled
+              title="Disponível na Sprint 5 (Calibração de offset de áudio em ms)"
+            >
+              <span class="btn-diamond btn-diamond-left" aria-hidden="true"></span>
+              <span class="btn-label">CALIBRATE AUDIO</span>
+              <span class="btn-diamond btn-diamond-right" aria-hidden="true"></span>
+            </button>
+
+            <button
+              id="btn-benchmarks"
+              type="button"
+              class="gothic-btn gothic-btn-muted"
+              disabled
+              title="Disponível na Sprint 7–8 (Métricas reais PyTorch CPU + k6)"
+            >
+              <span class="btn-diamond btn-diamond-left" aria-hidden="true"></span>
+              <span class="btn-label">BENCHMARKS</span>
+              <span class="btn-diamond btn-diamond-right" aria-hidden="true"></span>
+            </button>
+
+            <p id="engine-hint" class="engine-hint" role="status" aria-live="polite">
+              Inicializando motor WebGL2...
+            </p>
+          </nav>
+
+          <footer class="sidebar-footer">
+            <div id="mode-pill" class="engine-status-pill" data-mode="static">
+              <span class="status-dot" aria-hidden="true"></span>
+              <span id="mode-pill-text">120 BPM // WEBGL2 &bull; STATIC DEMO</span>
+            </div>
+          </footer>
+        </aside>
+
+        <!-- Coluna direita: Viewport Godot 4 WebGL2 + Barra de Telemetria -->
+        <main class="stage-panel">
+          <div class="canvas-stage" id="canvas-stage">
+            <canvas
+              id="godot-canvas"
+              width="1280"
+              height="720"
+              tabindex="0"
+              aria-label="Arena rítmica RESONANTIA renderizada em Godot 4 WebGL2"
+            >
+              Seu navegador não suporta HTML5 Canvas / WebGL2.
+            </canvas>
+
+            <!-- Overlay de carregamento / erro -->
+            <div id="stage-overlay" class="stage-overlay" role="status" aria-live="polite">
+              <div class="overlay-card">
+                <div class="overlay-crest" aria-hidden="true"></div>
+                <p id="overlay-title" class="overlay-title">CARREGANDO ARENA WEBGL2</p>
+                <p id="overlay-subtitle" class="overlay-subtitle">
+                  Preparando runtime Godot 4 Single-Thread e shader de vitral...
+                </p>
+                <div id="progress-track" class="progress-track" aria-hidden="true">
+                  <div id="progress-fill" class="progress-fill"></div>
+                </div>
+                <p id="progress-label" class="progress-label">0%</p>
+              </div>
+            </div>
+          </div>
+
+          <section class="telemetry-bar" aria-label="Telemetria em tempo real da arena">
+            <div class="telemetry-left">
+              <span id="telemetry-track" class="telemetry-track">SPIKE CATHEDRAL 120 BPM</span>
+            </div>
+
+            <div class="telemetry-center">
+              <div id="section-pill" class="section-pill" data-section="CALM">
+                <span id="telemetry-bar-beat" class="section-pill-bar">BAR 1.1</span>
+                <span id="telemetry-section" class="section-pill-name">SECTION: CALM</span>
+              </div>
+            </div>
+
+            <div class="telemetry-right">
+              <button
+                id="btn-toggle-playback"
+                type="button"
+                class="telemetry-action-btn"
+                disabled
+                title="Pausar ou retomar reprodução (atalho: Espaço)"
+              >
+                <span id="playback-icon" aria-hidden="true">&#9654;</span>
+                <span id="playback-label">PLAY</span>
+              </button>
+              <span class="telemetry-sep" aria-hidden="true">|</span>
+              <span id="telemetry-bridge" class="telemetry-bridge" data-state="loading">
+                JSBRIDGE: LOADING
+              </span>
+            </div>
+          </section>
+        </main>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>
