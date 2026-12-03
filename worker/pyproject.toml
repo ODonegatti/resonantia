@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "resonantia-worker"
+version = "0.1.0"
+description = "RESONANTIA audio analysis worker (PyTorch CPU + Redis Streams)"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "numpy>=2.1.0,<3.0.0",
+    "redis>=5.2.0,<6.0.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.3.0,<9.0.0",
+]
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+addopts = "-ra"

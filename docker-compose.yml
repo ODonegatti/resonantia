@@ -66,6 +66,36 @@ services:
       retries: 10
       start_period: 25s
 
+  worker:
+    build:
+      context: ./worker
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      REDIS_HOST: ${REDIS_HOST:-redis}
+      REDIS_PORT: ${REDIS_PORT:-6379}
+      REDIS_STREAM_KEY: ${REDIS_STREAM_KEY:-resonantia:tracks:stream}
+      REDIS_CONSUMER_GROUP: ${REDIS_CONSUMER_GROUP:-audio-workers}
+      REDIS_DLQ_KEY: ${REDIS_DLQ_KEY:-resonantia:tracks:dlq}
+      WORKER_MODEL_PATH: ${WORKER_MODEL_PATH:-/app/models/resonantia_tcn_v1.pt}
+      WORKER_MAX_RETRIES: ${WORKER_MAX_RETRIES:-3}
+      WORKER_LOG_LEVEL: ${WORKER_LOG_LEVEL:-INFO}
+      TORCH_NUM_THREADS: ${TORCH_NUM_THREADS:-2}
+      OMP_NUM_THREADS: ${TORCH_NUM_THREADS:-2}
+      MKL_NUM_THREADS: ${TORCH_NUM_THREADS:-2}
+      WORKER_READY_FILE: /tmp/worker.ready
+    depends_on:
+      redis:
+        condition: service_healthy
+    networks:
+      - resonantia-net
+    healthcheck:
+      test: ["CMD-SHELL", "test -f /tmp/worker.ready"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+      start_period: 15s
+
 volumes:
   postgres_data:
   redis_data:
