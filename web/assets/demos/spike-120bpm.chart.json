@@ -1,0 +1,154 @@
+{
+  "schema_version": "1.0",
+  "track": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "title": "Spike Cathedral 120 BPM",
+    "artist": "RESONANTIA Demo Fixture",
+    "duration_sec": 16.0,
+    "sample_rate_hz": 22050
+  },
+  "analysis": {
+    "model_version": "spike-fixture-v1",
+    "seed": 5563968333323726863,
+    "generated_at": "2026-12-03T00:00:00Z"
+  },
+  "bpm": 120.0,
+  "time_signature": {
+    "beats_per_bar": 4,
+    "beat_unit": 4
+  },
+  "beats": [
+    { "time_sec": 0.0,  "bar": 1, "beat_in_bar": 1, "strength": 1.0,  "energy": { "bass": 0.45, "mid": 0.30, "high": 0.25 } },
+    { "time_sec": 0.5,  "bar": 1, "beat_in_bar": 2, "strength": 0.65, "energy": { "bass": 0.30, "mid": 0.35, "high": 0.30 } },
+    { "time_sec": 1.0,  "bar": 1, "beat_in_bar": 3, "strength": 0.75, "energy": { "bass": 0.40, "mid": 0.32, "high": 0.28 } },
+    { "time_sec": 1.5,  "bar": 1, "beat_in_bar": 4, "strength": 0.65, "energy": { "bass": 0.32, "mid": 0.36, "high": 0.32 } },
+    { "time_sec": 2.0,  "bar": 2, "beat_in_bar": 1, "strength": 1.0,  "energy": { "bass": 0.50, "mid": 0.35, "high": 0.30 } },
+    { "time_sec": 2.5,  "bar": 2, "beat_in_bar": 2, "strength": 0.65, "energy": { "bass": 0.35, "mid": 0.40, "high": 0.32 } },
+    { "time_sec": 3.0,  "bar": 2, "beat_in_bar": 3, "strength": 0.75, "energy": { "bass": 0.45, "mid": 0.38, "high": 0.34 } },
+    { "time_sec": 3.5,  "bar": 2, "beat_in_bar": 4, "strength": 0.65, "energy": { "bass": 0.38, "mid": 0.42, "high": 0.35 } },
+    { "time_sec": 4.0,  "bar": 3, "beat_in_bar": 1, "strength": 1.0,  "energy": { "bass": 0.60, "mid": 0.50, "high": 0.45 } },
+    { "time_sec": 4.5,  "bar": 3, "beat_in_bar": 2, "strength": 0.70, "energy": { "bass": 0.52, "mid": 0.55, "high": 0.48 } },
+    { "time_sec": 5.0,  "bar": 3, "beat_in_bar": 3, "strength": 0.80, "energy": { "bass": 0.62, "mid": 0.58, "high": 0.52 } },
+    { "time_sec": 5.5,  "bar": 3, "beat_in_bar": 4, "strength": 0.72, "energy": { "bass": 0.56, "mid": 0.62, "high": 0.55 } },
+    { "time_sec": 6.0,  "bar": 4, "beat_in_bar": 1, "strength": 1.0,  "energy": { "bass": 0.70, "mid": 0.66, "high": 0.62 } },
+    { "time_sec": 6.5,  "bar": 4, "beat_in_bar": 2, "strength": 0.75, "energy": { "bass": 0.68, "mid": 0.70, "high": 0.68 } },
+    { "time_sec": 7.0,  "bar": 4, "beat_in_bar": 3, "strength": 0.85, "energy": { "bass": 0.74, "mid": 0.74, "high": 0.75 } },
+    { "time_sec": 7.5,  "bar": 4, "beat_in_bar": 4, "strength": 0.88, "energy": { "bass": 0.78, "mid": 0.78, "high": 0.82 } },
+    { "time_sec": 8.0,  "bar": 5, "beat_in_bar": 1, "strength": 1.0,  "energy": { "bass": 0.96, "mid": 0.85, "high": 0.88 } },
+    { "time_sec": 8.5,  "bar": 5, "beat_in_bar": 2, "strength": 0.85, "energy": { "bass": 0.88, "mid": 0.82, "high": 0.84 } },
+    { "time_sec": 9.0,  "bar": 5, "beat_in_bar": 3, "strength": 0.92, "energy": { "bass": 0.94, "mid": 0.86, "high": 0.86 } },
+    { "time_sec": 9.5,  "bar": 5, "beat_in_bar": 4, "strength": 0.85, "energy": { "bass": 0.86, "mid": 0.84, "high": 0.90 } },
+    { "time_sec": 10.0, "bar": 6, "beat_in_bar": 1, "strength": 1.0,  "energy": { "bass": 0.98, "mid": 0.88, "high": 0.92 } },
+    { "time_sec": 10.5, "bar": 6, "beat_in_bar": 2, "strength": 0.85, "energy": { "bass": 0.90, "mid": 0.84, "high": 0.86 } },
+    { "time_sec": 11.0, "bar": 6, "beat_in_bar": 3, "strength": 0.92, "energy": { "bass": 0.95, "mid": 0.87, "high": 0.89 } },
+    { "time_sec": 11.5, "bar": 6, "beat_in_bar": 4, "strength": 0.86, "energy": { "bass": 0.88, "mid": 0.82, "high": 0.85 } },
+    { "time_sec": 12.0, "bar": 7, "beat_in_bar": 1, "strength": 1.0,  "energy": { "bass": 0.55, "mid": 0.48, "high": 0.42 } },
+    { "time_sec": 12.5, "bar": 7, "beat_in_bar": 2, "strength": 0.65, "energy": { "bass": 0.46, "mid": 0.42, "high": 0.38 } },
+    { "time_sec": 13.0, "bar": 7, "beat_in_bar": 3, "strength": 0.72, "energy": { "bass": 0.48, "mid": 0.40, "high": 0.35 } },
+    { "time_sec": 13.5, "bar": 7, "beat_in_bar": 4, "strength": 0.62, "energy": { "bass": 0.40, "mid": 0.36, "high": 0.32 } },
+    { "time_sec": 14.0, "bar": 8, "beat_in_bar": 1, "strength": 0.90, "energy": { "bass": 0.42, "mid": 0.35, "high": 0.30 } },
+    { "time_sec": 14.5, "bar": 8, "beat_in_bar": 2, "strength": 0.60, "energy": { "bass": 0.34, "mid": 0.30, "high": 0.26 } },
+    { "time_sec": 15.0, "bar": 8, "beat_in_bar": 3, "strength": 0.68, "energy": { "bass": 0.36, "mid": 0.28, "high": 0.24 } },
+    { "time_sec": 15.5, "bar": 8, "beat_in_bar": 4, "strength": 0.55, "energy": { "bass": 0.28, "mid": 0.24, "high": 0.20 } }
+  ],
+  "onsets": [
+    { "time_sec": 0.0,  "strength": 0.85, "band": "BASS" },
+    { "time_sec": 1.0,  "strength": 0.62, "band": "MID" },
+    { "time_sec": 2.0,  "strength": 0.88, "band": "BASS" },
+    { "time_sec": 3.5,  "strength": 0.68, "band": "HIGH" },
+    { "time_sec": 4.0,  "strength": 0.82, "band": "MID" },
+    { "time_sec": 5.5,  "strength": 0.76, "band": "MID" },
+    { "time_sec": 7.0,  "strength": 0.90, "band": "HIGH" },
+    { "time_sec": 8.0,  "strength": 0.98, "band": "BASS" },
+    { "time_sec": 9.0,  "strength": 0.92, "band": "MID" },
+    { "time_sec": 10.0, "strength": 0.96, "band": "BASS" },
+    { "time_sec": 11.0, "strength": 0.89, "band": "HIGH" },
+    { "time_sec": 12.0, "strength": 0.74, "band": "MID" },
+    { "time_sec": 14.0, "strength": 0.66, "band": "HIGH" }
+  ],
+  "sections": [
+    { "id": "sec-01", "type": "CALM",     "start_sec": 0.0,  "end_sec": 4.0,  "intensity": 0.35 },
+    { "id": "sec-02", "type": "BUILDUP",  "start_sec": 4.0,  "end_sec": 8.0,  "intensity": 0.68 },
+    { "id": "sec-03", "type": "DROP",     "start_sec": 8.0,  "end_sec": 12.0, "intensity": 0.95 },
+    { "id": "sec-04", "type": "COOLDOWN", "start_sec": 12.0, "end_sec": 16.0, "intensity": 0.40 }
+  ],
+  "events": [
+    {
+      "id": "evt-001",
+      "time_sec": 1.0,
+      "telegraph_sec": 0.5,
+      "type": "ARENA_PULSE",
+      "enemy_type": null,
+      "angle_deg": 0.0,
+      "radius_norm": 0.5,
+      "band": "BASS",
+      "intensity": 0.55
+    },
+    {
+      "id": "evt-002",
+      "time_sec": 2.0,
+      "telegraph_sec": 0.5,
+      "type": "SPAWN_ENEMY",
+      "enemy_type": "SHARD",
+      "angle_deg": 45.0,
+      "radius_norm": 0.85,
+      "band": "BASS",
+      "intensity": 0.65
+    },
+    {
+      "id": "evt-003",
+      "time_sec": 4.5,
+      "telegraph_sec": 0.5,
+      "type": "SPAWN_ENEMY",
+      "enemy_type": "PRISMA",
+      "angle_deg": 210.0,
+      "radius_norm": 0.80,
+      "band": "MID",
+      "intensity": 0.72
+    },
+    {
+      "id": "evt-004",
+      "time_sec": 6.0,
+      "telegraph_sec": 0.5,
+      "type": "ENEMY_ATTACK",
+      "enemy_type": "PRISMA",
+      "angle_deg": 210.0,
+      "radius_norm": 0.65,
+      "band": "MID",
+      "intensity": 0.78
+    },
+    {
+      "id": "evt-005",
+      "time_sec": 8.0,
+      "telegraph_sec": 1.0,
+      "type": "BOSS_PHASE",
+      "enemy_type": "SERAPH_ROSACEA",
+      "angle_deg": 90.0,
+      "radius_norm": 0.25,
+      "band": "BASS",
+      "intensity": 0.96
+    },
+    {
+      "id": "evt-006",
+      "time_sec": 9.5,
+      "telegraph_sec": 0.5,
+      "type": "ENEMY_ATTACK",
+      "enemy_type": "SERAPH_ROSACEA",
+      "angle_deg": 270.0,
+      "radius_norm": 0.75,
+      "band": "HIGH",
+      "intensity": 0.92
+    },
+    {
+      "id": "evt-007",
+      "time_sec": 12.0,
+      "telegraph_sec": 0.5,
+      "type": "ARENA_PULSE",
+      "enemy_type": null,
+      "angle_deg": 180.0,
+      "radius_norm": 0.40,
+      "band": "MID",
+      "intensity": 0.48
+    }
+  ]
+}
