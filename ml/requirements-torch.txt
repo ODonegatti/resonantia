@@ -1,0 +1,4 @@
+# Instalado exclusivamente do índice oficial CPU da PyTorch (paridade exata com /worker):
+#   pip install --index-url https://download.pytorch.org/whl/cpu -r requirements-torch.txt
+torch==2.6.0
+torchaudio==2.6.0
