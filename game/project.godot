@@ -1,0 +1,31 @@
+; Engine configuration file.
+; Configured for RESONANTIA — Godot 4.7+ (GL Compatibility / WebGL2)
+
+config_version=5
+
+[application]
+
+config/name="RESONANTIA"
+config/description="Arena de combate ritmico em estetica Vitral Gotico Luminoso"
+run/main_scene="res://scenes/arena/SpikeArena.tscn"
+config/features=PackedStringArray("4.7", "GL Compatibility")
+config/icon="res://icon.svg"
+
+[debug]
+
+gdscript/warnings/untyped_declaration=2
+gdscript/warnings/unsafe_property_access=1
+gdscript/warnings/unsafe_method_access=1
+
+[display]
+
+window/size/viewport_width=1280
+window/size/viewport_height=720
+window/stretch/mode="canvas_items"
+window/stretch/aspect="keep"
+
+[rendering]
+
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+environment/defaults/default_clear_color=Color(0.0235294, 0.0235294, 0.0431373, 1)

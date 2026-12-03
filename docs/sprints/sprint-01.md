@@ -3,7 +3,7 @@
 > **Meta da Sprint:** Subir a fundação poliglota no Docker Compose e validar o **maior risco técnico do projeto na Semana 1**: o export Web (Single-Thread / WebGL2) da Godot 4 rodando dentro do Web Shell HTML/CSS/JS, tocando áudio e recebendo um JSON via `JavaScriptBridge`.  
 > **Orçamento estimado:** 12–14h (8 cards de ~1h–1h30)  
 > **Ambiente verificado (Card #1):** Java 21 LTS, Godot 4.7.2, Docker `29.10.1` + Docker Compose `v5.8.1` (engine Linux com 12 CPUs / ~16 GB RAM ativos).  
-> **Próximo card para a próxima sessão:** **Card #6 (Spike Godot 4: Cena Mínima de Vitral Pulsando na Batida)**.
+> **Próximo card para a próxima sessão:** **Card #7 (Spike Crítico: Godot 4 Web Export Embebido no Web Shell + JSBridge)**.
 
 ---
 
@@ -29,7 +29,7 @@
   - *Critérios:* Schema em `docs/contracts/encounter-chart.v1.schema.json` definindo `bpm`, `beats[]`, `onsets[]`, `sections[]` e `events[]` + arquivo `web/assets/demos/spike-120bpm.chart.json` validado.
   - *Estimativa:* 1h
 
-- **Card #6:** `[Game] #06 - Spike Godot 4: Cena Mínima de Vitral Pulsando na Batida` — **[PENDENTE]**
+- **Card #6:** `[Game] #06 - Spike Godot 4: Cena Mínima de Vitral Pulsando na Batida` — **[CONCLUÍDO]**
   - *Critérios:* Projeto Godot 4.7+ em `/game` (Compatibility / WebGL2), cena `SpikeArena.tscn` tocando um áudio de metrônomo 120 BPM e pulsando um polígono de vitral sincronizado ao relógio de áudio + teste headless em `game/tests/`.
   - *Estimativa:* 1h 30m
 
