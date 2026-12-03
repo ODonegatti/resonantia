@@ -3,7 +3,7 @@
 > **Meta da Sprint:** Subir a fundação poliglota no Docker Compose e validar o **maior risco técnico do projeto na Semana 1**: o export Web (Single-Thread / WebGL2) da Godot 4 rodando dentro do Web Shell HTML/CSS/JS, tocando áudio e recebendo um JSON via `JavaScriptBridge`.  
 > **Orçamento estimado:** 12–14h (8 cards de ~1h–1h30)  
 > **Ambiente verificado (Card #1):** Java 21 LTS, Godot 4.7.2, Docker `29.10.1` + Docker Compose `v5.8.1` (engine Linux com 12 CPUs / ~16 GB RAM ativos).  
-> **Próximo card para a próxima sessão:** **Card #3 (Esqueleto Spring Boot 3 / Java 21 + endpoint `/api/health`)**.
+> **Próximo card para a próxima sessão:** **Card #4 (Esqueleto Python 3.12 + PyTorch CPU + Consumo de Redis Stream)**.
 
 ---
 
@@ -17,7 +17,7 @@
   - *Critérios:* `docker-compose.yml` subindo `postgres:16-alpine` e `redis:7-alpine` com volumes persistentes, variáveis via `.env` e `healthcheck` validados via `docker compose ps`.
   - *Estimativa:* 1h
 
-- **Card #3:** `[API] #03 - Esqueleto Spring Boot 3 (Java 21) + Endpoint /api/health` — **[PENDENTE]**
+- **Card #3:** `[API] #03 - Esqueleto Spring Boot 3 (Java 21) + Endpoint /api/health` — **[CONCLUÍDO]**
   - *Critérios:* Projeto Maven em `/api` (com Maven Wrapper `mvnw`/`mvnw.cmd`), `Dockerfile` multi-stage, endpoint `GET /api/health` verificando conectividade com PostgreSQL e Redis + teste unitário JUnit 5 passando.
   - *Estimativa:* 1h 30m
 
