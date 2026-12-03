@@ -14,6 +14,8 @@ const LOOP_WRAP_THRESHOLD_SEC: float = 0.5
 @export var calibration_offset_sec: float = 0.0
 @export var pulse_decay_rate: float = 7.5
 @export var manual_clock_enabled: bool = false
+@export var loop_enabled: bool = true
+@export var use_monotonic_web_clock: bool = true
 
 var chart: EncounterChart = null
 var song_time_sec: float = 0.0
@@ -29,8 +31,12 @@ var loop_count: int = 0
 
 var _audio_player: AudioStreamPlayer = null
 var _last_raw_audio_time: float = 0.0
+var _last_unwrapped_raw: float = 0.0
+var _last_cycle_index: int = 0
 var _has_started_tracking: bool = false
 var _section_initialized: bool = false
+var _web_clock_active: bool = false
+var _web_clock_start_usec: int = 0
 
 
 func _ready() -> void:
@@ -63,8 +69,12 @@ func reset_clock() -> void:
 	current_beat_in_bar = 1
 	loop_count = 0
 	_last_raw_audio_time = 0.0
+	_last_unwrapped_raw = 0.0
+	_last_cycle_index = 0
 	_has_started_tracking = false
 	_section_initialized = false
+	_web_clock_active = false
+	_web_clock_start_usec = 0
 	if chart != null:
 		var initial_sec: Dictionary = chart.get_section_at(0.0)
 		current_section_type = str(initial_sec.get("type", "CALM"))
@@ -74,13 +84,32 @@ func reset_clock() -> void:
 			current_energy = (first_beat["energy"] as Dictionary).duplicate()
 
 
+func notify_playback_started() -> void:
+	_web_clock_start_usec = Time.get_ticks_usec()
+	_web_clock_active = use_monotonic_web_clock and OS.has_feature("web")
+
+
+func notify_playback_stopped() -> void:
+	_web_clock_active = false
+
+
+func is_web_monotonic_clock_active() -> bool:
+	return _web_clock_active
+
+
 func sample_raw_audio_time() -> float:
 	if _audio_player == null or not _audio_player.playing:
 		return _last_raw_audio_time
+	if _web_clock_active:
+		# Na Web Single-Thread (Sample playback), evita o bug upstream do PositionWorklet (delay de 1s no reset)
+		# usando o relogio monotonico de alta precisao ancorado no start do AudioBufferSourceNode.
+		var elapsed_sec: float = float(Time.get_ticks_usec() - _web_clock_start_usec) / 1000000.0
+		var safe_latency: float = clampf(AudioServer.get_output_latency(), 0.0, 0.25)
+		return elapsed_sec - safe_latency
 	var raw_pos: float = _audio_player.get_playback_position()
 	raw_pos += AudioServer.get_time_since_last_mix()
 	raw_pos -= AudioServer.get_output_latency()
-	return maxf(0.0, raw_pos)
+	return raw_pos
 
 
 func _process(delta: float) -> void:
@@ -100,19 +129,47 @@ func update_clock(raw_song_time_sec: float, delta: float) -> void:
 	var safe_delta: float = maxf(delta, 0.0)
 	pulse_value = maxf(0.0, pulse_value * exp(-pulse_decay_rate * safe_delta))
 
-	var normalized_raw: float = maxf(0.0, raw_song_time_sec)
-	if _has_started_tracking and (normalized_raw + LOOP_WRAP_THRESHOLD_SEC) < _last_raw_audio_time:
+	# Pre-roll negativo inicial: aguarda o buffer de latencia de saida atingir t=0.0 nos alto-falantes
+	# para evitar que a batida 0 dispare adiantada e estique o intervalo ate a batida 1.
+	if not _has_started_tracking and (raw_song_time_sec + calibration_offset_sec) < 0.0:
+		song_time_sec = 0.0
+		beat_phase = 0.0
+		return
+
+	var raw_clamped: float = maxf(0.0, raw_song_time_sec)
+	if _has_started_tracking and (raw_clamped + LOOP_WRAP_THRESHOLD_SEC) < _last_unwrapped_raw:
+		# Wrap nativo (Desktop / Stream): posicao de audio voltou do fim para o inicio.
 		loop_count += 1
+		_last_cycle_index = 0
 		current_beat_index = -1
-		_last_raw_audio_time = normalized_raw
+		_last_unwrapped_raw = raw_clamped
+		_last_raw_audio_time = raw_clamped
 		track_looped.emit(loop_count)
-	elif _has_started_tracking and normalized_raw < _last_raw_audio_time:
-		# Evita micro-jitter regressivo entre janelas de mixagem do AudioServer.
-		normalized_raw = _last_raw_audio_time
+	elif _has_started_tracking and raw_clamped < _last_unwrapped_raw:
+		# Evita micro-jitter regressivo entre janelas de mixagem do AudioServer (inclusive na virada do loop).
+		raw_clamped = _last_unwrapped_raw
 	else:
-		_last_raw_audio_time = normalized_raw
+		_last_unwrapped_raw = raw_clamped
 
 	_has_started_tracking = true
+
+	# Na Web Single-Thread (AudioWorklet SamplePlayback), get_playback_position() cresce monotonicamente
+	# mesmo quando o AudioBufferSourceNode faz loop. Aplicamos fmod por ciclo de duracao do chart.
+	var normalized_raw: float = raw_clamped
+	if chart.duration_sec > 0.0 and _should_wrap_loop():
+		var cycle_index: int = int(floor(raw_clamped / chart.duration_sec))
+		if cycle_index > 0:
+			normalized_raw = fmod(raw_clamped, chart.duration_sec)
+		if cycle_index > _last_cycle_index:
+			loop_count += (cycle_index - _last_cycle_index)
+			_last_cycle_index = cycle_index
+			current_beat_index = -1
+			_last_raw_audio_time = normalized_raw
+			track_looped.emit(loop_count)
+		else:
+			_last_raw_audio_time = normalized_raw
+	else:
+		_last_raw_audio_time = normalized_raw
 
 	var effective_time: float = maxf(0.0, normalized_raw + calibration_offset_sec)
 	if chart.duration_sec > 0.0:
@@ -176,3 +233,12 @@ func _update_section() -> void:
 		section_changed.emit(current_section_type, current_section_intensity)
 	else:
 		current_section_intensity = next_intensity
+
+
+func _should_wrap_loop() -> bool:
+	if _audio_player != null and _audio_player.stream != null:
+		if _audio_player.stream is AudioStreamWAV:
+			return (_audio_player.stream as AudioStreamWAV).loop_mode != AudioStreamWAV.LOOP_DISABLED
+		if _audio_player.stream.has_method("has_loop"):
+			return bool(_audio_player.stream.call("has_loop"))
+	return loop_enabled

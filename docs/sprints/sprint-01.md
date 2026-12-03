@@ -3,7 +3,7 @@
 > **Meta da Sprint:** Subir a fundação poliglota no Docker Compose e validar o **maior risco técnico do projeto na Semana 1**: o export Web (Single-Thread / WebGL2) da Godot 4 rodando dentro do Web Shell HTML/CSS/JS, tocando áudio e recebendo um JSON via `JavaScriptBridge`.  
 > **Orçamento estimado:** 12–14h (8 cards de ~1h–1h30)  
 > **Ambiente verificado (Card #1):** Java 21 LTS, Godot 4.7.2, Docker `29.10.1` + Docker Compose `v5.8.1` (engine Linux com 12 CPUs / ~16 GB RAM ativos).  
-> **Próximo card para a próxima sessão:** **Card #7 (Spike Crítico: Godot 4 Web Export Embebido no Web Shell + JSBridge)**.
+> **Próximo card para a próxima sessão:** **Card #8 (Validação GO/NO-GO do Godot Web e Fechamento da Sprint 1)**.
 
 ---
 
@@ -33,7 +33,7 @@
   - *Critérios:* Projeto Godot 4.7+ em `/game` (Compatibility / WebGL2), cena `SpikeArena.tscn` tocando um áudio de metrônomo 120 BPM e pulsando um polígono de vitral sincronizado ao relógio de áudio + teste headless em `game/tests/`.
   - *Estimativa:* 1h 30m
 
-- **Card #7:** `[Web/Game] #07 - Spike Crítico: Godot 4 Web Export Embebido no Web Shell + JSBridge` — **[PENDENTE]**
+- **Card #7:** `[Web/Game] #07 - Spike Crítico: Godot 4 Web Export Embebido no Web Shell + JSBridge` — **[CONCLUÍDO]**
   - *Critérios:* Web Shell inicial em `/web` (esboço visual da tela inicial do `RESONANTIA`) servindo o export Web Single-Thread da Godot via Nginx no Docker Compose, passando o JSON do chart do JS para a Godot via `JavaScriptBridge` com áudio tocando sem travar.
   - *Estimativa:* 2h
 

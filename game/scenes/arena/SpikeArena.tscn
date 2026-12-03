@@ -1,10 +1,11 @@
-[gd_scene load_steps=7 format=3]
+[gd_scene load_steps=8 format=3]
 
 [ext_resource type="Script" path="res://scripts/core/spike_arena.gd" id="1_spike"]
 [ext_resource type="Script" path="res://scripts/audio/rhythm_clock.gd" id="2_clock"]
 [ext_resource type="Script" path="res://scripts/effects/vitral_polygon.gd" id="3_vitral"]
 [ext_resource type="Shader" path="res://shaders/stained_glass_vitral.gdshader" id="4_shader"]
 [ext_resource type="AudioStream" path="res://assets/audio/metronome_120bpm.wav" id="5_audio"]
+[ext_resource type="Script" path="res://scripts/core/web_bridge.gd" id="6_bridge"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_vitral"]
 shader = ExtResource("4_shader")
@@ -38,6 +39,9 @@ stream = ExtResource("5_audio")
 [node name="RhythmClock" type="Node" parent="."]
 script = ExtResource("2_clock")
 audio_player_path = NodePath("../MetronomePlayer")
+
+[node name="WebBridge" type="Node" parent="."]
+script = ExtResource("6_bridge")
 
 [node name="DebugHud" type="CanvasLayer" parent="."]
 

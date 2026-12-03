@@ -1,6 +1,6 @@
 extends SceneTree
 
-## Suite de testes headless do Card #6 (Spike Godot 4: Cena Minima de Vitral Pulsando na Batida).
+## Suite de testes headless dos Cards #6 e #7 (Spike Godot 4 + WebBridge).
 ## Execucao:
 ##   godot_console --headless --audio-driver Dummy --path game --script res://tests/test_spike_arena.gd
 
@@ -14,12 +14,13 @@ func _init() -> void:
 
 
 func _run_all() -> void:
-	print("=== RESONANTIA Godot Headless Test Suite (Card #6) ===")
+	print("=== RESONANTIA Godot Headless Test Suite (Cards #6 & #7) ===")
 	_run_test("project_settings_compatibility_and_main_scene", _test_project_settings)
 	_run_test("metronome_audio_asset_loaded_and_looping", _test_metronome_audio_asset)
 	_run_test("encounter_chart_v1_real_fixture_and_validation", _test_encounter_chart_v1)
 	_run_test("rhythm_clock_120bpm_sync_sections_calibration_and_loop", _test_rhythm_clock)
 	_run_test("spike_arena_scene_instantiation_and_vitral_pulse", _test_spike_arena_scene)
+	_run_test("web_bridge_json_contract_and_headless_safety", _test_web_bridge_contract)
 
 	print("------------------------------------------------------")
 	print("Resumo: %d passaram, %d falharam." % [_passed, _failed])
@@ -137,6 +138,11 @@ func _test_rhythm_clock() -> void:
 		loop_events.append(count)
 	)
 
+	# Pre-roll negativo de latencia (-40ms) nao deve disparar beat 0 adiantado
+	clock.update_clock(-0.04, 0.016)
+	_expect(triggered_beats.is_empty(), "Pre-roll negativo (-0.04s) nao deve disparar beat 0")
+	_expect(clock.current_beat_index == -1, "current_beat_index deve permanecer -1 durante pre-roll")
+
 	# Batida 0 (downbeat t=0.0)
 	clock.update_clock(0.0, 0.016)
 	_expect(triggered_beats.size() == 1 and triggered_beats[0] == 0, "Beat 0 deveria disparar em t=0.0")
@@ -172,11 +178,33 @@ func _test_rhythm_clock() -> void:
 	_expect(triggered_beats.size() == 32, "Todas as 32 batidas deveriam ter disparado (obtido %d)" % triggered_beats.size())
 	_expect(triggered_sections == ["CALM", "BUILDUP", "DROP", "COOLDOWN"], "Transicoes de secao inesperadas: %s" % str(triggered_sections))
 
-	# Wrap-around de loop (15.5s -> 0.02s)
+	# Wrap-around de loop nativo (Desktop: 15.5s -> 0.02s)
 	clock.update_clock(0.02, 0.02)
 	_expect(loop_events.size() == 1 and loop_events[0] == 1, "track_looped deveria emitir loop_count=1")
 	_expect(clock.current_beat_index == 0 and clock.current_bar == 1, "Loop deve reiniciar no beat 0 / compasso 1")
+	_expect(clock.current_section_type == "CALM", "Loop deve retornar para secao CALM")
 	_expect(triggered_beats.size() == 33, "Beat 0 deve redisparar apos o loop")
+
+	# Wrap-around de loop monotonico (Web Single-Thread AudioWorklet: 15.5s -> 16.02s -> 15.995s jitter -> 24.0s -> 32.02s)
+	clock.reset_clock()
+	triggered_beats.clear()
+	loop_events.clear()
+	clock.update_clock(15.5, 0.016)
+	_expect(clock.current_section_type == "COOLDOWN", "Pre-loop monotonico em 15.5s deve ser COOLDOWN")
+	clock.update_clock(16.02, 0.016)
+	_expect(loop_events.size() == 1 and loop_events[0] == 1, "Loop monotonico em 16.02s deve emitir loop_count=1")
+	_expect(clock.current_beat_index == 0 and clock.current_bar == 1 and clock.current_beat_in_bar == 1, "Loop monotonico em 16.02s deve reiniciar em BAR 1.1")
+	_expect(clock.current_section_type == "CALM", "Loop monotonico em 16.02s deve retornar para CALM")
+	_expect(clock.pulse_value >= 0.95, "Vitral deve voltar a pulsar no beat 0 apos loop monotonico")
+	# Micro-jitter regressivo cruzando a fronteira 16.0s nao deve voltar para o fim do ciclo anterior
+	clock.update_clock(15.995, 0.016)
+	_expect(clock.current_beat_index == 0 and clock.current_section_type == "CALM", "Micro-jitter em 15.995s nao deve regredir o ciclo")
+	# Segundo ciclo atinge DROP em 24.0s (16.0 + 8.0)
+	clock.update_clock(24.0, 0.016)
+	_expect(clock.current_section_type == "DROP" and clock.current_bar == 5, "t=24.0s no ciclo 2 deve atingir DROP BAR 5.1")
+	# Terceiro ciclo em 32.02s
+	clock.update_clock(32.02, 0.016)
+	_expect(clock.loop_count == 2 and clock.current_section_type == "CALM" and clock.current_bar == 1, "t=32.02s deve iniciar ciclo 3 em CALM BAR 1.1")
 
 	# Validacao do offset de calibracao (+50ms antecipa batida de 0.50s em raw=0.46s)
 	clock.reset_clock()
@@ -204,6 +232,8 @@ func _test_spike_arena_scene() -> void:
 	root.add_child(arena)
 
 	_expect(arena.metronome_player != null and arena.metronome_player.stream != null, "MetronomePlayer deve possuir stream carregado")
+	_expect(arena.metronome_player.playback_type == AudioServer.PLAYBACK_TYPE_DEFAULT, "MetronomePlayer deve usar PLAYBACK_TYPE_DEFAULT (Sample na Web Single-Thread)")
+	_expect(arena.rhythm_clock.use_monotonic_web_clock, "RhythmClock deve habilitar relogio monotonico na Web para evitar bug de 1s do PositionWorklet")
 	_expect(arena.vitral_polygon != null, "VitralPolygon deve existir na cena")
 	_expect(arena.vitral_polygon.polygon.size() == 16, "VitralPolygon deve possuir 16 vertices")
 	_expect(arena.vitral_polygon.uv.size() == 16, "VitralPolygon deve possuir 16 UVs")
@@ -240,6 +270,64 @@ func _test_spike_arena_scene() -> void:
 	_expect(int(snapshot.get("beat_in_bar", 0)) == 1, "Telemetria em t=8.0 deve reportar beat_in_bar=1")
 	_expect_approx(float(snapshot.get("bpm", 0.0)), 120.0, 0.001, "BPM na telemetria")
 	_expect(arena.vitral_polygon.get_current_pulse() >= 0.95, "Vitral deveria pulsar forte no DROP (t=8.0)")
+
+	root.remove_child(arena)
+	arena.free()
+
+
+func _test_web_bridge_contract() -> void:
+	var packed: Resource = ResourceLoader.load("res://scenes/arena/SpikeArena.tscn")
+	_expect(packed is PackedScene, "Falha ao carregar SpikeArena.tscn para teste de WebBridge")
+	if not (packed is PackedScene):
+		return
+
+	var arena: SpikeArena = (packed as PackedScene).instantiate() as SpikeArena
+	arena.auto_start_audio = false
+	root.add_child(arena)
+
+	_expect(arena.web_bridge != null, "No WebBridge deve existir em SpikeArena.tscn")
+	if arena.web_bridge == null:
+		root.remove_child(arena)
+		arena.free()
+		return
+
+	_expect(not arena.web_bridge.is_web_runtime(), "Em headless, is_web_runtime deve ser false")
+	_expect(not arena.web_bridge.is_registered(), "Em headless, bridge JS nao deve tentar registrar no window")
+
+	# Rejeicao segura de JSON invalido
+	var bad_res: Dictionary = arena.web_bridge.handle_load_chart("{invalido", false)
+	_expect(not bool(bad_res.get("ok", true)), "WebBridge deveria rejeitar JSON malformado")
+	_expect(not str(bad_res.get("error", "")).is_empty(), "WebBridge deveria preencher campo error")
+
+	# Carregamento valido do fixture oficial EncounterChart v1 + auto_start
+	var raw_json: String = _load_spike_fixture_json()
+	var ok_res: Dictionary = arena.web_bridge.handle_load_chart(raw_json, true)
+	_expect(bool(ok_res.get("ok", false)), "WebBridge deveria aceitar fixture oficial: %s" % str(ok_res.get("error", "")))
+	_expect(str(ok_res.get("title", "")) == "Spike Cathedral 120 BPM", "Titulo retornado pela bridge inesperado")
+	_expect_approx(float(ok_res.get("bpm", 0.0)), 120.0, 0.001, "BPM retornado pela bridge")
+	_expect(int(ok_res.get("beats_count", 0)) == 32, "beats_count esperado 32")
+	_expect(int(ok_res.get("sections_count", 0)) == 4, "sections_count esperado 4")
+	_expect(not arena.web_bridge.get_last_result_json().is_empty(), "last_result_json deve ser serializado")
+
+	# Telemetria JSON estruturada apos avanco de secao
+	arena.step_manual_clock(8.0, 0.016)
+	var telemetry_json: String = arena.web_bridge.push_telemetry()
+	var parser: JSON = JSON.new()
+	_expect(parser.parse(telemetry_json) == OK, "Telemetria JSON da WebBridge deve ser JSON valido")
+	if parser.data is Dictionary:
+		var telemetry_dict: Dictionary = parser.data as Dictionary
+		_expect(str(telemetry_dict.get("track_title", "")) == "Spike Cathedral 120 BPM", "track_title na telemetria")
+		_expect(str(telemetry_dict.get("section", "")) == "DROP", "section na telemetria em t=8.0 deve ser DROP")
+		_expect(int(telemetry_dict.get("bar", 0)) == 5, "bar na telemetria em t=8.0 deve ser 5")
+		_expect(bool(telemetry_dict.get("chart_loaded_via_bridge", false)), "chart_loaded_via_bridge deve ser true")
+
+	# Comandos de playback pela bridge
+	var stop_res: Dictionary = arena.web_bridge.handle_playback_command("stop")
+	_expect(bool(stop_res.get("ok", false)), "Comando stop deve retornar ok=true")
+	_expect(not bool(stop_res.get("playing", true)), "Apos stop, playing deve ser false")
+
+	var unknown_res: Dictionary = arena.web_bridge.handle_playback_command("invalid_cmd")
+	_expect(not bool(unknown_res.get("ok", true)), "Comando desconhecido deve retornar ok=false")
 
 	root.remove_child(arena)
 	arena.free()
