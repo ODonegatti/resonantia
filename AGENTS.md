@@ -48,3 +48,11 @@
   - Sem sprites/animações desenhadas à mão, loja, inventário, árvore de skills ou mais de **3 entidades inimigas** (`Shard`, `Prisma` e `Serafim da Rosácea`).
   - Sem multiplayer em tempo real (competição via rankings determinísticos por música).
   - Nunca fabricar/simular resultados de benchmarks k6 ou F1-score do PyTorch: todas as métricas exibidas no site/README devem vir de execuções reais reproduzíveis.
+
+---
+
+## 5. Gerenciamento de Branches & Pull Requests
+- **1 branch por Sprint:** não desenvolver novos cards diretamente na `main`. No início de cada sprint, criar uma nova branch dedicada a partir da `main` (ex.: `sprint/01-fundacao-spike`, `sprint/02-pytorch-tcn`).
+- **Commits incrementais na branch:** cada card entregue e validado com testes deve ser commitado na branch da sprint ativa seguindo **Conventional Commits**.
+- **Pull Request ao fim da Sprint:** ao concluir os cards da sprint, abrir a **Pull Request** da branch da sprint para a `main` para revisão completa do código, arquitetura e testes antes do merge.
+- **Nunca fazer merge automático na `main`:** a criação, análise e aprovação/merge da PR são responsabilidades do autor do projeto ao final de cada sprint.
