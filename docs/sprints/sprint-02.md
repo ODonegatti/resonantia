@@ -3,7 +3,7 @@
 > **Meta da Sprint:** Construir o pipeline reproduzível de áudio (`torchaudio` 22.05 kHz / Log-Mel 80 bandas), treinar uma rede **Conv2D + Dilated TCN** compacta (~300K–500K parâmetros) em Docker CPU sobre **Ballroom + GTZAN Rhythm + gerador sintético**, exportar os pesos autocontidos em **TorchScript (`worker/models/resonantia_tcn_v1.pt`)** e publicar o relatório real de **F1-score (`±70 ms`) e latência CPU**.  
 > **Orçamento estimado:** 14–16h (8 cards de ~1h30–2h30)  
 > **Branch ativa:** `sprint/02-pytorch-tcn` (criada a partir da `main` pós-Sprint 1)  
-> **Próximo card para a próxima sessão:** **Card #2 (`[ML/Data] #02 - Gerador Sintético Determinístico com Ground-Truth Exato em ms`)**.
+> **Próximo card para a próxima sessão:** **Card #3 (`[ML/Data] #03 - Pipeline de Download, Splits Sem Vazamento e Pré-Computação (Ballroom + GTZAN Rhythm)`)**.
 
 ---
 
@@ -23,7 +23,7 @@
   - *Critérios:* `ml/pyproject.toml`, `ml/Dockerfile` (stages `base`, `test`, `train`), `ml/src/data/audio_features.py` decodificando `WAV/MP3/OGG` para `22.05 kHz` mono normalizado + Log-Mel `80` bandas (`n_fft=1024`, `hop_length=256`, `~11.6 ms/frame`) consistente com o Blueprint e `/worker` + testes `pytest` passando.
   - *Estimativa:* 1h 30m
 
-- **Card #2:** `[ML/Data] #02 - Gerador Sintético Determinístico com Ground-Truth Exato em ms` — **[PENDENTE]**
+- **Card #2:** `[ML/Data] #02 - Gerador Sintético Determinístico com Ground-Truth Exato em ms` — **[CONCLUÍDO]**
   - *Critérios:* `ml/src/data/synthetic_generator.py` gerando faixas multi-timbre (kick, snare, hi-hat, bass, acordes/arpejos) em BPMs variados (`70–175 BPM`), compassos `3/4` e `4/4` e variações dinâmicas, emitindo ground-truth exato em ms de `beats`, `downbeats` e `onsets` a partir de seed fixa + testes `pytest` passando.
   - *Estimativa:* 1h 30m
 
