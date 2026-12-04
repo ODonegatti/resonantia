@@ -3,7 +3,7 @@
 > **Meta da Sprint:** Construir o pipeline reproduzível de áudio (`torchaudio` 22.05 kHz / Log-Mel 80 bandas), treinar uma rede **Conv2D + Dilated TCN** compacta (~300K–500K parâmetros) em Docker CPU sobre **Ballroom + GTZAN Rhythm + gerador sintético**, exportar os pesos autocontidos em **TorchScript (`worker/models/resonantia_tcn_v1.pt`)** e publicar o relatório real de **F1-score (`±70 ms`) e latência CPU**.  
 > **Orçamento estimado:** 14–16h (8 cards de ~1h30–2h30)  
 > **Branch ativa:** `sprint/02-pytorch-tcn` (criada a partir da `main` pós-Sprint 1)  
-> **Próximo card para a próxima sessão:** **Card #4 (`[ML/Model] #04 - Arquitetura Conv2D Frontend + Dilated TCN Multi-Head em PyTorch`)**.
+> **Próximo card para a próxima sessão:** **Card #5 (`[ML/Train] #05 - Pipeline de Treino Determinístico, Masked Loss e Data Augmentation`)**.
 
 ---
 
@@ -31,7 +31,7 @@
   - *Critérios:* Scripts reproduzíveis em `ml/src/data/download_datasets.py` e `ml/src/data/prepare_dataset.py` baixando/verificando Ballroom e GTZAN Rhythm (áudio + anotações de `beat`/`downbeat`), gerando `manifest.json` com splits `train/val/test` estratificados por faixa/gênero e pré-computando tensores Log-Mel + alvos com *target widening* e máscaras em `ml/datasets/processed/` + testes `pytest` passando.
   - *Estimativa:* 2h
 
-- **Card #4:** `[ML/Model] #04 - Arquitetura Conv2D Frontend + Dilated TCN Multi-Head em PyTorch` — **[PENDENTE]**
+- **Card #4:** `[ML/Model] #04 - Arquitetura Conv2D Frontend + Dilated TCN Multi-Head em PyTorch` — **[CONCLUÍDO]**
   - *Critérios:* `ml/src/models/tcn.py` implementando `ResonantiaTCN` (~300K–480K parâmetros, entrada `[B, 1, 80, T]`, saída `[B, 3, T]` para `beat/downbeat/onset`, campo receptivo >= 12s via dilatações `1..512`), 100% compatível com `torch.jit.script` para durações arbitrárias e validação de tamanho/parâmetros + testes `pytest` passando.
   - *Estimativa:* 2h
 
