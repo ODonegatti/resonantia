@@ -3,7 +3,7 @@
 > **Meta da Sprint:** Construir o pipeline reproduzível de áudio (`torchaudio` 22.05 kHz / Log-Mel 80 bandas), treinar uma rede **Conv2D + Dilated TCN** compacta (~300K–500K parâmetros) em Docker CPU sobre **Ballroom + GTZAN Rhythm + gerador sintético**, exportar os pesos autocontidos em **TorchScript (`worker/models/resonantia_tcn_v1.pt`)** e publicar o relatório real de **F1-score (`±70 ms`) e latência CPU**.  
 > **Orçamento estimado:** 14–16h (8 cards de ~1h30–2h30)  
 > **Branch ativa:** `sprint/02-pytorch-tcn` (criada a partir da `main` pós-Sprint 1)  
-> **Próximo card para a próxima sessão:** **Card #3 (`[ML/Data] #03 - Pipeline de Download, Splits Sem Vazamento e Pré-Computação (Ballroom + GTZAN Rhythm)`)**.
+> **Próximo card para a próxima sessão:** **Card #4 (`[ML/Model] #04 - Arquitetura Conv2D Frontend + Dilated TCN Multi-Head em PyTorch`)**.
 
 ---
 
@@ -27,7 +27,7 @@
   - *Critérios:* `ml/src/data/synthetic_generator.py` gerando faixas multi-timbre (kick, snare, hi-hat, bass, acordes/arpejos) em BPMs variados (`70–175 BPM`), compassos `3/4` e `4/4` e variações dinâmicas, emitindo ground-truth exato em ms de `beats`, `downbeats` e `onsets` a partir de seed fixa + testes `pytest` passando.
   - *Estimativa:* 1h 30m
 
-- **Card #3:** `[ML/Data] #03 - Pipeline de Download, Splits Sem Vazamento e Pré-Computação (Ballroom + GTZAN Rhythm)` — **[PENDENTE]**
+- **Card #3:** `[ML/Data] #03 - Pipeline de Download, Splits Sem Vazamento e Pré-Computação (Ballroom + GTZAN Rhythm)` — **[CONCLUÍDO]**
   - *Critérios:* Scripts reproduzíveis em `ml/src/data/download_datasets.py` e `ml/src/data/prepare_dataset.py` baixando/verificando Ballroom e GTZAN Rhythm (áudio + anotações de `beat`/`downbeat`), gerando `manifest.json` com splits `train/val/test` estratificados por faixa/gênero e pré-computando tensores Log-Mel + alvos com *target widening* e máscaras em `ml/datasets/processed/` + testes `pytest` passando.
   - *Estimativa:* 2h
 
