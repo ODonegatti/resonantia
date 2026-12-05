@@ -172,6 +172,84 @@
     </div>
   </div>
 
+  <!-- Modal Interativo CALIBRATE AUDIO (Sprint 5 / Card #7) -->
+  <div
+    id="calibration-modal"
+    class="calib-modal-backdrop is-hidden"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="calib-modal-title"
+    aria-hidden="true"
+  >
+    <div class="calib-modal-card">
+      <header class="calib-modal-header">
+        <div>
+          <p class="calib-kicker">RHYTHM SYNC // 120 BPM</p>
+          <h2 id="calib-modal-title" class="calib-title">CALIBRATE AUDIO</h2>
+        </div>
+        <button id="btn-calib-close" type="button" class="calib-close-btn" aria-label="Fechar calibração">
+          &times;
+        </button>
+      </header>
+
+      <p class="calib-desc">
+        Compense o atraso do seu fone, caixa de som ou navegador. Inicie o pulso de 120 BPM e aperte no tempo exato da batida (8 toques), ou ajuste o slider manualmente.
+      </p>
+
+      <div id="calib-gamepad-badge" class="calib-gamepad-badge" data-connected="false">
+        ENTRADA: TECLADO (ESPAÇO) &bull; CLIQUE &bull; PS5 (X / QUADRADO)
+      </div>
+
+      <div class="calib-pad-zone">
+        <div id="calib-pulse-ring" class="calib-pulse-ring" aria-hidden="true"></div>
+        <button id="btn-calib-tap-pad" type="button" class="calib-tap-pad" disabled>
+          <span class="calib-tap-label">TAP ON BEAT</span>
+          <span id="calib-tap-counter" class="calib-tap-counter">0 / 8 BEATS</span>
+        </button>
+      </div>
+
+      <div id="calib-tap-gems" class="calib-tap-gems" aria-label="Progresso das 8 batidas"></div>
+      <p id="calib-tap-feedback" class="calib-tap-feedback" data-tone="neutral">
+        Clique em INICIAR TESTE ou ajuste o slider manualmente.
+      </p>
+
+      <div class="calib-test-actions">
+        <button id="btn-calib-toggle-test" type="button" class="gothic-btn gothic-btn-secondary calib-inline-btn">
+          INICIAR TESTE (8 BEATS)
+        </button>
+      </div>
+
+      <div class="calib-slider-box">
+        <div class="calib-slider-head">
+          <label for="calib-offset-slider" class="calib-slider-label">OFFSET MANUAL (-250 ms a +250 ms)</label>
+          <span id="calib-offset-value" class="calib-offset-value">+0 ms</span>
+        </div>
+        <input
+          id="calib-offset-slider"
+          type="range"
+          min="-250"
+          max="250"
+          step="5"
+          value="0"
+          class="calib-slider"
+        />
+        <div class="calib-slider-ticks" aria-hidden="true">
+          <span>-250 ms (Fone atrasado)</span>
+          <span>0 ms</span>
+          <span>+250 ms</span>
+        </div>
+        <p id="calib-summary" class="calib-summary">Offset atual salvo: +0 ms.</p>
+      </div>
+
+      <footer class="calib-modal-footer">
+        <button id="btn-calib-reset" type="button" class="calib-ghost-btn">RESET (0 MS)</button>
+        <button id="btn-calib-apply" type="button" class="gothic-btn gothic-btn-primary calib-apply-btn">
+          APLICAR &amp; SALVAR
+        </button>
+      </footer>
+    </div>
+  </div>
+
   <script type="module" src="./js/main.js"></script>
 </body>
 </html>

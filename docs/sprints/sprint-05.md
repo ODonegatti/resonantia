@@ -167,9 +167,9 @@ Diferente da Sprint 4 (quase 100% validável por JUnit/Docker/curl), a Sprint 5 
   - *Participação do autor:* Nenhuma (teste nos 4 navegadores acontece no Checkpoint #2).
   - *Estimativa:* 1h 45m
 
-- **Card #7:** `[Web/Calib] #07 - Modal Interativo CALIBRATE AUDIO (Tap-to-Beat Teclado/Mouse/PS5 Gamepad API, Slider -250ms..+250ms e localStorage)` — **[PENDENTE]**
+- **Card #7:** `[Web/Calib] #07 - Modal Interativo CALIBRATE AUDIO (Tap-to-Beat Teclado/Mouse/PS5 Gamepad API, Slider -250ms..+250ms e localStorage)` — **[CONCLUÍDO]**
   - *Critérios:* Habilitar o botão **`CALIBRATE AUDIO`** em `web/index.html` e criar `web/js/calibration-modal.js` + estilos Vitral Gótico em `web/css/styles.css`: ao abrir, pausa a arena e apresenta metrônomo limpo 120 BPM via `AudioEngine` com anel visual pulsante; captura batidas de teste via **teclado (`Espaço`/`Enter`), clique no alvo visual e Controle PS5 (`X`/`Quadrado` via `navigator.getGamepads()`)**, calcula mediana aparada (descartando outliers) após 8 batidas, exibe gráfico/lista simples de desvio em ms, oferece **slider manual `-250 ms` a `+250 ms`** (passo `5 ms`) + `RESET`, persiste em `localStorage["resonantia.calibrationOffsetMs"]`, envia imediatamente via `ResonantiaBridge.setCalibrationOffsetMs(ms)` e reaplica no boot da Godot; exibir badge discreto do offset ativo (ex.: `OFFSET: +15 ms`) na telemetria/sidebar + testes unitários da matemática de mediana/outliers e testes headless de aplicação de offset na `WebBridge`.
-  - *Validação:* `godot_console --headless --audio-driver Dummy --path game --script res://tests/run_all_tests.gd` + validação automatizada do cálculo de calibração.
+  - *Validação:* `test_spike_arena.gd` (**6/6 PASS**) + `run_all_tests.gd` (**18/18 PASS**, zero leaks · `test_card07_calibration_contract.gd` validando convenção de sinal `±ms` no `RhythmJudge` e contrato HTML/JS/PS5 Gamepad API/`localStorage`).
   - *Participação do autor:* Nenhuma ainda (calibração com fone/controle real no Checkpoint #2).
   - *Estimativa:* 1h 45m
 

@@ -18,6 +18,7 @@ import {
   loadSavedOffsetMs,
   saveOffsetMs,
 } from "./calibration-core.js";
+import { initCalibrationModal } from "./calibration-modal.js";
 
 const DEMO_CHART_URL = "./assets/demos/spike-120bpm.chart.json";
 const DEMO_AUDIO_URL = "./assets/demos/spike-120bpm.wav";
@@ -589,6 +590,33 @@ async function init() {
   updateOffsetBadge();
   registerGlobalCallbacks();
   wireControls();
+
+  let wasPlayingBeforeCalib = false;
+  state.calibrationController = initCalibrationModal({
+    audioEngine,
+    getCurrentOffsetMs: () => state.calibrationOffsetMs,
+    onApplyOffset: (offsetMs) => {
+      const saved = applyCalibrationOffsetToGodot(offsetMs, true);
+      setEngineHint(`Calibração salva: ${formatOffsetMs(saved)}.`, "is-ready");
+      return saved;
+    },
+    onOpen: async () => {
+      state.calibrationModalOpen = true;
+      wasPlayingBeforeCalib = audioEngine.isPlaying();
+      if (wasPlayingBeforeCalib) {
+        await pauseArenaSession();
+      }
+    },
+    onClose: async () => {
+      state.calibrationModalOpen = false;
+      if (wasPlayingBeforeCalib && state.demoStarted) {
+        wasPlayingBeforeCalib = false;
+        await resumeArenaSession();
+      } else if (state.demoStarted) {
+        dom.canvas.focus();
+      }
+    },
+  });
 
   const healthPromise = checkApiHealth();
 
