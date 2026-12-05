@@ -3,7 +3,7 @@
 > **Meta da Sprint:** Transformar o esqueleto de `/worker` no motor completo **Audio-to-Encounter** do **RESONANTIA**: decodificar arquivos reais (`MP3/WAV/OGG`) com validação estrita de `SHA-256`, executar a `ResonantiaTCN` TorchScript (`worker/models/resonantia_tcn_v1.pt`, `TORCH_NUM_THREADS=2`) combinada com extração espectral determinística (`BASS/MID/HIGH` + fluxo espectral), sintetizar `EncounterChart JSON v1` 100% determinístico e validado em runtime, persistir em **PostgreSQL 16 (Flyway V1 + `psycopg` v3)** e **Redis 7 (cache `SHA-256` + Pub/Sub pronto para SSE)**, e operar horizontalmente (`--scale worker=4`) com recuperação de órfãos (`XPENDING`/`XAUTOCLAIM`) e Dead-Letter Queue (`resonantia:tracks:dlq`).  
 > **Orçamento estimado:** 14h 30m (8 cards de 1h30–2h30 · dentro da janela de 12–15h do Blueprint)  
 > **Branch ativa:** `sprint/03-audio-encounter` (criada a partir da `main` pós-Sprint 2)  
-> **Status da Sprint 3:** **EM ANDAMENTO (0/8 cards)**
+> **Status da Sprint 3:** **EM ANDAMENTO (1/8 cards)**
 
 ---
 
@@ -61,7 +61,7 @@
 
 ## Backlog da Sprint 3
 
-- **Card #1:** `[Infra/API] #01 - Migration Flyway V1 (Schema Oficial PostgreSQL) e Volume Compartilhado de Uploads` — **[PENDENTE]**
+- **Card #1:** `[Infra/API] #01 - Migration Flyway V1 (Schema Oficial PostgreSQL) e Volume Compartilhado de Uploads` — **[CONCLUÍDO]**
   - *Critérios:* Adicionar `flyway-core` e `flyway-database-postgresql` em `api/pom.xml`, criar `api/src/main/resources/db/migration/V1__initial_schema.sql` com as 4 tabelas oficiais (`tracks`, `analysis_jobs`, `beatmaps` `JSONB`, `runs` + índices compostos e constraints `CHECK`), configurar Flyway em `api/src/main/resources/application.yml` mantendo os testes JUnit 5 isolados passando, adicionar volume `uploads_data:/data/uploads` (`rw` em `api`, `:ro` em `worker`) e envs de PostgreSQL/storage/DLQ no `docker-compose.yml` e `.env.example`.
   - *Validação:* `.\api\mvnw.cmd -f api\pom.xml -B test` + verificação da migration aplicando sem erros no PostgreSQL 16 via Docker Compose.
   - *Estimativa:* 1h 30m

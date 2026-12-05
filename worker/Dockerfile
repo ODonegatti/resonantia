@@ -30,9 +30,11 @@ CMD ["pytest", "-v"]
 
 FROM base AS runtime
 
-RUN groupadd --system resonantia \
-    && useradd --system --gid resonantia --create-home --home-dir /home/resonantia resonantia \
-    && chown -R resonantia:resonantia /app
+RUN groupadd --gid 10001 resonantia \
+    && useradd --uid 10001 --gid 10001 --create-home --home-dir /home/resonantia --shell /usr/sbin/nologin resonantia \
+    && mkdir -p /data/uploads \
+    && chown -R resonantia:resonantia /app /data/uploads \
+    && chmod 755 /data/uploads
 
 USER resonantia
 

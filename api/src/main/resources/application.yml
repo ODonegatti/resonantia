@@ -13,6 +13,14 @@ spring:
       validation-timeout: 1500
       maximum-pool-size: 10
       initialization-fail-timeout: -1
+  flyway:
+    enabled: ${SPRING_FLYWAY_ENABLED:true}
+    locations: classpath:db/migration
+    baseline-on-migrate: false
+    validate-on-migrate: true
+    out-of-order: false
+    connect-retries: 5
+    connect-retries-interval: 2s
   data:
     redis:
       host: ${REDIS_HOST:localhost}
@@ -23,3 +31,5 @@ spring:
 resonantia:
   health:
     db-validation-timeout-seconds: 2
+  storage:
+    audio-dir: ${AUDIO_STORAGE_DIR:/data/uploads}
