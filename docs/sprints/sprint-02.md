@@ -3,7 +3,7 @@
 > **Meta da Sprint:** Construir o pipeline reproduzível de áudio (`torchaudio` 22.05 kHz / Log-Mel 80 bandas), treinar uma rede **Conv2D + Dilated TCN** compacta (~300K–500K parâmetros) em Docker CPU sobre **Ballroom + GTZAN Rhythm + gerador sintético**, exportar os pesos autocontidos em **TorchScript (`worker/models/resonantia_tcn_v1.pt`)** e publicar o relatório real de **F1-score (`±70 ms`) e latência CPU**.  
 > **Orçamento estimado:** 14–16h (8 cards de ~1h30–2h30)  
 > **Branch ativa:** `sprint/02-pytorch-tcn` (criada a partir da `main` pós-Sprint 1)  
-> **Próximo card para a próxima sessão:** **Card #6 (`[ML/Eval] #06 - Peak-Picking Adaptativo, Métrica MIR F1 (±70 ms) e Benchmark de Latência CPU`)**.
+> **Próximo card para a próxima sessão:** **Card #7 (`[ML/Release] #07 - Treino Completo em CPU, Export TorchScript (.pt) e Smoke Load no /worker`)**.
 
 ---
 
@@ -39,7 +39,7 @@
   - *Critérios:* `ml/src/training/losses.py` (masked `BCEWithLogitsLoss` com `pos_weight`), `ml/src/training/dataset.py` (crops aleatórios de 10–12s + SpecAugment/gain) e `ml/src/training/train.py` (seeds fixas, `AdamW` + `CosineAnnealingLR`, gradient clipping, early stopping e salvamento do melhor checkpoint em `ml/checkpoints/`) + smoke test de treino em `pytest`.
   - *Estimativa:* 2h
 
-- **Card #6:** `[ML/Eval] #06 - Peak-Picking Adaptativo, Métrica MIR F1 (±70 ms) e Benchmark de Latência CPU` — **[PENDENTE]**
+- **Card #6:** `[ML/Eval] #06 - Peak-Picking Adaptativo, Métrica MIR F1 (±70 ms) e Benchmark de Latência CPU` — **[CONCLUÍDO]**
   - *Critérios:* `ml/src/eval/postprocess.py` (peak-picking com suavização, limiar calibrável e janela refratária), `ml/src/eval/metrics.py` (Precision/Recall/F1 padrão MIR `±70 ms` para `beat`, `downbeat` e `onset`) e `ml/src/eval/benchmark.py` (latência real em CPU para áudio de 3 min com 1, 2 e 4 threads) + testes `pytest` passando.
   - *Estimativa:* 2h
 
