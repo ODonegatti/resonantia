@@ -3,7 +3,7 @@
 > **Meta da Sprint:** Construir a arena jogável e o combate rítmico base do **RESONANTIA** em `/game` (**Godot 4.7.2 · GL Compatibility / WebGL2 Single-Thread · GDScript estritamente tipado**) integrado ao `/web`: cena principal `CathedralArena.tscn` em perspectiva **Híbrida Top-Down 3/4** (piso circular de vitral inclinado `Y ≈ 0.82`, Rosácea-equalizador translúcida atrás do arco superior, *god-rays* e arcos góticos em paralaxe), **motor de áudio híbrido** (**Web Audio API** no Web Shell com normalização de loudness e relógio de hardware sincronizando a Godot + `AudioStreamPlayer` PCM puro sem QOA no Desktop/Headless), **Cavaleiro Prismático 100% procedural** com suporte unificado **Teclado + Mouse + Controle PS5 DualSense** (`InputMap`), **julgamento rítmico estilo *Hi-Fi RUSH*** (`PERFECT ±45ms`, `GREAT ±90ms`, `OFF-BEAT`), **Eco de Cristal** de treino opcional e modal interativo **`CALIBRATE AUDIO`** no Web Shell (Tap-to-Beat Teclado/Mouse/PS5 + slider `-250ms` a `+250ms` + `localStorage`).  
 > **Orçamento estimado:** 14h 30m (8 cards de 1h30–2h15 · dentro da janela de 12–15h do Blueprint)  
 > **Branch ativa:** `sprint/05-godot-arena-knight` (criada a partir da `main` pós-PR #4 `c165465`)  
-> **Status da Sprint 5:** **PLANEJADA (Setup concluído · pronta para iniciar Card #1)**
+> **Status da Sprint 5:** **EM ANDAMENTO — CHECKPOINT #1 PRONTO (Cards #1–#4 concluídos · Card #5 implementado com 20/20 testes Godot headless passando · aguardando validação presencial no Godot Desktop + Controle PS5 DualSense)**
 
 ---
 
@@ -155,9 +155,9 @@ Diferente da Sprint 4 (quase 100% validável por JUnit/Docker/curl), a Sprint 5 
   - *Participação do autor:* Nenhuma ainda (teste presencial acontece no Card #5).
   - *Estimativa:* 2h 15m
 
-- **Card #5:** `[Game/HUD] #05 - Eco de Cristal (Treino Opcional), HUD Minimalista, Pausa (Options/Esc/P) e CHECKPOINT HUMANO #1 (Desktop + Controle PS5)` — **[PENDENTE]**
+- **Card #5:** `[Game/HUD] #05 - Eco de Cristal (Treino Opcional), HUD Minimalista, Pausa (Options/Esc/P) e CHECKPOINT HUMANO #1 (Desktop + Controle PS5)` — **[IMPLEMENTADO — AGUARDANDO CHECKPOINT #1]**
   - *Critérios:* Criar `game/scripts/combat/training_crystal.gd` (Eco de Cristal opcional alternável via `T` / `Triângulo` que recebe o Golpe Prismático com *hitstop* `35 ms`, *screen-shake* suave e faíscas coloridas, além de pulsar uma onda de treino nos downbeats para testar Dash com *i-frames* e Escudo/*Perfect Parry*); implementar HUD in-canvas enxuto na estética Vitral/Latão (Score, Combo + Multiplicador, Accuracy %, indicador discreto de dispositivo `KEYBOARD+MOUSE` / `GAMEPAD`, estado do Escudo/Parry e overlay de **PAUSA** acionado por `Esc`/`P`/`Options`); conectar `CathedralArena` + `PrismaticKnight` + `RhythmJudge` + `TrainingCrystal` + `WebBridge` v2 e validar via testes headless (`test_cathedral_arena.gd`); **PAUSAR PARA CHECKPOINT HUMANO #1**: autor abre na Godot Desktop, testa visual 3/4, *game feel* e controle **PS5 DualSense** físico, aplicando ajustes finos de tuning solicitados antes de seguir para a camada Web.
-  - *Validação:* `godot_console --headless --audio-driver Dummy --path game --script res://tests/run_all_tests.gd` + **Aprovação presencial do autor (Checkpoint #1)**.
+  - *Validação:* Boot real `godot_console --headless --audio-driver Dummy --path game --quit-after 5` (0 erros) + `test_spike_arena.gd` (**6/6 PASS**) + `run_all_tests.gd` (**14/14 PASS**, zero leaks · `test_card05_crystal_hud_pause.gd` validando Eco de Cristal, ondas `PERFECT_PARRY`/`DODGED`/`HIT`, `ArenaHud` e `PauseOverlay`) — **aguardando aprovação presencial do autor (Checkpoint #1)**.
   - *Participação do autor:* **OBRIGATÓRIA (Checkpoint #1 · ~10–15 min)** — aprovar visual da arena 3/4, *feel* de combate e mapeamento real no controle PS5.
   - *Estimativa:* 1h 30m
 

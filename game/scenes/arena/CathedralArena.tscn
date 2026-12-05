@@ -1,4 +1,4 @@
-[gd_scene load_steps=16 format=3]
+[gd_scene load_steps=18 format=3]
 
 [ext_resource type="Script" path="res://scripts/core/cathedral_arena.gd" id="1_arena"]
 [ext_resource type="Script" path="res://scripts/effects/vitral_polygon.gd" id="2_rosacea"]
@@ -13,6 +13,8 @@
 [ext_resource type="Script" path="res://scripts/combat/rhythm_judge.gd" id="11_judge"]
 [ext_resource type="Script" path="res://scripts/effects/beat_guide_overlay.gd" id="12_guide"]
 [ext_resource type="PackedScene" path="res://scenes/player/PrismaticKnight.tscn" id="13_knight"]
+[ext_resource type="Script" path="res://scripts/combat/training_crystal.gd" id="14_crystal"]
+[ext_resource type="Script" path="res://scripts/ui/arena_hud.gd" id="15_hud"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_rosacea"]
 shader = ExtResource("3_vitral_shader")
@@ -89,6 +91,9 @@ material = SubResource("ShaderMaterial_floor")
 y_sort_enabled = true
 z_index = 0
 
+[node name="TrainingCrystal" type="Node2D" parent="CombatLayer"]
+script = ExtResource("14_crystal")
+
 [node name="PrismaticKnight" parent="CombatLayer" instance=ExtResource("13_knight")]
 
 [node name="GothicParallaxLayer" type="Node2D" parent="."]
@@ -114,3 +119,6 @@ script = ExtResource("11_judge")
 
 [node name="WebBridge" type="Node" parent="."]
 script = ExtResource("10_bridge")
+
+[node name="ArenaHud" type="CanvasLayer" parent="."]
+script = ExtResource("15_hud")

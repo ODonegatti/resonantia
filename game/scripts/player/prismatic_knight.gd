@@ -385,7 +385,7 @@ func _update_aim_from_devices(move_vec: Vector2) -> void:
 		return
 
 	if _use_mouse_aim and get_viewport() != null:
-		var mouse_pos: Vector2 = get_viewport().get_mouse_position()
+		var mouse_pos: Vector2 = get_global_mouse_position()
 		var mouse_logical: Vector2 = geometry.screen_to_logical(mouse_pos)
 		var delta_vec: Vector2 = mouse_logical - logical_pos
 		if delta_vec.length_squared() > 16.0:

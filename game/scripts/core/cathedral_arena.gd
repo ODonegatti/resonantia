@@ -22,6 +22,7 @@ const SHAKE_DECAY_RATE: float = 14.0
 @onready var god_rays_rect: ColorRect = $GodRays as ColorRect
 @onready var arena_floor: ArenaFloor = $ArenaFloor as ArenaFloor
 @onready var combat_layer: Node2D = $CombatLayer as Node2D
+@onready var training_crystal: TrainingCrystal = $CombatLayer/TrainingCrystal as TrainingCrystal
 @onready var knight: PrismaticKnight = $CombatLayer/PrismaticKnight as PrismaticKnight
 @onready var parallax_layer: GothicParallaxLayer = $GothicParallaxLayer as GothicParallaxLayer
 @onready var beat_guide_overlay: BeatGuideOverlay = $BeatGuideOverlay as BeatGuideOverlay
@@ -30,6 +31,7 @@ const SHAKE_DECAY_RATE: float = 14.0
 @onready var rhythm_clock: RhythmClock = $RhythmClock as RhythmClock
 @onready var rhythm_judge: RhythmJudge = $RhythmJudge as RhythmJudge
 @onready var web_bridge: WebBridge = $WebBridge as WebBridge
+@onready var arena_hud: ArenaHud = $ArenaHud as ArenaHud
 
 var geometry: ArenaGeometry = ArenaGeometry.new()
 
@@ -44,6 +46,7 @@ var _player_glow_strength: float = 0.55
 var _shake_strength: float = 0.0
 var _shake_phase: float = 0.0
 var _hitstop_remaining_sec: float = 0.0
+var _resume_input_grace_sec: float = 0.0
 var _input_mode: String = InputBindings.MODE_KEYBOARD_MOUSE
 var _training_crystal_enabled: bool = true
 
@@ -90,8 +93,18 @@ func _ready() -> void:
 	if rhythm_judge != null:
 		rhythm_judge.bind_clock(rhythm_clock)
 
+	if InputBindings.is_gamepad_connected():
+		_input_mode = InputBindings.MODE_GAMEPAD
+
+	if training_crystal != null:
+		training_crystal.setup(geometry)
+		training_crystal.set_crystal_enabled(_training_crystal_enabled)
+		if not training_crystal.training_wave_resolved.is_connected(_on_training_wave_resolved):
+			training_crystal.training_wave_resolved.connect(_on_training_wave_resolved)
+
 	if knight != null:
 		knight.setup(geometry, rhythm_judge)
+		knight.input_mode = _input_mode
 		set_player_focus_logical(knight.logical_pos, knight.get_glow_strength())
 		if not knight.attack_performed.is_connected(_on_knight_attack_performed):
 			knight.attack_performed.connect(_on_knight_attack_performed)
@@ -103,6 +116,14 @@ func _ready() -> void:
 			knight.parry_succeeded.connect(_on_knight_parry_succeeded)
 		if not knight.input_mode_changed.is_connected(_on_knight_input_mode_changed):
 			knight.input_mode_changed.connect(_on_knight_input_mode_changed)
+
+	if arena_hud != null:
+		if not arena_hud.resume_requested.is_connected(_on_hud_resume_requested):
+			arena_hud.resume_requested.connect(_on_hud_resume_requested)
+		if not arena_hud.restart_requested.is_connected(_on_hud_restart_requested):
+			arena_hud.restart_requested.connect(_on_hud_restart_requested)
+		if not arena_hud.toggle_crystal_requested.is_connected(_on_hud_toggle_crystal_requested):
+			arena_hud.toggle_crystal_requested.connect(_on_hud_toggle_crystal_requested)
 
 	_current_accent_color = _color_for_section(rhythm_clock.current_section_type)
 	_display_accent_color = _current_accent_color
@@ -125,17 +146,35 @@ func _exit_tree() -> void:
 		music_player.stop()
 
 
+func _input(event: InputEvent) -> void:
+	if event.is_action_pressed(InputBindings.ACTION_PAUSE):
+		toggle_pause_from_input()
+		get_viewport().set_input_as_handled()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed(InputBindings.ACTION_TOGGLE_CRYSTAL):
+		set_training_crystal_enabled(not _training_crystal_enabled)
+		get_viewport().set_input_as_handled()
+
+
 func _process(delta: float) -> void:
 	var safe_delta: float = maxf(delta, 0.0)
 	if _hitstop_remaining_sec > 0.0:
 		_hitstop_remaining_sec = maxf(0.0, _hitstop_remaining_sec - safe_delta)
+	if _resume_input_grace_sec > 0.0:
+		_resume_input_grace_sec = maxf(0.0, _resume_input_grace_sec - safe_delta)
 
 	if not _is_track_running() and not rhythm_clock.manual_clock_enabled and not rhythm_clock.is_paused:
 		_standby_time_sec += safe_delta
 
+	var combat_frozen: bool = rhythm_clock.is_paused or is_hitstop_active()
 	if knight != null:
-		knight.input_enabled = not rhythm_clock.is_paused and not is_hitstop_active()
+		knight.input_enabled = (not combat_frozen) and (_resume_input_grace_sec <= 0.0)
 		set_player_focus_logical(knight.logical_pos, knight.get_glow_strength())
+
+	if training_crystal != null and not combat_frozen:
+		training_crystal.step_crystal(safe_delta, knight)
 
 	_update_camera_shake(safe_delta)
 	_sync_visuals(safe_delta)
@@ -149,6 +188,10 @@ func start_playback() -> void:
 	if knight != null:
 		knight.reset_to_spawn()
 		set_player_focus_logical(knight.logical_pos, knight.get_glow_strength())
+	if training_crystal != null:
+		training_crystal.reset_state()
+	if arena_hud != null:
+		arena_hud.set_pause_visible(false)
 	_beats_received_count = 0
 	_current_accent_color = _color_for_section(rhythm_clock.current_section_type)
 	_display_accent_color = _current_accent_color
@@ -178,6 +221,10 @@ func stop_playback() -> void:
 func pause_playback() -> void:
 	if not rhythm_clock.is_paused:
 		rhythm_clock.set_paused(true)
+	if knight != null:
+		knight.input_enabled = false
+	if arena_hud != null:
+		arena_hud.set_pause_visible(true)
 	_sync_visuals(0.0)
 	if web_bridge != null:
 		web_bridge.push_telemetry()
@@ -186,9 +233,22 @@ func pause_playback() -> void:
 func resume_playback() -> void:
 	if rhythm_clock.is_paused:
 		rhythm_clock.set_paused(false)
+	if knight != null:
+		knight.input_enabled = true
+	if arena_hud != null:
+		arena_hud.set_pause_visible(false)
 	_sync_visuals(0.0)
 	if web_bridge != null:
 		web_bridge.push_telemetry()
+
+
+func toggle_pause_from_input() -> void:
+	if rhythm_clock.is_paused:
+		resume_playback()
+	else:
+		pause_playback()
+	if web_bridge != null:
+		web_bridge.notify_pause_requested(rhythm_clock.is_paused)
 
 
 func toggle_playback() -> void:
@@ -216,6 +276,11 @@ func sync_external_clock(time_sec: float, playing: bool, duration_sec: float = -
 
 func set_training_crystal_enabled(enabled: bool) -> bool:
 	_training_crystal_enabled = enabled
+	if training_crystal != null:
+		training_crystal.set_crystal_enabled(enabled)
+	_sync_visuals(0.0)
+	if web_bridge != null:
+		web_bridge.push_telemetry()
 	return _training_crystal_enabled
 
 
@@ -289,6 +354,8 @@ func load_chart_from_bridge(json_text: String, auto_start: bool = true) -> Dicti
 func step_manual_clock(raw_song_time_sec: float, delta: float) -> void:
 	rhythm_clock.manual_clock_enabled = true
 	rhythm_clock.update_clock(raw_song_time_sec, delta)
+	if training_crystal != null and not rhythm_clock.is_paused and not is_hitstop_active():
+		training_crystal.step_crystal(delta, knight)
 	_update_camera_shake(delta)
 	_sync_visuals(delta)
 
@@ -347,13 +414,15 @@ func _is_track_running() -> bool:
 func _on_beat_triggered(
 	_beat_index: int,
 	_bar: int,
-	_beat_in_bar: int,
+	beat_in_bar: int,
 	strength: float,
 	_energy: Dictionary
 ) -> void:
 	_beats_received_count += 1
 	if knight != null:
 		knight.pulse_on_beat(strength)
+	if training_crystal != null:
+		training_crystal.on_beat(beat_in_bar, strength)
 	if web_bridge != null:
 		web_bridge.push_telemetry()
 
@@ -370,15 +439,47 @@ func _on_track_finished() -> void:
 
 
 func _on_knight_attack_performed(
-	_origin_logical: Vector2,
-	_aim_dir: Vector2,
-	_reach_px: float,
-	_half_arc_rad: float,
+	origin_logical: Vector2,
+	aim_dir: Vector2,
+	reach_px: float,
+	half_arc_rad: float,
 	judgment: Dictionary
 ) -> void:
+	var grade: String = str(judgment.get("grade", RhythmJudge.GRADE_OFF_BEAT))
 	_emit_knight_judgment_feedback(judgment, "")
-	if str(judgment.get("grade", "")) == RhythmJudge.GRADE_PERFECT:
+	if grade == RhythmJudge.GRADE_PERFECT:
 		add_camera_shake(0.18)
+
+	if training_crystal != null and _training_crystal_enabled:
+		var hit_res: Dictionary = training_crystal.try_receive_attack(
+			origin_logical,
+			aim_dir,
+			reach_px,
+			half_arc_rad,
+			judgment
+		)
+		if bool(hit_res.get("hit", false)):
+			var bonus: int = int(hit_res.get("bonus_score", 0))
+			if rhythm_judge != null and bonus > 0:
+				rhythm_judge.register_hit_bonus(bonus)
+			if knight != null and knight.combat_sfx != null:
+				knight.combat_sfx.play_crystal_hit(grade)
+			if grade == RhythmJudge.GRADE_PERFECT:
+				trigger_hitstop(0.035)
+				add_camera_shake(0.34)
+			elif grade == RhythmJudge.GRADE_GREAT:
+				trigger_hitstop(0.020)
+				add_camera_shake(0.18)
+			if beat_guide_overlay != null:
+				var dmg: int = int(hit_res.get("damage", 0))
+				beat_guide_overlay.spawn_judgment_popup(
+					training_crystal.position,
+					grade,
+					"ON",
+					0.0,
+					"+%d" % dmg
+				)
+
 	if web_bridge != null:
 		web_bridge.push_telemetry()
 
@@ -417,6 +518,34 @@ func _on_knight_input_mode_changed(new_mode: String) -> void:
 	_input_mode = new_mode
 	if web_bridge != null:
 		web_bridge.push_telemetry()
+
+
+func _on_training_wave_resolved(outcome: String) -> void:
+	if beat_guide_overlay == null or knight == null:
+		return
+	if outcome == "DODGED":
+		beat_guide_overlay.spawn_judgment_popup(knight.position, RhythmJudge.GRADE_PERFECT, "ON", 0.0, "DODGE!")
+	elif outcome == "HIT":
+		add_camera_shake(0.24)
+		beat_guide_overlay.spawn_judgment_popup(knight.position, RhythmJudge.GRADE_OFF_BEAT, "ON", 0.0, "WAVE HIT")
+
+
+func _on_hud_resume_requested() -> void:
+	_resume_input_grace_sec = 0.08
+	resume_playback()
+	if web_bridge != null:
+		web_bridge.notify_pause_requested(false)
+
+
+func _on_hud_restart_requested() -> void:
+	_resume_input_grace_sec = 0.08
+	start_playback()
+	if web_bridge != null:
+		web_bridge.notify_pause_requested(false)
+
+
+func _on_hud_toggle_crystal_requested() -> void:
+	set_training_crystal_enabled(not _training_crystal_enabled)
 
 
 func _emit_knight_judgment_feedback(judgment: Dictionary, custom_label: String) -> void:
@@ -523,6 +652,9 @@ func _sync_visuals(delta: float) -> void:
 			geometry.y_scale,
 			delta
 		)
+
+	if arena_hud != null:
+		arena_hud.update_hud(get_telemetry_snapshot())
 
 
 func _color_for_section(section_type: String) -> Color:
