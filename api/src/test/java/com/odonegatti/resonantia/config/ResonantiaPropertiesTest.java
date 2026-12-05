@@ -2,11 +2,11 @@ package com.odonegatti.resonantia.config;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.env.YamlPropertySourceLoader;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.PropertySource;
 import org.springframework.core.io.ClassPathResource;
-import org.springframework.boot.env.YamlPropertySourceLoader;
 
 import java.io.IOException;
 import java.util.List;
@@ -33,6 +33,9 @@ class ResonantiaPropertiesTest {
             assertThat(context).hasNotFailed();
             ResonantiaProperties props = context.getBean(ResonantiaProperties.class);
 
+            assertThat(context.getEnvironment().getProperty("spring.servlet.multipart.file-size-threshold"))
+                    .isEqualTo("2MB");
+
             assertThat(props.health().dbValidationTimeoutSeconds()).isEqualTo(2);
             assertThat(props.storage().audioDir()).isEqualTo("/data/uploads");
             assertThat(props.storage().maxUploadSizeMb()).isEqualTo(20);
@@ -53,6 +56,12 @@ class ResonantiaPropertiesTest {
             assertThat(props.rateLimit().runsPerMinute()).isEqualTo(30);
             assertThat(props.rateLimit().windowSeconds()).isEqualTo(60);
             assertThat(props.rateLimit().trustForwardedFor()).isTrue();
+
+            assertThat(props.leaderboard().defaultPageSize()).isEqualTo(20);
+            assertThat(props.leaderboard().maxPageSize()).isEqualTo(100);
+            assertThat(props.leaderboard().emptySentinelTtlSeconds()).isEqualTo(60L);
+
+            assertThat(props.runs().maxTelemetryBytes()).isEqualTo(16_384);
         });
     }
 
@@ -60,6 +69,26 @@ class ResonantiaPropertiesTest {
     void shouldRejectInvalidRateLimitConfigurationAtStartup() {
         contextRunner
                 .withPropertyValues("resonantia.rate-limit.uploads-per-minute=0")
+                .run(context -> assertThat(context).hasFailed());
+    }
+
+    @Test
+    void shouldRejectSseHeartbeatGreaterOrEqualToTimeout() {
+        contextRunner
+                .withPropertyValues(
+                        "resonantia.sse.timeout-ms=10000",
+                        "resonantia.sse.heartbeat-interval-ms=10000"
+                )
+                .run(context -> assertThat(context).hasFailed());
+    }
+
+    @Test
+    void shouldRejectLeaderboardDefaultPageSizeGreaterThanMax() {
+        contextRunner
+                .withPropertyValues(
+                        "resonantia.leaderboard.default-page-size=150",
+                        "resonantia.leaderboard.max-page-size=100"
+                )
                 .run(context -> assertThat(context).hasFailed());
     }
 

@@ -7,6 +7,7 @@ spring:
   servlet:
     multipart:
       enabled: true
+      file-size-threshold: 2MB
       max-file-size: ${MAX_UPLOAD_SIZE_MB:20}MB
       max-request-size: ${MAX_UPLOAD_REQUEST_MB:22}MB
   mvc:
@@ -58,3 +59,9 @@ resonantia:
     runs-per-minute: ${RATE_LIMIT_RUNS_PER_MIN:30}
     window-seconds: ${RATE_LIMIT_WINDOW_SEC:60}
     trust-forwarded-for: ${RATE_LIMIT_TRUST_FORWARDED_FOR:true}
+  leaderboard:
+    default-page-size: ${LEADERBOARD_DEFAULT_PAGE_SIZE:20}
+    max-page-size: ${LEADERBOARD_MAX_PAGE_SIZE:100}
+    empty-sentinel-ttl-seconds: ${LEADERBOARD_EMPTY_SENTINEL_TTL_SEC:60}
+  runs:
+    max-telemetry-bytes: ${RUNS_MAX_TELEMETRY_BYTES:16384}

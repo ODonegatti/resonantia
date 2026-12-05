@@ -1,6 +1,7 @@
 package com.odonegatti.resonantia.config;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -14,7 +15,9 @@ public record ResonantiaProperties(
         @Valid @NotNull StorageProperties storage,
         @Valid @NotNull RedisProperties redis,
         @Valid @NotNull SseProperties sse,
-        @Valid @NotNull RateLimitProperties rateLimit
+        @Valid @NotNull RateLimitProperties rateLimit,
+        @Valid @NotNull LeaderboardProperties leaderboard,
+        @Valid @NotNull RunsProperties runs
 ) {
     private static final long BYTES_PER_MEGABYTE = 1024L * 1024L;
 
@@ -46,6 +49,10 @@ public record ResonantiaProperties(
             @Min(1000) long timeoutMs,
             @Min(1000) long heartbeatIntervalMs
     ) {
+        @AssertTrue(message = "heartbeatIntervalMs must be strictly less than timeoutMs")
+        public boolean isHeartbeatShorterThanTimeout() {
+            return heartbeatIntervalMs < timeoutMs;
+        }
     }
 
     public record RateLimitProperties(
@@ -54,6 +61,22 @@ public record ResonantiaProperties(
             @Min(1) int runsPerMinute,
             @Min(1) int windowSeconds,
             boolean trustForwardedFor
+    ) {
+    }
+
+    public record LeaderboardProperties(
+            @Min(1) int defaultPageSize,
+            @Min(1) int maxPageSize,
+            @Min(1) long emptySentinelTtlSeconds
+    ) {
+        @AssertTrue(message = "defaultPageSize must be less than or equal to maxPageSize")
+        public boolean isDefaultPageSizeWithinMax() {
+            return defaultPageSize <= maxPageSize;
+        }
+    }
+
+    public record RunsProperties(
+            @Min(256) int maxTelemetryBytes
     ) {
     }
 }
