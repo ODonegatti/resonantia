@@ -3,7 +3,7 @@
 > **Meta da Sprint:** Construir o pipeline reproduzível de áudio (`torchaudio` 22.05 kHz / Log-Mel 80 bandas), treinar uma rede **Conv2D + Dilated TCN** compacta (~300K–500K parâmetros) em Docker CPU sobre **Ballroom + GTZAN Rhythm + gerador sintético**, exportar os pesos autocontidos em **TorchScript (`worker/models/resonantia_tcn_v1.pt`)** e publicar o relatório real de **F1-score (`±70 ms`) e latência CPU**.  
 > **Orçamento estimado:** 14–16h (8 cards de ~1h30–2h30)  
 > **Branch ativa:** `sprint/02-pytorch-tcn` (criada a partir da `main` pós-Sprint 1)  
-> **Próximo card para a próxima sessão:** **Card #7 (`[ML/Release] #07 - Treino Completo em CPU, Export TorchScript (.pt) e Smoke Load no /worker`)**.
+> **Próximo card para a próxima sessão:** **Card #8 (`[Review] #08 - Relatório Real de Métricas (ml/reports/) e Fechamento da Sprint 2`)**.
 
 ---
 
@@ -43,7 +43,7 @@
   - *Critérios:* `ml/src/eval/postprocess.py` (peak-picking com suavização, limiar calibrável e janela refratária), `ml/src/eval/metrics.py` (Precision/Recall/F1 padrão MIR `±70 ms` para `beat`, `downbeat` e `onset`) e `ml/src/eval/benchmark.py` (latência real em CPU para áudio de 3 min com 1, 2 e 4 threads) + testes `pytest` passando.
   - *Estimativa:* 2h
 
-- **Card #7:** `[ML/Release] #07 - Treino Completo em CPU, Export TorchScript (.pt) e Smoke Load no /worker` — **[PENDENTE]**
+- **Card #7:** `[ML/Release] #07 - Treino Completo em CPU, Export TorchScript (.pt) e Smoke Load no /worker` — **[CONCLUÍDO]**
   - *Critérios:* Execução real do treino nos datasets preparados (Ballroom + GTZAN Rhythm + Sintético), calibração de thresholds no split `val`, avaliação no split `test`, export `torch.jit.script` para `worker/models/resonantia_tcn_v1.pt` + `worker/models/resonantia_tcn_v1.meta.json`, teste de paridade numérica eager vs TorchScript (`max_abs_diff < 1e-5`) e teste no `/worker` carregando e inferindo o `.pt` real.
   - *Estimativa:* 2h 30m
 

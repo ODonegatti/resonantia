@@ -180,18 +180,22 @@ def test_prepare_datasets_e2e_anti_leakage_corrupted_dedup_and_weights_only_load
             )
 
     # 2. Mini GTZAN: 2 gêneros x 4 faixas + 1 corrompida (jazz.00054) + 1 duplicata SHA + 1 quase-duplicata
+    # Usa o layout real `gtzan_tempo_beat` (`gtzan_<genre>_<id>.beats`) e inclui arquivos macOS AppleDouble `._*.wav`
     base_samples = np.empty(0, dtype=np.float32)
     for g_idx, genre in enumerate(("blues", "jazz")):
         for i in range(4):
             stem = f"{genre}.{i:05d}"
+            ann_name = f"gtzan_{genre}_{i:05d}.beats" if genre == "blues" else f"{stem}.txt"
             samples, _ = _write_synthetic_wav_and_beats(
                 raw_root / "gtzan" / "audio" / "genres" / genre / f"{stem}.wav",
-                raw_root / "gtzan" / "annotations" / "gtzan_tempo_beat-main" / "beats" / genre / f"{stem}.txt",
+                raw_root / "gtzan" / "annotations" / "gtzan_tempo_beat-main" / "beats" / genre / ann_name,
                 seed=300 + g_idx * 20 + i,
                 bpm=92.0 + g_idx * 30.0 + i * 11.0,
                 time_sig="4/4",
                 duration_sec=3.5,
             )
+            # Simula arquivo macOS AppleDouble (deve ser ignorado silenciosamente)
+            (raw_root / "gtzan" / "audio" / "genres" / genre / f"._{stem}.wav").write_bytes(b"\x00\x05\x16\x07")
             if genre == "blues" and i == 0:
                 base_samples = samples
 

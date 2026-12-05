@@ -337,7 +337,7 @@ def verify_raw_dataset(
     audio_count = 0
     ann_count = 0
     for item in dataset_dir.rglob("*"):
-        if not item.is_file():
+        if not item.is_file() or item.name.startswith("."):
             continue
         suffix = item.suffix.lower()
         if suffix in AUDIO_EXTENSIONS:

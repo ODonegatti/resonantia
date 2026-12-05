@@ -459,6 +459,8 @@ def _index_annotations(dataset_dir: Path) -> dict[str, Path]:
     for item in sorted(dataset_dir.rglob("*")):
         if not item.is_file():
             continue
+        if item.name.startswith("."):
+            continue
         if item.suffix.lower() not in ANNOTATION_EXTENSIONS:
             continue
         if item.stem.lower() in _IGNORED_TEXT_STEMS:
@@ -500,12 +502,19 @@ def _discover_real_pairs(
     for audio_path in sorted(dataset_dir.rglob("*")):
         if not audio_path.is_file():
             continue
+        # Ignora arquivos ocultos/AppleDouble de tarballs macOS (ex.: `._blues.00000.wav`)
+        if audio_path.name.startswith("."):
+            continue
         if audio_path.suffix.lower() not in AUDIO_EXTENSIONS:
             continue
         if "_archives" in {p.lower() for p in audio_path.parts}:
             continue
         stem = audio_path.stem.lower()
         ann_path = ann_index.get(stem)
+        if ann_path is None and dataset == "gtzan":
+            # Layout oficial `TempoBeatDownbeat/gtzan_tempo_beat`: `gtzan_blues_00000.beats`
+            underscored = stem.replace(".", "_")
+            ann_path = ann_index.get(f"gtzan_{underscored}") or ann_index.get(underscored)
         if ann_path is None:
             continue
         genre = _infer_genre(dataset, audio_path)
