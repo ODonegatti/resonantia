@@ -3,7 +3,7 @@
 > **Meta da Sprint:** Implementar o back-end REST e SSE completo em `/api` (**Java 21 + Spring Boot 3.5 + JDBC puro + Flyway + Redis 7 + PostgreSQL 16**): ingestão atômica de áudio (`POST /api/tracks`) com validação binária e deduplicação **SHA-256** em 3 níveis (`cache hit < 25 ms p95` sem I/O redundante em disco), publicação pós-commit em **Redis Streams** (`resonantia:tracks:stream`) com compensação contra *deadlock* de fila, streaming reativo **SSE** thread-safe via Redis Pub/Sub (`GET /api/jobs/{jobId}/stream`), entrega Cache-Aside resiliente de `EncounterChart JSON v1` (`GET /api/tracks/{sha256}/chart`), rankings paginados **zero N+1** com dual-write **PostgreSQL + Redis `ZSET`** atômico via Lua Script (`POST /runs` & `GET /leaderboard`), e **Rate Limiter distribuído** resistente a spoofing de IP (`429 Too Many Requests` + RFC 7807 `ProblemDetail`) — tudo atrás do proxy Nginx configurado e validado contra o pool `--scale worker=4`.  
 > **Orçamento estimado:** 15h 30m (8 cards de 1h30–2h30 · dentro da janela de 14–16h do Blueprint)  
 > **Branch ativa:** `sprint/04-spring-api-scale` (criada a partir da `main` pós-Sprint 3)  
-> **Status da Sprint 4:** **EM ANDAMENTO (1/8 cards concluídos)**
+> **Status da Sprint 4:** **EM ANDAMENTO (2/8 cards concluídos)**
 
 ---
 
@@ -98,9 +98,9 @@ Antes do Card #1, toda a infraestrutura de configuração e contratos de runtime
   - *Validação:* `.\api\mvnw.cmd -f api\pom.xml -B test` (**28/28 PASS** · `byte-buddy-agent` configurado no Surefire)
   - *Estimativa:* 1h 45m
 
-- **Card #2:** `[API/Store] #02 - Repositórios JDBC Indexados (Zero N+1), Armazenamento Atômico POSIX em `/data/uploads` e Verificação SQL em PG 16` — **[PENDENTE]**
+- **Card #2:** `[API/Store] #02 - Repositórios JDBC Indexados (Zero N+1), Armazenamento Atômico POSIX em `/data/uploads` e Verificação SQL em PG 16` — **[CONCLUÍDO]**
   - *Critérios:* Implementar `TrackRepository`, `AnalysisJobRepository`, `BeatmapRepository` e `RunRepository` sobre `JdbcClient` com SQL explícito, `ON CONFLICT` idempotente, `DISTINCT ON (player_tag)` indexado por `idx_runs_track_player_best`, paginação zero N+1 e marcação compensatória `markFailed`; implementar `AudioStorageService` com 2 estágios (`inspectAndHash` em streaming sem disco para o fast-path de cache hit + `storeAtomically` gravando em `.tmp/<uuid>.tmp`, bloqueando *path traversal*, promovendo via `Files.move(..., ATOMIC_MOVE, REPLACE_EXISTING)` para caminho **POSIX `/`** `<sha2>/<sha256>.<ext>` com limpeza em `finally` e varredura de órfãos `.tmp` no startup); executar testes unitários (`@TempDir` + mocks `JdbcClient`) e checkpoint rápido de aplicação da `V2` + `EXPLAIN` das queries SQL contra o PostgreSQL 16 do Docker Compose.
-  - *Validação:* `.\api\mvnw.cmd -f api\pom.xml -B test` + verificação `V1/V2` e `EXPLAIN` no PostgreSQL 16.
+  - *Validação:* `.\api\mvnw.cmd -f api\pom.xml -B test` (**37/37 PASS**) + PostgreSQL 16 (`V1`/`V2` `success=t`, `uq_analysis_jobs_active_track_OK`, `EXPLAIN` confirmado com `Index Scan using idx_runs_track_player_best` após `CAST(:sha256 AS CHAR(64))` + `api` `(healthy)` no Docker Compose)
   - *Estimativa:* 2h
 
 - **Card #3:** `[API/Ingest] #03 - Ingestão `POST /api/tracks`, Deduplicação `SHA-256` Zero-Disco e Publicação Pós-Commit em Redis Streams` — **[PENDENTE]**

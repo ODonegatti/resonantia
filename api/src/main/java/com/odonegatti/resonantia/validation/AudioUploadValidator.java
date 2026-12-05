@@ -3,6 +3,7 @@ package com.odonegatti.resonantia.validation;
 import com.odonegatti.resonantia.config.ResonantiaProperties;
 import com.odonegatti.resonantia.exception.UnsupportedAudioMediaException;
 import com.odonegatti.resonantia.model.AudioFormat;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.multipart.MultipartFile;
@@ -24,6 +25,7 @@ public class AudioUploadValidator {
 
     private final long maxUploadSizeBytes;
 
+    @Autowired
     public AudioUploadValidator(ResonantiaProperties properties) {
         this(properties.storage().maxUploadSizeBytes());
     }
