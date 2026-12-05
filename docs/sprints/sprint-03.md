@@ -3,7 +3,7 @@
 > **Meta da Sprint:** Transformar o esqueleto de `/worker` no motor completo **Audio-to-Encounter** do **RESONANTIA**: decodificar arquivos reais (`MP3/WAV/OGG`) com validação estrita de `SHA-256`, executar a `ResonantiaTCN` TorchScript (`worker/models/resonantia_tcn_v1.pt`, `TORCH_NUM_THREADS=2`) combinada com extração espectral determinística (`BASS/MID/HIGH` + fluxo espectral), sintetizar `EncounterChart JSON v1` 100% determinístico e validado em runtime, persistir em **PostgreSQL 16 (Flyway V1 + `psycopg` v3)** e **Redis 7 (cache `SHA-256` + Pub/Sub pronto para SSE)**, e operar horizontalmente (`--scale worker=4`) com recuperação de órfãos (`XPENDING`/`XAUTOCLAIM`) e Dead-Letter Queue (`resonantia:tracks:dlq`).  
 > **Orçamento estimado:** 14h 30m (8 cards de 1h30–2h30 · dentro da janela de 12–15h do Blueprint)  
 > **Branch ativa:** `sprint/03-audio-encounter` (criada a partir da `main` pós-Sprint 2)  
-> **Status da Sprint 3:** **EM ANDAMENTO (6/8 cards)**
+> **Status da Sprint 3:** **EM ANDAMENTO (7/8 cards)**
 
 ---
 
@@ -91,8 +91,9 @@
   - *Validação:* `docker build --target test -t resonantia-worker:test ./worker` + `docker run --rm resonantia-worker:test pytest -v` (`68/68 PASS`).
   - *Estimativa:* 2h
 
-- **Card #7:** `[Worker/Pipeline] #07 - Orquestração End-to-End do Worker e CLI Offline para Pré-Geração de Demos` — **[PENDENTE]**
+- **Card #7:** `[Worker/Pipeline] #07 - Orquestração End-to-End do Worker e CLI Offline para Pré-Geração de Demos` — **[CONCLUÍDO]**
   - *Critérios:* Implementar `worker/src/resonantia_worker/pipeline.py` ligando `decoder → LoadedTCNModel → spectral → postprocess/structure → generator/validator → postgres_repo + redis_store` com logs estruturados (`worker_id`, `job_id`, `sha256`, tempos por etapa); atualizar `worker/src/resonantia_worker/main.py` carregando `resonantia_tcn_v1.pt` uma única vez no startup antes de tocar `/tmp/worker.ready` e substituindo `handle_skeleton_job`; adicionar subcomando CLI `python -m resonantia_worker generate-chart <input> --output <out.chart.json>` para gerar charts offline (base das demos CC0 da Sprint 7) + testes `pytest` E2E do pipeline e da CLI.
+  - *Validação:* `docker build --target test -t resonantia-worker:test ./worker` + `docker run --rm resonantia-worker:test pytest -v` (`70/70 PASS`) + entrypoint `resonantia-worker:runtime` validado.
   - *Estimativa:* 1h 30m
 
 - **Card #8:** `[Review] #08 - Validação Integrada Multi-Worker (--scale worker=4) no Docker Compose e Fechamento da Sprint 3` — **[PENDENTE]**

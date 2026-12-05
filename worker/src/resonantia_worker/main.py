@@ -1,37 +1,79 @@
-"""Ponto de entrada principal do worker Python/PyTorch do RESONANTIA."""
+"""Ponto de entrada principal e CLI offline do worker Python/PyTorch do RESONANTIA."""
 
 from __future__ import annotations
 
 import argparse
-import logging
+import json
 import signal
 import sys
 import threading
 from collections.abc import Sequence
+from pathlib import Path
 from types import FrameType
 
 import redis
 
 from resonantia_worker.config import WorkerConfig
 from resonantia_worker.logging_utils import configure_logging
-from resonantia_worker.model.runtime import (
-    SmokeInferenceResult,
-    configure_torch_cpu,
-    run_smoke_inference,
-)
-from resonantia_worker.queue.stream_consumer import RedisStreamConsumer, StreamJob
+from resonantia_worker.model.runtime import configure_torch_cpu
+from resonantia_worker.model.tcn_loader import load_tcn_model
+from resonantia_worker.pipeline import AudioAnalysisPipeline, generate_chart_from_file
+from resonantia_worker.queue.dlq import DeadLetterPublisher
+from resonantia_worker.queue.stream_consumer import RedisStreamConsumer
+from resonantia_worker.storage.postgres_repo import PostgresRepository
+from resonantia_worker.storage.redis_store import RedisJobStore
 
 
 def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
-    """Interpreta argumentos de linha de comando do worker."""
+    """Interpreta argumentos de linha de comando do worker e subcomando `generate-chart`."""
     parser = argparse.ArgumentParser(
         prog="resonantia_worker",
-        description="Worker de análise musical em PyTorch CPU do RESONANTIA",
+        description="Worker de análise musical em PyTorch CPU e gerador CLI do RESONANTIA",
     )
     parser.add_argument(
         "--once",
         action="store_true",
         help="Executa apenas uma tentativa de leitura/processamento no Redis Stream e encerra.",
+    )
+    subparsers = parser.add_subparsers(dest="command")
+
+    gen_parser = subparsers.add_parser(
+        "generate-chart",
+        help="Executa análise offline de um arquivo MP3/WAV/OGG e grava EncounterChart JSON v1.",
+    )
+    gen_parser.add_argument(
+        "input",
+        help="Caminho do arquivo de áudio de entrada (MP3, WAV ou OGG).",
+    )
+    gen_parser.add_argument(
+        "--output",
+        required=True,
+        help="Caminho do arquivo .chart.json de saída.",
+    )
+    gen_parser.add_argument(
+        "--title",
+        default="Untitled Track",
+        help="Título da faixa gravado no bloco `track.title`.",
+    )
+    gen_parser.add_argument(
+        "--artist",
+        default="Unknown Artist",
+        help="Artista da faixa gravado no bloco `track.artist`.",
+    )
+    gen_parser.add_argument(
+        "--model",
+        default=None,
+        help="Caminho opcional do modelo TorchScript (.pt). Padrão: WORKER_MODEL_PATH.",
+    )
+    gen_parser.add_argument(
+        "--generated-at",
+        default=None,
+        help="Timestamp ISO-8601 UTC opcional para geração 100%% reprodutível.",
+    )
+    gen_parser.add_argument(
+        "--pretty",
+        action="store_true",
+        help="Formata o JSON de saída com indentação legível.",
     )
     return parser.parse_args(argv)
 
@@ -48,37 +90,44 @@ def create_redis_client(config: WorkerConfig) -> redis.Redis:
     )
 
 
-def handle_skeleton_job(job: StreamJob, logger: logging.Logger) -> SmokeInferenceResult:
-    """Handler esqueleto da Sprint 1: executa inferência smoke determinística em PyTorch CPU.
+def run_generate_chart_cli(args: argparse.Namespace, config: WorkerConfig) -> int:
+    """Executa subcomando offline `generate-chart` sem depender de Redis ou PostgreSQL."""
+    configure_torch_cpu(config.torch_num_threads)
+    model_path = Path(args.model) if args.model else Path(config.model_path)
+    loaded_model = load_tcn_model(model_path, verify_sha256=True)
 
-    Na Sprint 3, será substituído pelo pipeline completo de decodificação de áudio,
-    inferência da TCN treinada, geração do EncounterChart JSON v1 e persistência no PostgreSQL.
-    """
-    result = run_smoke_inference(job.track_sha256)
-    logger.info(
-        "Inferência smoke PyTorch CPU concluída",
-        extra={
-            "event": "skeleton_inference_completed",
-            "job_id": job.job_id,
-            "stream_id": job.message_id,
-            "sha256": job.track_sha256,
-            "seed": result.seed,
-            "mel_bins": result.mel_bins,
-            "frames": result.frames,
-            "mean_energy": result.mean_energy,
-            "fingerprint": result.fingerprint,
-        },
+    output = generate_chart_from_file(
+        Path(args.input),
+        loaded_model=loaded_model,
+        storage_dir=None,
+        expected_sha256=None,
+        title=str(args.title),
+        artist=str(args.artist),
+        generated_at=args.generated_at,
     )
-    return result
+
+    out_path = Path(args.output)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    if args.pretty:
+        rendered = json.dumps(output.chart, ensure_ascii=False, indent=2) + "\n"
+    else:
+        rendered = output.chart_json + "\n"
+    out_path.write_text(rendered, encoding="utf-8")
+    return 0
 
 
 def run_worker(config: WorkerConfig, *, once: bool = False) -> int:
-    """Inicializa runtime PyTorch CPU, conecta ao Redis Stream e inicia o consumo."""
+    """Carrega modelo TCN, conecta ao PostgreSQL/Redis Stream e inicia o loop de consumo."""
     logger = configure_logging(config.log_level, config.worker_id)
     runtime_info = configure_torch_cpu(config.torch_num_threads)
 
+    loaded_model = load_tcn_model(config.model_path, verify_sha256=True)
+    model_version = (
+        loaded_model.metadata.model_version if loaded_model.metadata is not None else "unknown"
+    )
+
     logger.info(
-        "Worker RESONANTIA inicializado",
+        "Worker RESONANTIA inicializado com modelo TorchScript carregado",
         extra={
             "event": "worker_starting",
             "torch_version": runtime_info.torch_version,
@@ -86,9 +135,13 @@ def run_worker(config: WorkerConfig, *, once: bool = False) -> int:
             "device": runtime_info.device,
             "cuda_available": runtime_info.cuda_available,
             "num_threads": runtime_info.num_threads,
+            "model_path": config.model_path,
+            "model_version": model_version,
+            "model_sha256": loaded_model.model_sha256,
             "stream_key": config.redis_stream_key,
             "consumer_group": config.redis_consumer_group,
-            "model_path": config.model_path,
+            "dlq_key": config.redis_dlq_key,
+            "audio_storage_dir": str(config.audio_storage_dir),
         },
     )
 
@@ -105,12 +158,30 @@ def run_worker(config: WorkerConfig, *, once: bool = False) -> int:
     signal.signal(signal.SIGTERM, _request_shutdown)
 
     redis_client = create_redis_client(config)
+    postgres_repo = PostgresRepository(config.postgres_conninfo, logger=logger)
+    redis_store = RedisJobStore(
+        redis_client,
+        chart_cache_ttl_sec=config.chart_cache_ttl_sec,
+    )
+    dlq_publisher = DeadLetterPublisher(redis_client, dlq_key=config.redis_dlq_key)
+    pipeline = AudioAnalysisPipeline(
+        loaded_model=loaded_model,
+        storage_dir=config.audio_storage_dir,
+        postgres_repo=postgres_repo,
+        redis_store=redis_store,
+        worker_id=config.worker_id,
+        logger=logger,
+    )
     consumer = RedisStreamConsumer(
         redis_client,
         stream_key=config.redis_stream_key,
         consumer_group=config.redis_consumer_group,
         worker_id=config.worker_id,
         block_ms=config.block_ms,
+        claim_min_idle_ms=config.claim_min_idle_ms,
+        max_retries=config.max_retries,
+        dlq_publisher=dlq_publisher,
+        on_terminal_failure=pipeline.handle_terminal_failure,
         logger=logger,
     )
 
@@ -125,13 +196,10 @@ def run_worker(config: WorkerConfig, *, once: bool = False) -> int:
             extra={"event": "worker_ready", "ready_file": str(config.ready_file)},
         )
 
-        def _job_handler(job: StreamJob) -> None:
-            handle_skeleton_job(job, logger)
-
         if once:
-            consumer.process_once(_job_handler)
+            consumer.process_once(lambda job: pipeline.process_job(job))
         else:
-            consumer.run_forever(_job_handler, stop_event)
+            consumer.run_forever(lambda job: pipeline.process_job(job), stop_event)
     finally:
         config.ready_file.unlink(missing_ok=True)
         redis_client.close()
@@ -144,6 +212,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     """Entrypoint CLI do worker."""
     args = parse_args(argv)
     config = WorkerConfig.from_env()
+    if args.command == "generate-chart":
+        return run_generate_chart_cli(args, config)
     return run_worker(config, once=bool(args.once))
 
 
