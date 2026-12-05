@@ -3,7 +3,7 @@
 > **Meta da Sprint:** Transformar o esqueleto de `/worker` no motor completo **Audio-to-Encounter** do **RESONANTIA**: decodificar arquivos reais (`MP3/WAV/OGG`) com validação estrita de `SHA-256`, executar a `ResonantiaTCN` TorchScript (`worker/models/resonantia_tcn_v1.pt`, `TORCH_NUM_THREADS=2`) combinada com extração espectral determinística (`BASS/MID/HIGH` + fluxo espectral), sintetizar `EncounterChart JSON v1` 100% determinístico e validado em runtime, persistir em **PostgreSQL 16 (Flyway V1 + `psycopg` v3)** e **Redis 7 (cache `SHA-256` + Pub/Sub pronto para SSE)**, e operar horizontalmente (`--scale worker=4`) com recuperação de órfãos (`XPENDING`/`XAUTOCLAIM`) e Dead-Letter Queue (`resonantia:tracks:dlq`).  
 > **Orçamento estimado:** 14h 30m (8 cards de 1h30–2h30 · dentro da janela de 12–15h do Blueprint)  
 > **Branch ativa:** `sprint/03-audio-encounter` (criada a partir da `main` pós-Sprint 2)  
-> **Status da Sprint 3:** **EM ANDAMENTO (3/8 cards)**
+> **Status da Sprint 3:** **EM ANDAMENTO (4/8 cards)**
 
 ---
 
@@ -76,8 +76,9 @@
   - *Validação:* `docker build --target test -t resonantia-worker:test ./worker` + `docker run --rm resonantia-worker:test pytest -v` (`53/53 PASS`) + paridade exata de peak-picking `/worker` vs `/ml` (`max_diff = 0.0`) + contrato (`9/9 PASS`).
   - *Estimativa:* 2h
 
-- **Card #4:** `[Worker/Chart] #04 - Sintetizador Determinístico de EncounterChart JSON v1 e Validador de Contrato` — **[PENDENTE]**
+- **Card #4:** `[Worker/Chart] #04 - Sintetizador Determinístico de EncounterChart JSON v1 e Validador de Contrato` — **[CONCLUÍDO]**
   - *Critérios:* Implementar `worker/src/resonantia_worker/chart/generator.py` (coreografia determinística semeada por `seed_from_sha256(sha256)` gerando `ARENA_PULSE`, `SPAWN_ENEMY`, `ENEMY_ATTACK` e `BOSS_PHASE` apenas para `SHARD`, `PRISMA` e `SERAPH_ROSACEA`, com `telegraph_sec <= time_sec`, controle de densidade por seção e `generated_at` injetável para testes determinísticos) e `worker/src/resonantia_worker/chart/validator.py` (validação contra `encounter-chart.v1.schema.json` Draft 2020-12 + invariantes temporais/musicais); empacotar schema acessível no container do worker e provar via `pytest` determinismo bit-a-bit (mesmo áudio → mesmo JSON canônico) e conformidade na suíte `docs/contracts/test_encounter_chart_contract.py`.
+  - *Validação:* `docker build --target test -t resonantia-worker:test ./worker` + `docker run --rm resonantia-worker:test pytest -v` (`57/57 PASS`) + `docs/contracts/test_encounter_chart_contract.py` (`11/11 PASS`) + schema validado no stage `runtime`.
   - *Estimativa:* 2h 30m
 
 - **Card #5:** `[Worker/Store] #05 - Persistência PostgreSQL (psycopg v3), Cache SHA-256 e Eventos Pub/Sub no Redis` — **[PENDENTE]**

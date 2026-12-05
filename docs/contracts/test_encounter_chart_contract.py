@@ -146,3 +146,76 @@ def test_contract_rejects_out_of_range_beat_energy(
 
     with pytest.raises(jsonschema.ValidationError):
         jsonschema.validate(instance=broken, schema=schema)
+
+
+def test_worker_packaged_schema_matches_official_contract(schema: dict[str, Any]) -> None:
+    from resonantia_worker.chart import load_encounter_chart_schema
+
+    assert load_encounter_chart_schema() == schema
+
+
+def test_real_tcn_generated_chart_conforms_to_official_contract(
+    schema: dict[str, Any],
+    tmp_path: Path,
+) -> None:
+    import math
+    import numpy as np
+    import soundfile as sf
+    from resonantia_worker.audio import (
+        DEFAULT_SAMPLE_RATE,
+        AudioDecodeConfig,
+        PostProcessConfig,
+        analyze_musical_structure,
+        decode_audio_file,
+        extract_spectral_features,
+        postprocess_tcn_outputs,
+    )
+    from resonantia_worker.chart import TrackMetadataInput, generate_encounter_chart
+    from resonantia_worker.model import load_tcn_model
+
+    sr = DEFAULT_SAMPLE_RATE
+    total_samples = sr * 8
+    t = np.arange(int(sr * 0.12), dtype=np.float32) / float(sr)
+    kick = 0.6 * np.exp(-t / 0.045) * np.sin(2.0 * math.pi * 80.0 * t)
+    audio = np.zeros((total_samples,), dtype=np.float32)
+    for beat_idx in range(16):
+        start = int(round(beat_idx * 0.5 * sr))
+        audio[start : start + kick.size] += kick
+
+    wav_path = tmp_path / "contract_smoke.wav"
+    sf.write(str(wav_path), audio, sr, subtype="PCM_16")
+
+    model_candidates = (
+        Path("/app/models/resonantia_tcn_v1.pt"),
+        REPO_ROOT / "worker" / "models" / "resonantia_tcn_v1.pt",
+    )
+    model_path = next((p for p in model_candidates if p.is_file()), model_candidates[0])
+    loaded = load_tcn_model(model_path, verify_sha256=True)
+    assert loaded.metadata is not None
+
+    decoded = decode_audio_file(wav_path, config=AudioDecodeConfig.from_model_metadata(loaded.metadata))
+    spectral = extract_spectral_features(decoded.log_mel, config=decoded.config)
+    tcn_out = loaded.predict_proba(decoded.log_mel)
+    pp = postprocess_tcn_outputs(
+        tcn_out.probabilities,
+        spectral,
+        config=PostProcessConfig.from_model_metadata(loaded.metadata),
+        duration_sec=decoded.metadata.duration_sec,
+    )
+    structure = analyze_musical_structure(
+        pp,
+        spectral,
+        duration_sec=decoded.metadata.duration_sec,
+        beat_probs=tcn_out.probabilities[0],
+        downbeat_probs=tcn_out.probabilities[1],
+    )
+    chart = generate_encounter_chart(
+        structure,
+        track=TrackMetadataInput(sha256=decoded.metadata.sha256, title="Contract Smoke", artist="TCN"),
+        model_version=loaded.metadata.model_version,
+        generated_at="2026-12-05T16:00:00Z",
+    )
+
+    validator = Draft202012Validator(schema, format_checker=jsonschema.FormatChecker())
+    errors = sorted(validator.iter_errors(chart), key=lambda err: list(err.path))
+    assert errors == [], f"Erros de contrato no chart real da TCN: {[e.message for e in errors]}"
