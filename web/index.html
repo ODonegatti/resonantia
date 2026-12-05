@@ -61,7 +61,7 @@
               type="button"
               class="gothic-btn gothic-btn-muted"
               disabled
-              title="Disponível na Sprint 4 (Upload MP3/WAV/OGG + Fila Redis)"
+              title="Disponível na Sprint 7 (Upload MP3/WAV/OGG + Fila Redis E2E)"
             >
               <span class="btn-diamond btn-diamond-left" aria-hidden="true"></span>
               <span class="btn-label">UPLOAD TRACK</span>
@@ -71,9 +71,9 @@
             <button
               id="btn-calibrate-audio"
               type="button"
-              class="gothic-btn gothic-btn-muted"
+              class="gothic-btn gothic-btn-secondary"
               disabled
-              title="Disponível na Sprint 5 (Calibração de offset de áudio em ms)"
+              title="Calibrar offset de áudio em ms (Teclado, Mouse ou Controle PS5)"
             >
               <span class="btn-diamond btn-diamond-left" aria-hidden="true"></span>
               <span class="btn-label">CALIBRATE AUDIO</span>
@@ -147,12 +147,16 @@
             </div>
 
             <div class="telemetry-right">
+              <span id="telemetry-offset" class="telemetry-offset" title="Offset de calibração de áudio ativo">
+                OFFSET: +0 ms
+              </span>
+              <span class="telemetry-sep" aria-hidden="true">|</span>
               <button
                 id="btn-toggle-playback"
                 type="button"
                 class="telemetry-action-btn"
                 disabled
-                title="Pausar ou retomar reprodução (atalho: Espaço)"
+                title="Pausar ou retomar reprodução (atalho: Esc / P / Options)"
               >
                 <span id="playback-icon" aria-hidden="true">&#9654;</span>
                 <span id="playback-label">PLAY</span>

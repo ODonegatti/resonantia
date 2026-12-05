@@ -304,6 +304,37 @@ body {
     0 0 24px rgba(0, 229, 255, 0.22);
 }
 
+.gothic-btn-secondary {
+  border-color: rgba(217, 164, 65, 0.62);
+  color: var(--text-primary);
+  background: linear-gradient(180deg, rgba(24, 24, 38, 0.94), rgba(11, 12, 20, 0.97));
+  box-shadow:
+    inset 0 0 0 3px var(--bg-abyss),
+    inset 0 0 0 4px rgba(0, 229, 255, 0.16);
+}
+
+.gothic-btn-secondary .btn-diamond {
+  border-color: var(--brass);
+  background: rgba(0, 229, 255, 0.45);
+}
+
+.gothic-btn-secondary:hover:not(:disabled),
+.gothic-btn-secondary:focus-visible:not(:disabled) {
+  outline: none;
+  border-color: var(--cyan);
+  color: #FFFDF7;
+  background: linear-gradient(180deg, rgba(26, 33, 50, 0.96), rgba(12, 15, 26, 0.98));
+  box-shadow:
+    inset 0 0 0 3px var(--bg-abyss),
+    inset 0 0 0 4px rgba(0, 229, 255, 0.48),
+    0 0 22px rgba(0, 229, 255, 0.22);
+}
+
+.gothic-btn-secondary:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}
+
 .gothic-btn-muted:disabled {
   opacity: 0.48;
   cursor: not-allowed;
@@ -608,6 +639,12 @@ body {
 
 .telemetry-sep {
   color: rgba(217, 164, 65, 0.35);
+}
+
+.telemetry-offset {
+  color: var(--brass-bright);
+  white-space: nowrap;
+  font-size: 0.74rem;
 }
 
 .telemetry-bridge {
