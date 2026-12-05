@@ -3,7 +3,7 @@
 > **Meta da Sprint:** Implementar o back-end REST e SSE completo em `/api` (**Java 21 + Spring Boot 3.5 + JDBC puro + Flyway + Redis 7 + PostgreSQL 16**): ingestão atômica de áudio (`POST /api/tracks`) com validação binária e deduplicação **SHA-256** em 3 níveis (`cache hit < 25 ms p95` sem I/O redundante em disco), publicação pós-commit em **Redis Streams** (`resonantia:tracks:stream`) com compensação contra *deadlock* de fila, streaming reativo **SSE** thread-safe via Redis Pub/Sub (`GET /api/jobs/{jobId}/stream`), entrega Cache-Aside resiliente de `EncounterChart JSON v1` (`GET /api/tracks/{sha256}/chart`), rankings paginados **zero N+1** com dual-write **PostgreSQL + Redis `ZSET`** atômico via Lua Script (`POST /runs` & `GET /leaderboard`), e **Rate Limiter distribuído** resistente a spoofing de IP (`429 Too Many Requests` + RFC 7807 `ProblemDetail`) — tudo atrás do proxy Nginx configurado e validado contra o pool `--scale worker=4`.  
 > **Orçamento estimado:** 15h 30m (8 cards de 1h30–2h30 · dentro da janela de 14–16h do Blueprint)  
 > **Branch ativa:** `sprint/04-spring-api-scale` (criada a partir da `main` pós-Sprint 3)  
-> **Status da Sprint 4:** **EM ANDAMENTO (6/8 cards concluídos)**
+> **Status da Sprint 4:** **EM ANDAMENTO (7/8 cards concluídos)**
 
 ---
 
@@ -123,9 +123,9 @@ Antes do Card #1, toda a infraestrutura de configuração e contratos de runtime
   - *Validação:* `.\api\mvnw.cmd -f api\pom.xml -B test` (**77/77 PASS**)
   - *Estimativa:* 2h
 
-- **Card #7:** `[API/Scale] #07 - Rate Limiter Distribuído Anti-Spoofing no Redis (`429 Too Many Requests`) com `@RateLimited` e Lua Script` — **[PENDENTE]**
+- **Card #7:** `[API/Scale] #07 - Rate Limiter Distribuído Anti-Spoofing no Redis (`429 Too Many Requests`) com `@RateLimited` e Lua Script` — **[CONCLUÍDO]**
   - *Critérios:* Criar anotação `@RateLimited(RateLimitScope)`, `ClientIpResolver` (priorizando `X-Real-IP` do Nginx e o IP mais à direita de `X-Forwarded-For`, impedindo bypass por spoofing de header), `RedisRateLimiter` (Lua Script atômico `INCR` + `EXPIRE`), e `RateLimitInterceptor` protegendo exclusivamente métodos anotados (`POST /api/tracks` e `POST /api/tracks/{sha256}/runs`); anexar `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset` e lançar `RateLimitExceededException` (`429` RFC 7807 + `Retry-After`) ao exceder, com *fail-open* logado em falha transitória do Redis + testes unitários e `@WebMvcTest` (incluindo teste de tentativa de spoofing em `X-Forwarded-For` e garantia de que `GET`s não são bloqueados).
-  - *Validação:* `.\api\mvnw.cmd -f api\pom.xml -B test`
+  - *Validação:* `.\api\mvnw.cmd -f api\pom.xml -B test` (**84/84 PASS**)
   - *Estimativa:* 1h 30m
 
 - **Card #8:** `[Review/E2E] #08 - Validação Integrada End-to-End (API + Nginx + `--scale worker=4`) e Fechamento da Sprint 4` — **[PENDENTE]**

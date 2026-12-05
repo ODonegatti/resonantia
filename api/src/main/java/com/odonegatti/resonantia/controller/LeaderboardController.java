@@ -3,6 +3,8 @@ package com.odonegatti.resonantia.controller;
 import com.odonegatti.resonantia.dto.LeaderboardPageResponse;
 import com.odonegatti.resonantia.dto.SubmitRunRequest;
 import com.odonegatti.resonantia.dto.SubmitRunResponse;
+import com.odonegatti.resonantia.ratelimit.RateLimitScope;
+import com.odonegatti.resonantia.ratelimit.RateLimited;
 import com.odonegatti.resonantia.service.LeaderboardService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -26,6 +28,7 @@ public class LeaderboardController {
         this.leaderboardService = leaderboardService;
     }
 
+    @RateLimited(RateLimitScope.RUN)
     @PostMapping(
             value = "/runs",
             consumes = MediaType.APPLICATION_JSON_VALUE,

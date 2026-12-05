@@ -2,6 +2,8 @@ package com.odonegatti.resonantia.controller;
 
 import com.odonegatti.resonantia.dto.TrackMetadataResponse;
 import com.odonegatti.resonantia.dto.TrackUploadResponse;
+import com.odonegatti.resonantia.ratelimit.RateLimitScope;
+import com.odonegatti.resonantia.ratelimit.RateLimited;
 import com.odonegatti.resonantia.service.BeatmapQueryService;
 import com.odonegatti.resonantia.service.TrackIngestionService;
 import org.springframework.http.HttpStatus;
@@ -33,6 +35,7 @@ public class TrackController {
         this.beatmapQueryService = beatmapQueryService;
     }
 
+    @RateLimited(RateLimitScope.UPLOAD)
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<TrackUploadResponse> uploadTrack(
             @RequestPart("file") MultipartFile file,
