@@ -13,6 +13,11 @@ WORKDIR /app
 COPY requirements-torch.txt ./
 RUN pip install --index-url https://download.pytorch.org/whl/cpu -r requirements-torch.txt
 
+# Dependências nativas para decodificação confiável de WAV, OGG, FLAC e MP3
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libsndfile1 ffmpeg \
+    && rm -rf /var/lib/apt/lists/*
+
 COPY requirements.txt pyproject.toml ./
 RUN pip install -r requirements.txt
 
@@ -30,9 +35,11 @@ CMD ["pytest", "-v"]
 
 FROM base AS runtime
 
-RUN groupadd --system resonantia \
-    && useradd --system --gid resonantia --create-home --home-dir /home/resonantia resonantia \
-    && chown -R resonantia:resonantia /app
+RUN groupadd --gid 10001 resonantia \
+    && useradd --uid 10001 --gid 10001 --create-home --home-dir /home/resonantia --shell /usr/sbin/nologin resonantia \
+    && mkdir -p /data/uploads \
+    && chown -R resonantia:resonantia /app /data/uploads \
+    && chmod 755 /data/uploads
 
 USER resonantia
 

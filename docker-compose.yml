@@ -48,10 +48,14 @@ services:
       SPRING_DATASOURCE_URL: ${SPRING_DATASOURCE_URL:?Defina SPRING_DATASOURCE_URL no arquivo .env}
       SPRING_DATASOURCE_USERNAME: ${SPRING_DATASOURCE_USERNAME:?Defina SPRING_DATASOURCE_USERNAME no arquivo .env}
       SPRING_DATASOURCE_PASSWORD: ${SPRING_DATASOURCE_PASSWORD:?Defina SPRING_DATASOURCE_PASSWORD no arquivo .env}
+      SPRING_FLYWAY_ENABLED: ${SPRING_FLYWAY_ENABLED:-true}
       REDIS_HOST: ${REDIS_HOST:-redis}
       REDIS_PORT: ${REDIS_PORT:-6379}
+      AUDIO_STORAGE_DIR: ${AUDIO_STORAGE_DIR:-/data/uploads}
     ports:
       - "${API_PORT:-8080}:8080"
+    volumes:
+      - uploads_data:/data/uploads
     depends_on:
       postgres:
         condition: service_healthy
@@ -72,20 +76,34 @@ services:
       dockerfile: Dockerfile
     restart: unless-stopped
     environment:
+      POSTGRES_HOST: ${POSTGRES_HOST:-postgres}
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: ${POSTGRES_DB:?Defina POSTGRES_DB no arquivo .env}
+      POSTGRES_USER: ${POSTGRES_USER:?Defina POSTGRES_USER no arquivo .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD no arquivo .env}
       REDIS_HOST: ${REDIS_HOST:-redis}
       REDIS_PORT: ${REDIS_PORT:-6379}
       REDIS_STREAM_KEY: ${REDIS_STREAM_KEY:-resonantia:tracks:stream}
       REDIS_CONSUMER_GROUP: ${REDIS_CONSUMER_GROUP:-audio-workers}
       REDIS_DLQ_KEY: ${REDIS_DLQ_KEY:-resonantia:tracks:dlq}
+      AUDIO_STORAGE_DIR: ${AUDIO_STORAGE_DIR:-/data/uploads}
       WORKER_MODEL_PATH: ${WORKER_MODEL_PATH:-/app/models/resonantia_tcn_v1.pt}
       WORKER_MAX_RETRIES: ${WORKER_MAX_RETRIES:-3}
+      WORKER_CLAIM_MIN_IDLE_MS: ${WORKER_CLAIM_MIN_IDLE_MS:-60000}
+      WORKER_CHART_CACHE_TTL_SEC: ${WORKER_CHART_CACHE_TTL_SEC:-86400}
       WORKER_LOG_LEVEL: ${WORKER_LOG_LEVEL:-INFO}
       TORCH_NUM_THREADS: ${TORCH_NUM_THREADS:-2}
       OMP_NUM_THREADS: ${TORCH_NUM_THREADS:-2}
       MKL_NUM_THREADS: ${TORCH_NUM_THREADS:-2}
       WORKER_READY_FILE: /tmp/worker.ready
+    volumes:
+      - uploads_data:/data/uploads:ro
     depends_on:
+      postgres:
+        condition: service_healthy
       redis:
+        condition: service_healthy
+      api:
         condition: service_healthy
     networks:
       - resonantia-net
@@ -118,6 +136,7 @@ services:
 volumes:
   postgres_data:
   redis_data:
+  uploads_data:
 
 networks:
   resonantia-net:

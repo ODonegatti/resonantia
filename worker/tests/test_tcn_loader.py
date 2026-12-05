@@ -54,6 +54,9 @@ def test_load_real_torchscript_release_model_and_metadata() -> None:
     assert loaded.metadata.n_mels == DEFAULT_N_MELS
     assert set(loaded.metadata.thresholds.keys()) == set(EXPECTED_HEAD_NAMES)
     assert all(0.0 < v < 1.0 for v in loaded.metadata.thresholds.values())
+    assert loaded.mel_transform.n_mels == DEFAULT_N_MELS
+    assert loaded.mel_transform.n_fft == DEFAULT_N_FFT
+    assert loaded.mel_transform.hop_length == DEFAULT_HOP_LENGTH
 
 
 @pytest.mark.parametrize("num_frames", [64, 257, 1024])
