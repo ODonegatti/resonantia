@@ -3,7 +3,7 @@
 > **Meta da Sprint:** Construir o pipeline reproduzível de áudio (`torchaudio` 22.05 kHz / Log-Mel 80 bandas), treinar uma rede **Conv2D + Dilated TCN** compacta (~300K–500K parâmetros) em Docker CPU sobre **Ballroom + GTZAN Rhythm + gerador sintético**, exportar os pesos autocontidos em **TorchScript (`worker/models/resonantia_tcn_v1.pt`)** e publicar o relatório real de **F1-score (`±70 ms`) e latência CPU**.  
 > **Orçamento estimado:** 14–16h (8 cards de ~1h30–2h30)  
 > **Branch ativa:** `sprint/02-pytorch-tcn` (criada a partir da `main` pós-Sprint 1)  
-> **Próximo card para a próxima sessão:** **Card #8 (`[Review] #08 - Relatório Real de Métricas (ml/reports/) e Fechamento da Sprint 2`)**.
+> **Status da Sprint 2:** **CONCLUÍDA (8/8 cards · Todas as metas do Blueprint atingidas)** — pronta para revisão da PR `sprint/02-pytorch-tcn` → `main` e início da Sprint 3.
 
 ---
 
@@ -47,6 +47,48 @@
   - *Critérios:* Execução real do treino nos datasets preparados (Ballroom + GTZAN Rhythm + Sintético), calibração de thresholds no split `val`, avaliação no split `test`, export `torch.jit.script` para `worker/models/resonantia_tcn_v1.pt` + `worker/models/resonantia_tcn_v1.meta.json`, teste de paridade numérica eager vs TorchScript (`max_abs_diff < 1e-5`) e teste no `/worker` carregando e inferindo o `.pt` real.
   - *Estimativa:* 2h 30m
 
-- **Card #8:** `[Review] #08 - Relatório Real de Métricas (ml/reports/) e Fechamento da Sprint 2` — **[PENDENTE]**
+- **Card #8:** `[Review] #08 - Relatório Real de Métricas (ml/reports/) e Fechamento da Sprint 2` — **[CONCLUÍDO]**
   - *Critérios:* Gerar `ml/reports/tcn_v1_eval.json` e `ml/reports/tcn_v1_report.md` com métricas reais por dataset (Ballroom, GTZAN, Sintético), latência CPU e contagem de parâmetros; conferir todas as suítes do monorepo (`ml`, `worker`, `docs/contracts`, `api`, `game`), atualizar `docs/sprints/sprint-02.md` e abrir PR `sprint/02-pytorch-tcn` → `main`.
   - *Estimativa:* 1h 30m
+
+---
+
+## Fechamento da Sprint 2 — Métricas Reais & Conferência do Monorepo
+
+- **Data do fechamento:** 2026-12-05
+- **Artefatos de release versionados:**
+  - Peso TorchScript autocontido: `worker/models/resonantia_tcn_v1.pt` (**1,4943 MB** · `1.566.855 B` · `358.979` parâmetros · campo receptivo `23,84 s` · paridade eager vs TorchScript `0.0`)
+  - Sidecar operacional do worker: `worker/models/resonantia_tcn_v1.meta.json` (`SHA-256: 38afda28f0a0677a...` auditado)
+  - Relatórios auditáveis em `/ml`: `ml/reports/tcn_v1_eval.json` e `ml/reports/tcn_v1_report.md`
+
+### 1. Métricas Reais no Split `test` (MIR `±70 ms` · Thresholds Calibrados no `val`: `beat=0.46`, `downbeat=0.58`, `onset=0.60`)
+
+| Dataset | Faixas (`test`) | Beat Macro F1 (MAE) | Downbeat Macro F1 (MAE) | Onset Macro F1 (MAE) |
+| :--- | :---: | :---: | :---: | :---: |
+| **Ballroom** | 69 | **0.9159** (`9.77 ms`) | **0.7307** (`9.99 ms`) | N/A *(mascarado)* |
+| **GTZAN Rhythm** | 101 *(100 downbeat)* | **0.8206** (`12.62 ms`) | **0.5337** (`12.79 ms`) | N/A *(mascarado)* |
+| **Sintético** | 21 | **0.9869** (`1.95 ms`) | **0.9463** (`2.06 ms`) | **0.9990** (`2.25 ms`) |
+| **Dataset-Macro F1** | **191** | **0.9078** | **0.7369** | **0.9990** |
+
+### 2. Benchmark Real de Latência CPU (Faixa de 3 min · `15.504` frames · TorchScript)
+
+| Threads CPU | Log-Mel (mean) | Inferência TCN (mean / p95) | Peak-Picking (mean) | **End-to-End (mean / p95)** | Speedup (E2E) | Fator Tempo Real |
+| :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **1T** | 191.9 ms | 822.2 / 831.2 ms | 57.0 ms | **1071.1 / 1083.4 ms** | `1.00x` | **168.05x** |
+| **2T** | 119.6 ms | 483.8 / 503.2 ms | 59.6 ms | **662.9 / 681.2 ms** | `1.62x` | **271.52x** |
+| **4T** | 91.3 ms | 322.8 / 346.9 ms | 58.0 ms | **472.1 / 491.5 ms** | `2.27x` | **381.31x** |
+
+### 3. Conferência Final das Suítes do Monorepo (141/141 Testes Passando)
+
+| Camada / Verificação | Comando Executado | Resultado |
+| :--- | :--- | :---: |
+| **ML Python 3.12 / PyTorch CPU (`ml`)** | `docker build --target test -t resonantia-ml:test ./ml` + `docker run --rm -v "${PWD}:/repo:ro" resonantia-ml:test pytest -v` | **90/90 PASS** (`13.49 s`) |
+| **Worker Python 3.12 / TorchScript Real (`worker`)** | `docker build --target test -t resonantia-worker:test ./worker` + `docker run --rm resonantia-worker:test pytest -v` | **28/28 PASS** (`3.21 s`) |
+| **Contrato `EncounterChart JSON v1` (`docs/contracts`)** | `docker run --rm -v "${PWD}:/repo:ro" resonantia-worker:test pytest -v /repo/docs/contracts/test_encounter_chart_contract.py` | **9/9 PASS** (`1.66 s`) |
+| **API Java 21 / Spring Boot 3 (`api`)** | `.\api\mvnw.cmd -f api\pom.xml -B test` (JUnit 5) | **8/8 PASS** (`5.27 s`) |
+| **Godot 4.7.2 Headless (`game`)** | `godot_console --headless --audio-driver Dummy --path game --script res://tests/test_spike_arena.gd` | **6/6 PASS** |
+
+### 4. Diretrizes & Fronteira Registradas para a Sprint 3
+1. **Concorrência CPU no pool horizontal (`--scale worker=4`):** manter `TORCH_NUM_THREADS=2` por worker (~0,66 s por faixa de 3 min, `271,5x` tempo real), equilibrando throughput paralelo e baixa contenção em 12 vCPUs.
+2. **Sinal de `onset` em músicas reais:** como Ballroom e GTZAN não possuem ground-truth de `onset`, na Sprint 3 combinaremos a cabeça `onset_prob` da TCN com fluxo espectral determinístico das bandas `bass/mid/high` para disparos responsivos dos inimigos `Prisma`.
+3. **Escopo da Sprint 3:** decodificação real de áudio no `/worker`, extração determinística de bandas `bass/mid/high` e seções (`CALM/BUILDUP/DROP/COOLDOWN`), geração de `EncounterChart JSON v1` com seed derivada do `SHA-256`, persistência e consumo completo de Redis Streams com retry/DLQ.
