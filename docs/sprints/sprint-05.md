@@ -131,9 +131,9 @@ Diferente da Sprint 4 (quase 100% validável por JUnit/Docker/curl), a Sprint 5 
 
 ## Backlog da Sprint 5
 
-- **Card #1:** `[Game/Audio] #01 - Áudio Normalizado Sem QOA, RhythmClock v2 (Híbrido + Fim de Faixa) e InputMap Unificado (Teclado/Mouse + PS5 DualSense)` — **[PENDENTE]**
+- **Card #1:** `[Game/Audio] #01 - Áudio Normalizado Sem QOA, RhythmClock v2 (Híbrido + Fim de Faixa) e InputMap Unificado (Teclado/Mouse + PS5 DualSense)` — **[CONCLUÍDO]**
   - *Critérios:* Atualizar `game/scripts/audio/metronome_audio.gd` para sintetizar batidas com **loudness uniforme** (mantendo distinção timbral clara entre downbeat e contratempo sem picos bruscos de volume), regenerar `game/assets/audio/metronome_120bpm.wav` com `compress/mode=0` (PCM 16-bit puro, sem QOA) e exportar cópia espelho em `web/assets/demos/spike-120bpm.wav`; evoluir `game/scripts/audio/rhythm_clock.gd` para suportar modo de **relógio externo** (`external_clock_enabled`, `sync_external_clock(...)`, interpolação monotônica entre frames, `set_calibration_offset_ms`, clamp `[-250, +250] ms`, suporte a `pause`/`resume` sem salto de tempo e sinal `track_finished` quando `loop_enabled == false`) + helper `find_nearest_beat_delta_ms(song_time_sec)`; configurar `InputMap` completo em `game/project.godot` + `game/scripts/core/input_bindings.gd` (Teclado/Mouse + Controle PS5 DualSense: Analógico Esq/D-Pad, Quadrado, X, Bola, Options, Triângulo) + testes headless validando relógio externo, pausa, `track_finished`, offset em ms e mapeamento de ações.
-  - *Validação:* `godot_console --headless --audio-driver Dummy --path game --script res://tests/run_all_tests.gd`
+  - *Validação:* `godot_console --headless --audio-driver Dummy --path game --script res://tests/test_spike_arena.gd` (**6/6 PASS**) + `godot_console --headless --audio-driver Dummy --path game --script res://tests/run_all_tests.gd` (**4/4 PASS** · variação de loudness entre as 32 batidas `<= 0.12`, PCM sem QOA, espelho `web/assets/demos/spike-120bpm.wav` gerado e `InputMap` Teclado/Mouse/PS5 validado).
   - *Participação do autor:* Nenhuma (100% automatizado).
   - *Estimativa:* 1h 45m
 

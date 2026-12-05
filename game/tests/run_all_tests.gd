@@ -1,0 +1,28 @@
+extends SceneTree
+
+## Runner unificado de testes headless do RESONANTIA (/game).
+## Execucao:
+##   godot_console --headless --audio-driver Dummy --path game --script res://tests/run_all_tests.gd
+
+const TestHarnessScript: GDScript = preload("res://tests/test_harness.gd")
+const TestCard01Script: GDScript = preload("res://tests/test_card01_audio_clock_input.gd")
+
+
+func _init() -> void:
+	call_deferred("_run_all")
+
+
+func _run_all() -> void:
+	print("=== RESONANTIA Godot Headless Full Test Suite ===")
+	var harness: TestHarness = TestHarnessScript.new()
+
+	TestCard01Script.run(self, harness)
+
+	print("------------------------------------------------------")
+	print("Resumo total: %d passaram, %d falharam." % [harness.passed, harness.failed])
+	if harness.failed > 0:
+		for msg: String in harness.failure_messages:
+			printerr("  - %s" % msg)
+		quit(1)
+		return
+	quit(0)

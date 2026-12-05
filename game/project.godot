@@ -16,6 +16,10 @@ run/main_scene="res://scenes/arena/SpikeArena.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 config/icon="res://icon.svg"
 
+[autoload]
+
+InputBootstrap="*res://scripts/core/input_bootstrap.gd"
+
 [debug]
 
 gdscript/warnings/untyped_declaration=2

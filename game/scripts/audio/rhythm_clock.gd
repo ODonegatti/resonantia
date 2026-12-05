@@ -1,14 +1,22 @@
 class_name RhythmClock
 extends Node
 
-## Relogio ritmico sincronizado ao AudioStreamPlayer com compensacao de latencia do AudioServer.
-## Suporta avanco deterministico (manual_clock_enabled) para testes headless.
+## Relogio ritmico v2 sincronizado ao AudioStreamPlayer (Desktop/Headless) ou ao motor
+## externo Web Audio API (Web Shell via WebBridge).
+## Suporta calibracao em ms [-250, +250], pausa sem salto temporal, fim de faixa
+## (track_finished) e busca da batida mais proxima com suporte a wrap-around de loop.
 
 signal beat_triggered(beat_index: int, bar: int, beat_in_bar: int, strength: float, energy: Dictionary)
 signal section_changed(section_type: String, intensity: float)
 signal track_looped(loop_count: int)
+signal track_finished()
+signal paused_changed(is_paused: bool)
+signal calibration_changed(offset_ms: float)
 
 const LOOP_WRAP_THRESHOLD_SEC: float = 0.5
+const MIN_CALIBRATION_OFFSET_MS: float = -250.0
+const MAX_CALIBRATION_OFFSET_MS: float = 250.0
+const MAX_EXTERNAL_INTERP_SEC: float = 0.08
 
 @export var audio_player_path: NodePath
 @export var calibration_offset_sec: float = 0.0
@@ -16,6 +24,7 @@ const LOOP_WRAP_THRESHOLD_SEC: float = 0.5
 @export var manual_clock_enabled: bool = false
 @export var loop_enabled: bool = true
 @export var use_monotonic_web_clock: bool = true
+@export var external_clock_enabled: bool = false
 
 var chart: EncounterChart = null
 var song_time_sec: float = 0.0
@@ -28,6 +37,8 @@ var current_section_type: String = "CALM"
 var current_section_intensity: float = 0.35
 var current_energy: Dictionary = {"bass": 0.4, "mid": 0.3, "high": 0.25}
 var loop_count: int = 0
+var is_paused: bool = false
+var has_finished: bool = false
 
 var _audio_player: AudioStreamPlayer = null
 var _last_raw_audio_time: float = 0.0
@@ -37,6 +48,11 @@ var _has_started_tracking: bool = false
 var _section_initialized: bool = false
 var _web_clock_active: bool = false
 var _web_clock_start_usec: int = 0
+var _pause_started_usec: int = 0
+var _paused_accumulated_usec: int = 0
+var _external_time_sec: float = 0.0
+var _external_playing: bool = false
+var _external_last_sync_usec: int = 0
 
 
 func _ready() -> void:
@@ -60,6 +76,73 @@ func set_chart(new_chart: EncounterChart) -> void:
 	reset_clock()
 
 
+func set_calibration_offset_ms(offset_ms: float) -> float:
+	var clamped_ms: float = clampf(offset_ms, MIN_CALIBRATION_OFFSET_MS, MAX_CALIBRATION_OFFSET_MS)
+	calibration_offset_sec = clamped_ms / 1000.0
+	calibration_changed.emit(clamped_ms)
+	return clamped_ms
+
+
+func get_calibration_offset_ms() -> float:
+	return calibration_offset_sec * 1000.0
+
+
+func set_external_clock_enabled(enabled: bool) -> void:
+	external_clock_enabled = enabled
+	if enabled:
+		_web_clock_active = false
+		_external_playing = false
+		_external_time_sec = 0.0
+		_external_last_sync_usec = Time.get_ticks_usec()
+
+
+func sync_external_clock(raw_time_sec: float, playing: bool, duration_sec: float = -1.0) -> void:
+	_external_time_sec = maxf(0.0, raw_time_sec)
+	_external_playing = playing
+	_external_last_sync_usec = Time.get_ticks_usec()
+	if duration_sec > 0.0 and chart != null and chart.duration_sec <= 0.0:
+		chart.duration_sec = duration_sec
+
+
+func step_external_clock(raw_time_sec: float, delta: float, playing: bool = true) -> void:
+	external_clock_enabled = true
+	sync_external_clock(raw_time_sec, playing)
+	if playing and not is_paused:
+		update_clock(raw_time_sec, delta)
+
+
+func is_external_playing() -> bool:
+	return external_clock_enabled and _external_playing and not is_paused
+
+
+func is_actively_playing() -> bool:
+	if is_paused or has_finished:
+		return false
+	if external_clock_enabled:
+		return _external_playing
+	if manual_clock_enabled:
+		return _has_started_tracking
+	return _audio_player != null and _audio_player.playing
+
+
+func set_paused(paused: bool) -> void:
+	if is_paused == paused:
+		return
+	is_paused = paused
+	if is_paused:
+		_pause_started_usec = Time.get_ticks_usec()
+		if _audio_player != null and not external_clock_enabled:
+			_audio_player.stream_paused = true
+	else:
+		if _pause_started_usec > 0:
+			_paused_accumulated_usec += maxi(0, Time.get_ticks_usec() - _pause_started_usec)
+			_pause_started_usec = 0
+		_external_last_sync_usec = Time.get_ticks_usec()
+		if _audio_player != null and not external_clock_enabled:
+			_audio_player.stream_paused = false
+	paused_changed.emit(is_paused)
+
+
 func reset_clock() -> void:
 	song_time_sec = 0.0
 	beat_phase = 0.0
@@ -68,6 +151,8 @@ func reset_clock() -> void:
 	current_bar = 1
 	current_beat_in_bar = 1
 	loop_count = 0
+	is_paused = false
+	has_finished = false
 	_last_raw_audio_time = 0.0
 	_last_unwrapped_raw = 0.0
 	_last_cycle_index = 0
@@ -75,6 +160,13 @@ func reset_clock() -> void:
 	_section_initialized = false
 	_web_clock_active = false
 	_web_clock_start_usec = 0
+	_pause_started_usec = 0
+	_paused_accumulated_usec = 0
+	_external_time_sec = 0.0
+	_external_playing = false
+	_external_last_sync_usec = Time.get_ticks_usec()
+	if _audio_player != null:
+		_audio_player.stream_paused = false
 	if chart != null:
 		var initial_sec: Dictionary = chart.get_section_at(0.0)
 		current_section_type = str(initial_sec.get("type", "CALM"))
@@ -85,12 +177,19 @@ func reset_clock() -> void:
 
 
 func notify_playback_started() -> void:
+	has_finished = false
+	is_paused = false
+	_pause_started_usec = 0
+	_paused_accumulated_usec = 0
 	_web_clock_start_usec = Time.get_ticks_usec()
-	_web_clock_active = use_monotonic_web_clock and OS.has_feature("web")
+	_web_clock_active = (not external_clock_enabled) and use_monotonic_web_clock and OS.has_feature("web")
 
 
 func notify_playback_stopped() -> void:
 	_web_clock_active = false
+	_external_playing = false
+	is_paused = false
+	_pause_started_usec = 0
 
 
 func is_web_monotonic_clock_active() -> bool:
@@ -98,12 +197,19 @@ func is_web_monotonic_clock_active() -> bool:
 
 
 func sample_raw_audio_time() -> float:
+	if external_clock_enabled:
+		if not _external_playing:
+			return _last_raw_audio_time
+		var since_sync_sec: float = float(maxi(0, Time.get_ticks_usec() - _external_last_sync_usec)) / 1000000.0
+		return _external_time_sec + clampf(since_sync_sec, 0.0, MAX_EXTERNAL_INTERP_SEC)
+
 	if _audio_player == null or not _audio_player.playing:
 		return _last_raw_audio_time
 	if _web_clock_active:
 		# Na Web Single-Thread (Sample playback), evita o bug upstream do PositionWorklet (delay de 1s no reset)
 		# usando o relogio monotonico de alta precisao ancorado no start do AudioBufferSourceNode.
-		var elapsed_sec: float = float(Time.get_ticks_usec() - _web_clock_start_usec) / 1000000.0
+		var active_usec: int = maxi(0, Time.get_ticks_usec() - _web_clock_start_usec - _paused_accumulated_usec)
+		var elapsed_sec: float = float(active_usec) / 1000000.0
 		var safe_latency: float = clampf(AudioServer.get_output_latency(), 0.0, 0.25)
 		return elapsed_sec - safe_latency
 	var raw_pos: float = _audio_player.get_playback_position()
@@ -113,8 +219,16 @@ func sample_raw_audio_time() -> float:
 
 
 func _process(delta: float) -> void:
-	if manual_clock_enabled:
+	if manual_clock_enabled or is_paused:
 		return
+	if external_clock_enabled:
+		if not _external_playing:
+			pulse_value = maxf(0.0, pulse_value * exp(-pulse_decay_rate * maxf(delta, 0.0)))
+			return
+		var ext_raw: float = sample_raw_audio_time()
+		update_clock(ext_raw, delta)
+		return
+
 	if _audio_player == null or not _audio_player.playing:
 		pulse_value = maxf(0.0, pulse_value * exp(-pulse_decay_rate * maxf(delta, 0.0)))
 		return
@@ -124,6 +238,8 @@ func _process(delta: float) -> void:
 
 func update_clock(raw_song_time_sec: float, delta: float) -> void:
 	if chart == null or not chart.is_valid():
+		return
+	if is_paused or has_finished:
 		return
 
 	var safe_delta: float = maxf(delta, 0.0)
@@ -136,9 +252,10 @@ func update_clock(raw_song_time_sec: float, delta: float) -> void:
 		beat_phase = 0.0
 		return
 
+	var wraps_loop: bool = _should_wrap_loop()
 	var raw_clamped: float = maxf(0.0, raw_song_time_sec)
-	if _has_started_tracking and (raw_clamped + LOOP_WRAP_THRESHOLD_SEC) < _last_unwrapped_raw:
-		# Wrap nativo (Desktop / Stream): posicao de audio voltou do fim para o inicio.
+	if wraps_loop and _has_started_tracking and (raw_clamped + LOOP_WRAP_THRESHOLD_SEC) < _last_unwrapped_raw:
+		# Wrap nativo (Desktop / Stream ou Web Audio API em loop): posicao voltou do fim para o inicio.
 		loop_count += 1
 		_last_cycle_index = 0
 		current_beat_index = -1
@@ -156,7 +273,7 @@ func update_clock(raw_song_time_sec: float, delta: float) -> void:
 	# Na Web Single-Thread (AudioWorklet SamplePlayback), get_playback_position() cresce monotonicamente
 	# mesmo quando o AudioBufferSourceNode faz loop. Aplicamos fmod por ciclo de duracao do chart.
 	var normalized_raw: float = raw_clamped
-	if chart.duration_sec > 0.0 and _should_wrap_loop():
+	if chart.duration_sec > 0.0 and wraps_loop:
 		var cycle_index: int = int(floor(raw_clamped / chart.duration_sec))
 		if cycle_index > 0:
 			normalized_raw = fmod(raw_clamped, chart.duration_sec)
@@ -183,6 +300,77 @@ func update_clock(raw_song_time_sec: float, delta: float) -> void:
 
 	_update_beat_phase()
 	_update_section()
+
+	if not wraps_loop and chart.duration_sec > 0.0 and normalized_raw >= chart.duration_sec and not has_finished:
+		has_finished = true
+		track_finished.emit()
+
+
+func find_nearest_beat_info(query_song_time_sec: float = -1.0) -> Dictionary:
+	if chart == null or not chart.is_valid() or chart.beats.is_empty():
+		return {"valid": false}
+
+	var t: float = song_time_sec if query_song_time_sec < 0.0 else query_song_time_sec
+	var active_idx: int = chart.find_active_beat_index(t)
+	var candidate_indices: Array[int] = []
+	var candidate_times: Array[float] = []
+	var candidate_cycle_offsets: Array[int] = []
+
+	if active_idx >= 0:
+		candidate_indices.append(active_idx)
+		candidate_times.append(float(chart.beats[active_idx].get("time_sec", 0.0)))
+		candidate_cycle_offsets.append(0)
+	if active_idx + 1 < chart.beats.size():
+		candidate_indices.append(active_idx + 1)
+		candidate_times.append(float(chart.beats[active_idx + 1].get("time_sec", 0.0)))
+		candidate_cycle_offsets.append(0)
+	if active_idx < 0 and not chart.beats.is_empty():
+		candidate_indices.append(0)
+		candidate_times.append(float(chart.beats[0].get("time_sec", 0.0)))
+		candidate_cycle_offsets.append(0)
+
+	# Wrap-around em loop: evita penalizar o jogador nos ultimos ms antes da batida 0 do proximo ciclo
+	# ou nos primeiros ms logo apos a ultima batida do ciclo anterior.
+	if _should_wrap_loop() and chart.duration_sec > 0.0:
+		var first_beat_time: float = float(chart.beats[0].get("time_sec", 0.0))
+		candidate_indices.append(0)
+		candidate_times.append(chart.duration_sec + first_beat_time)
+		candidate_cycle_offsets.append(1)
+
+		if loop_count > 0:
+			var last_idx: int = chart.beats.size() - 1
+			var last_beat_time: float = float(chart.beats[last_idx].get("time_sec", 0.0))
+			candidate_indices.append(last_idx)
+			candidate_times.append(last_beat_time - chart.duration_sec)
+			candidate_cycle_offsets.append(-1)
+
+	var best_pos: int = 0
+	var best_abs_delta_sec: float = INF
+	for i: int in range(candidate_indices.size()):
+		var abs_diff: float = absf(t - candidate_times[i])
+		if abs_diff < best_abs_delta_sec:
+			best_abs_delta_sec = abs_diff
+			best_pos = i
+
+	var best_idx: int = candidate_indices[best_pos]
+	var best_time: float = candidate_times[best_pos]
+	var cycle_offset: int = candidate_cycle_offsets[best_pos]
+	var delta_ms: float = (t - best_time) * 1000.0
+	var beat_cycle: int = maxi(0, loop_count + cycle_offset)
+	var beat_data: Dictionary = chart.get_beat_at(best_idx)
+
+	return {
+		"valid": true,
+		"beat_index": best_idx,
+		"beat_time_sec": best_time,
+		"delta_ms": delta_ms,
+		"abs_delta_ms": absf(delta_ms),
+		"cycle_offset": cycle_offset,
+		"beat_cycle": beat_cycle,
+		"beat_key": "%d:%d" % [beat_cycle, best_idx],
+		"bar": int(beat_data.get("bar", 1)),
+		"beat_in_bar": int(beat_data.get("beat_in_bar", 1)),
+	}
 
 
 func _trigger_beat(beat_index: int) -> void:
@@ -236,6 +424,10 @@ func _update_section() -> void:
 
 
 func _should_wrap_loop() -> bool:
+	if not loop_enabled:
+		return false
+	if external_clock_enabled:
+		return loop_enabled
 	if _audio_player != null and _audio_player.stream != null:
 		if _audio_player.stream is AudioStreamWAV:
 			return (_audio_player.stream as AudioStreamWAV).loop_mode != AudioStreamWAV.LOOP_DISABLED
