@@ -1,10 +1,14 @@
 package com.odonegatti.resonantia.controller;
 
+import com.odonegatti.resonantia.dto.TrackMetadataResponse;
 import com.odonegatti.resonantia.dto.TrackUploadResponse;
+import com.odonegatti.resonantia.service.BeatmapQueryService;
 import com.odonegatti.resonantia.service.TrackIngestionService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -19,9 +23,14 @@ import java.net.URI;
 public class TrackController {
 
     private final TrackIngestionService trackIngestionService;
+    private final BeatmapQueryService beatmapQueryService;
 
-    public TrackController(TrackIngestionService trackIngestionService) {
+    public TrackController(
+            TrackIngestionService trackIngestionService,
+            BeatmapQueryService beatmapQueryService
+    ) {
         this.trackIngestionService = trackIngestionService;
+        this.beatmapQueryService = beatmapQueryService;
     }
 
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
@@ -42,5 +51,19 @@ public class TrackController {
             builder.location(URI.create("/api/jobs/" + body.jobId()));
         }
         return builder.body(body);
+    }
+
+    @GetMapping(value = "/{sha256}", produces = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<TrackMetadataResponse> getTrackMetadata(@PathVariable String sha256) {
+        return ResponseEntity.ok(beatmapQueryService.getTrackMetadata(sha256));
+    }
+
+    @GetMapping(value = "/{sha256}/chart", produces = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<String> getTrackChart(@PathVariable String sha256) {
+        BeatmapQueryService.ChartLookupResult result = beatmapQueryService.getChart(sha256);
+        return ResponseEntity.ok()
+                .contentType(MediaType.APPLICATION_JSON)
+                .header("X-Cache", result.cacheStatus())
+                .body(result.chartJson());
     }
 }
