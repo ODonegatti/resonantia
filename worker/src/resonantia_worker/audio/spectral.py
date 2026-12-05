@@ -98,24 +98,24 @@ class SpectralFeatures:
         }
 
     def dominant_band_at_time(self, time_sec: float, *, window_radius: int = 1) -> BandName:
-        """Retorna a banda dominante (`BASS`, `MID` ou `HIGH`) pelo fluxo e energia locais."""
+        """Retorna a banda dominante (`BASS`, `MID` ou `HIGH`) pelo fluxo e energia brutos locais."""
         lo, hi = self._window_bounds(time_sec, window_radius)
         candidates: list[tuple[float, float, int, BandName]] = [
             (
-                float(self.flux_bass[lo:hi].max()),
-                float(self.bass[lo:hi].mean()),
+                float(self.raw_flux_bass[lo:hi].max()),
+                float(self.raw_bass[lo:hi].mean()),
                 2,
                 "BASS",
             ),
             (
-                float(self.flux_mid[lo:hi].max()),
-                float(self.mid[lo:hi].mean()),
+                float(self.raw_flux_mid[lo:hi].max()),
+                float(self.raw_mid[lo:hi].mean()),
                 1,
                 "MID",
             ),
             (
-                float(self.flux_high[lo:hi].max()),
-                float(self.high[lo:hi].mean()),
+                float(self.raw_flux_high[lo:hi].max()),
+                float(self.raw_high[lo:hi].mean()),
                 0,
                 "HIGH",
             ),

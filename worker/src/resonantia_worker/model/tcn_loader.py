@@ -6,7 +6,7 @@ sem importar código de `/ml` e sem duplicar a classe da rede neural.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import hashlib
 import json
 from pathlib import Path
@@ -46,6 +46,7 @@ class TCNModelMetadata:
     target_rms: float
     max_peak: float
     thresholds: dict[str, float]
+    postprocess_config: dict[str, dict[str, Any]] = field(default_factory=dict)
 
     @classmethod
     def from_json_file(cls, path: str | Path) -> TCNModelMetadata:
@@ -67,12 +68,16 @@ class TCNModelMetadata:
 
         pp = payload.get("postprocess_config", {})
         thresholds: dict[str, float] = {}
+        postprocess_config: dict[str, dict[str, Any]] = {}
         for head in EXPECTED_HEAD_NAMES:
             head_cfg = pp.get(head, {}) if isinstance(pp, dict) else {}
+            if not isinstance(head_cfg, dict):
+                raise ValueError(f"postprocess_config.{head} inválido em {meta_path}")
             th = float(head_cfg.get("threshold", 0.5))
             if not (0.0 < th < 1.0):
                 raise ValueError(f"Threshold inválido para '{head}' em {meta_path}: {th}")
             thresholds[head] = th
+            postprocess_config[head] = dict(head_cfg)
 
         sha256 = str(payload.get("model_sha256", "")).strip().lower()
         if len(sha256) != 64:
@@ -93,6 +98,7 @@ class TCNModelMetadata:
             target_rms=float(mel.get("target_rms", DEFAULT_TARGET_RMS)),
             max_peak=float(mel.get("max_peak", DEFAULT_MAX_PEAK)),
             thresholds=thresholds,
+            postprocess_config=postprocess_config,
         )
 
 

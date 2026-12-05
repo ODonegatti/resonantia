@@ -3,7 +3,7 @@
 > **Meta da Sprint:** Transformar o esqueleto de `/worker` no motor completo **Audio-to-Encounter** do **RESONANTIA**: decodificar arquivos reais (`MP3/WAV/OGG`) com validação estrita de `SHA-256`, executar a `ResonantiaTCN` TorchScript (`worker/models/resonantia_tcn_v1.pt`, `TORCH_NUM_THREADS=2`) combinada com extração espectral determinística (`BASS/MID/HIGH` + fluxo espectral), sintetizar `EncounterChart JSON v1` 100% determinístico e validado em runtime, persistir em **PostgreSQL 16 (Flyway V1 + `psycopg` v3)** e **Redis 7 (cache `SHA-256` + Pub/Sub pronto para SSE)**, e operar horizontalmente (`--scale worker=4`) com recuperação de órfãos (`XPENDING`/`XAUTOCLAIM`) e Dead-Letter Queue (`resonantia:tracks:dlq`).  
 > **Orçamento estimado:** 14h 30m (8 cards de 1h30–2h30 · dentro da janela de 12–15h do Blueprint)  
 > **Branch ativa:** `sprint/03-audio-encounter` (criada a partir da `main` pós-Sprint 2)  
-> **Status da Sprint 3:** **EM ANDAMENTO (2/8 cards)**
+> **Status da Sprint 3:** **EM ANDAMENTO (3/8 cards)**
 
 ---
 
@@ -71,8 +71,9 @@
   - *Validação:* `docker build --target test -t resonantia-worker:test ./worker` + `docker run --rm resonantia-worker:test pytest -v` (`41/41 PASS`) + paridade exata `/worker` vs `/ml` (`max_abs_diff = 0.0`) + contrato (`9/9 PASS`).
   - *Estimativa:* 2h
 
-- **Card #3:** `[Worker/Audio] #03 - Pós-Processamento Musical: Peak-Picking TCN, Fusão Híbrida de Onsets, BPM/Compasso e Seções` — **[PENDENTE]**
+- **Card #3:** `[Worker/Audio] #03 - Pós-Processamento Musical: Peak-Picking TCN, Fusão Híbrida de Onsets, BPM/Compasso e Seções` — **[CONCLUÍDO]**
   - *Critérios:* Implementar `worker/src/resonantia_worker/audio/postprocess.py` (peak-picking adaptativo autocontido carregando `postprocess_config` do `resonantia_tcn_v1.meta.json`, fusão híbrida `0.65 * onset_prob + 0.35 * norm_spectral_flux` e classificação de `band` por pico) e `worker/src/resonantia_worker/audio/structure.py` (estimativa robusta de `bpm ∈ [30, 300]` e `time_signature` `3/4` ou `4/4`, indexação `bar`/`beat_in_bar` com fallback determinístico para áudio sem percussão, amostragem de `energy.{bass,mid,high}` em cada beat e segmentação contínua `[0.0, duration_sec]` em `CALM/BUILDUP/DROP/COOLDOWN`) + testes `pytest` sobre sinais sintéticos controlados e inferência real da TCN.
+  - *Validação:* `docker build --target test -t resonantia-worker:test ./worker` + `docker run --rm resonantia-worker:test pytest -v` (`53/53 PASS`) + paridade exata de peak-picking `/worker` vs `/ml` (`max_diff = 0.0`) + contrato (`9/9 PASS`).
   - *Estimativa:* 2h
 
 - **Card #4:** `[Worker/Chart] #04 - Sintetizador Determinístico de EncounterChart JSON v1 e Validador de Contrato` — **[PENDENTE]**
