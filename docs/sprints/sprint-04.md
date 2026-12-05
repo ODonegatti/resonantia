@@ -3,7 +3,7 @@
 > **Meta da Sprint:** Implementar o back-end REST e SSE completo em `/api` (**Java 21 + Spring Boot 3.5 + JDBC puro + Flyway + Redis 7 + PostgreSQL 16**): ingestão atômica de áudio (`POST /api/tracks`) com validação binária e deduplicação **SHA-256** em 3 níveis (`cache hit < 25 ms p95` sem I/O redundante em disco), publicação pós-commit em **Redis Streams** (`resonantia:tracks:stream`) com compensação contra *deadlock* de fila, streaming reativo **SSE** thread-safe via Redis Pub/Sub (`GET /api/jobs/{jobId}/stream`), entrega Cache-Aside resiliente de `EncounterChart JSON v1` (`GET /api/tracks/{sha256}/chart`), rankings paginados **zero N+1** com dual-write **PostgreSQL + Redis `ZSET`** atômico via Lua Script (`POST /runs` & `GET /leaderboard`), e **Rate Limiter distribuído** resistente a spoofing de IP (`429 Too Many Requests` + RFC 7807 `ProblemDetail`) — tudo atrás do proxy Nginx configurado e validado contra o pool `--scale worker=4`.  
 > **Orçamento estimado:** 15h 30m (8 cards de 1h30–2h30 · dentro da janela de 14–16h do Blueprint)  
 > **Branch ativa:** `sprint/04-spring-api-scale` (criada a partir da `main` pós-Sprint 3)  
-> **Status da Sprint 4:** **EM ANDAMENTO (2/8 cards concluídos)**
+> **Status da Sprint 4:** **EM ANDAMENTO (3/8 cards concluídos)**
 
 ---
 
@@ -103,9 +103,9 @@ Antes do Card #1, toda a infraestrutura de configuração e contratos de runtime
   - *Validação:* `.\api\mvnw.cmd -f api\pom.xml -B test` (**37/37 PASS**) + PostgreSQL 16 (`V1`/`V2` `success=t`, `uq_analysis_jobs_active_track_OK`, `EXPLAIN` confirmado com `Index Scan using idx_runs_track_player_best` após `CAST(:sha256 AS CHAR(64))` + `api` `(healthy)` no Docker Compose)
   - *Estimativa:* 2h
 
-- **Card #3:** `[API/Ingest] #03 - Ingestão `POST /api/tracks`, Deduplicação `SHA-256` Zero-Disco e Publicação Pós-Commit em Redis Streams` — **[PENDENTE]**
+- **Card #3:** `[API/Ingest] #03 - Ingestão `POST /api/tracks`, Deduplicação `SHA-256` Zero-Disco e Publicação Pós-Commit em Redis Streams` — **[CONCLUÍDO]**
   - *Critérios:* Implementar `RedisStreamPublisher` (`XADD resonantia:tracks:stream` com `job_id`, `sha256`, `audio_path` POSIX, `title`, `artist` + snapshot inicial `QUEUED` em `resonantia:job:{job_id}`), `TrackIngestionService` e `POST /api/tracks` em `TrackController` com DTOs `record`; garantir fast-path `200 OK` para `resonantia:chart:{sha256}` **sem gravar em `/data/uploads`**, reaquecimento de `beatmaps` existente, reaproveitamento `202 Accepted` de job `QUEUED`/`PROCESSING` (incluindo captura de `DuplicateKeyException` em `uq_analysis_jobs_active_track`), promoção atômica + commit PostgreSQL via `TransactionTemplate` **antes** do `XADD` e compensação (`markFailed` + `503`) caso o `XADD` falhe + testes unitários e `@WebMvcTest`.
-  - *Validação:* `.\api\mvnw.cmd -f api\pom.xml -B test`
+  - *Validação:* `.\api\mvnw.cmd -f api\pom.xml -B test` (**48/48 PASS**)
   - *Estimativa:* 2h 30m
 
 - **Card #4:** `[API/SSE] #04 - Streaming Reativo Thread-Safe `GET /api/jobs/{jobId}/stream` (Redis Pub/Sub) e `GET /api/jobs/{jobId}`` — **[PENDENTE]**
