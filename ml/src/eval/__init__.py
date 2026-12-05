@@ -41,6 +41,14 @@ from resonantia_ml.eval.release import (
     export_and_evaluate_release,
     verify_torchscript_parity,
 )
+from resonantia_ml.eval.report import (
+    REPORT_SCHEMA_VERSION,
+    ReportConfig,
+    build_eval_report,
+    generate_reports,
+    render_markdown_report,
+    verify_model_artifact_integrity,
+)
 
 __all__ = [
     "CPUBenchmarkReport",
@@ -59,19 +67,25 @@ __all__ = [
     "META_SCHEMA_VERSION",
     "ParityCheckReport",
     "PostProcessConfig",
+    "REPORT_SCHEMA_VERSION",
     "ReleaseConfig",
+    "ReportConfig",
     "SplitEvaluationReport",
     "StageLatencyStats",
     "ThreadBenchmarkResult",
     "TrackPrediction",
     "benchmark_cpu_latency",
+    "build_eval_report",
     "calibrate_thresholds_on_predictions",
     "collect_split_predictions",
     "evaluate_predictions",
     "export_and_evaluate_release",
+    "generate_reports",
     "match_events_with_tolerance",
     "pick_peaks_1d",
     "pick_peaks_multihead",
+    "render_markdown_report",
     "smooth_probabilities",
+    "verify_model_artifact_integrity",
     "verify_torchscript_parity",
 ]

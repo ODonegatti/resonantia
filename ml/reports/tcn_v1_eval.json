@@ -1,0 +1,1125 @@
+{
+  "schema_version": "1.0",
+  "generated_at_utc": "2026-12-05T02:42:59+00:00",
+  "source_metadata_file": "worker/models/resonantia_tcn_v1.meta.json",
+  "model": {
+    "model_version": "resonantia_tcn_v1",
+    "model_format": "torchscript",
+    "model_file": "worker/models/resonantia_tcn_v1.pt",
+    "model_sha256": "38afda28f0a0677a913bccf6e9522b735790ec22fcdd36f947ca12f0ad5784e1",
+    "model_size_bytes": 1566855,
+    "model_size_mb": 1.4943,
+    "artifact_integrity_verified": true,
+    "head_names": [
+      "beat",
+      "downbeat",
+      "onset"
+    ],
+    "runtime": {
+      "torch_version": "2.6.0+cpu",
+      "torchaudio_version": "2.6.0+cpu",
+      "device": "cpu"
+    },
+    "architecture": {
+      "architecture": "ResonantiaTCN",
+      "head_names": [
+        "beat",
+        "downbeat",
+        "onset"
+      ],
+      "config": {
+        "n_mels": 80,
+        "frontend_channels": [
+          16,
+          24,
+          32
+        ],
+        "tcn_channels": 64,
+        "dilations": [
+          1,
+          2,
+          4,
+          8,
+          16,
+          32,
+          64,
+          128,
+          256,
+          512
+        ],
+        "tcn_kernel_size": 3,
+        "head_hidden_channels": 32,
+        "dropout": 0.15,
+        "head_bias_init": -2.2
+      },
+      "total_parameters": 358979,
+      "trainable_parameters": 358979,
+      "receptive_field_frames": 2053,
+      "receptive_field_seconds": 23.8353,
+      "estimated_fp32_size_mb": 1.3808
+    },
+    "log_mel_config": {
+      "sample_rate": 22050,
+      "n_fft": 1024,
+      "hop_length": 256,
+      "n_mels": 80,
+      "f_min": 0.0,
+      "f_max": null,
+      "normalize_audio": true,
+      "target_rms": 0.1,
+      "max_peak": 0.99,
+      "frame_duration_sec": 0.01160998
+    },
+    "parity_check": {
+      "test_lengths": [
+        64,
+        257,
+        1024,
+        15504
+      ],
+      "tolerance": 1e-05,
+      "max_abs_diff_logits": 0.0,
+      "max_abs_diff_proba": 0.0,
+      "passed": true
+    },
+    "postprocess_config": {
+      "beat": {
+        "threshold": 0.46,
+        "min_distance_ms": 250.0,
+        "smooth_window_frames": 3,
+        "local_max_radius": 2,
+        "adaptive_window_frames": 25,
+        "adaptive_delta": 0.05,
+        "subframe_interpolation": true
+      },
+      "downbeat": {
+        "threshold": 0.58,
+        "min_distance_ms": 600.0,
+        "smooth_window_frames": 5,
+        "local_max_radius": 3,
+        "adaptive_window_frames": 41,
+        "adaptive_delta": 0.05,
+        "subframe_interpolation": true
+      },
+      "onset": {
+        "threshold": 0.6,
+        "min_distance_ms": 50.0,
+        "smooth_window_frames": 3,
+        "local_max_radius": 1,
+        "adaptive_window_frames": 17,
+        "adaptive_delta": 0.05,
+        "subframe_interpolation": true
+      }
+    }
+  },
+  "dataset": {
+    "total_tracks": 1922,
+    "skipped_tracks_count": 15,
+    "by_dataset": {
+      "ballroom": 698,
+      "gtzan": 984,
+      "synthetic": 240
+    },
+    "by_split": {
+      "test": 191,
+      "train": 1539,
+      "val": 192
+    },
+    "by_dataset_and_split": {
+      "ballroom": {
+        "train": 560,
+        "val": 69,
+        "test": 69
+      },
+      "gtzan": {
+        "train": 786,
+        "val": 97,
+        "test": 101
+      },
+      "synthetic": {
+        "train": 193,
+        "val": 26,
+        "test": 21
+      }
+    },
+    "manifest_enriched": true,
+    "split_ratios": {
+      "train": 0.8,
+      "val": 0.1,
+      "test": 0.1
+    },
+    "target_widening": {
+      "radius": 2,
+      "weights": [
+        1.0,
+        0.5,
+        0.25
+      ]
+    },
+    "near_duplicate_cosine_threshold": 0.995,
+    "total_duration_sec": 56178.34,
+    "total_duration_min": 936.31,
+    "duration_sec_by_dataset": {
+      "ballroom": 21833.52,
+      "gtzan": 29543.29,
+      "synthetic": 4801.53
+    },
+    "genre_count_by_dataset": {
+      "ballroom": 10,
+      "gtzan": 10,
+      "synthetic": 6
+    },
+    "supervision_by_dataset": {
+      "ballroom": {
+        "beat": true,
+        "downbeat": true,
+        "onset": false
+      },
+      "gtzan": {
+        "beat": true,
+        "downbeat": true,
+        "onset": false
+      },
+      "synthetic": {
+        "beat": true,
+        "downbeat": true,
+        "onset": true
+      }
+    },
+    "annotated_events_by_dataset": {
+      "ballroom": {
+        "beats": 44605,
+        "downbeats": 12222,
+        "onsets": 0
+      },
+      "gtzan": {
+        "beats": 58667,
+        "downbeats": 14933,
+        "onsets": 0
+      },
+      "synthetic": {
+        "beats": 9663,
+        "downbeats": 2768,
+        "onsets": 28245
+      }
+    },
+    "skipped_by_reason": {
+      "decode_error": 1,
+      "duplicate_sha256": 14
+    },
+    "skipped_by_dataset": {
+      "gtzan": 15
+    }
+  },
+  "training": {
+    "run_name": "tcn_v1",
+    "best_epoch": 22,
+    "best_val_loss": 0.259526,
+    "hyperparameters": {
+      "seed": 42,
+      "epochs": 24,
+      "batch_size": 16,
+      "val_batch_size": 8,
+      "crop_frames": 1024,
+      "learning_rate": 0.002,
+      "min_lr": 1e-05,
+      "weight_decay": 0.0001,
+      "grad_clip_norm": 1.0,
+      "early_stopping_patience": 7,
+      "num_threads": 8,
+      "loss": {
+        "pos_weight": [
+          5.0,
+          12.0,
+          3.0
+        ],
+        "head_weights": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "eps": 1e-08
+      },
+      "augmentation": {
+        "enabled": true,
+        "gain_db_range": [
+          -6.0,
+          6.0
+        ],
+        "gain_prob": 0.8,
+        "num_freq_masks": 2,
+        "max_freq_mask_width": 12,
+        "freq_mask_prob": 0.7,
+        "num_time_masks": 2,
+        "max_time_mask_width": 24,
+        "time_mask_prob": 0.7,
+        "noise_std": 0.01,
+        "noise_prob": 0.3
+      }
+    },
+    "best_checkpoint_metrics": {
+      "epoch": 22,
+      "lr": 8.574e-05,
+      "train_loss": 0.271974,
+      "train_head_losses": {
+        "beat": 0.292213,
+        "downbeat": 0.18839,
+        "onset": 0.347397
+      },
+      "val_loss": 0.259526,
+      "val_head_losses": {
+        "beat": 0.306583,
+        "downbeat": 0.196513,
+        "onset": 0.279601
+      },
+      "val_dataset_losses": {
+        "ballroom": 0.216778,
+        "gtzan": 0.315135,
+        "synthetic": 0.167993
+      },
+      "duration_sec": 70.8265
+    },
+    "history_included": true,
+    "epochs_ran": 24,
+    "stopped_early": false,
+    "total_train_duration_sec": 1727.07,
+    "total_train_duration_min": 28.78,
+    "mean_epoch_duration_sec": 71.96,
+    "initial_val_loss": 0.35633,
+    "final_val_loss": 0.260294,
+    "epoch_history": [
+      {
+        "epoch": 1,
+        "lr": 0.002,
+        "train_loss": 0.440883,
+        "val_loss": 0.35633,
+        "val_dataset_losses": {
+          "ballroom": 0.348138,
+          "gtzan": 0.389451,
+          "synthetic": 0.261605
+        },
+        "duration_sec": 92.2013
+      },
+      {
+        "epoch": 2,
+        "lr": 0.00199149,
+        "train_loss": 0.372432,
+        "val_loss": 0.335722,
+        "val_dataset_losses": {
+          "ballroom": 0.321179,
+          "gtzan": 0.375007,
+          "synthetic": 0.236197
+        },
+        "duration_sec": 71.3801
+      },
+      {
+        "epoch": 3,
+        "lr": 0.0019661,
+        "train_loss": 0.351461,
+        "val_loss": 0.316141,
+        "val_dataset_losses": {
+          "ballroom": 0.289377,
+          "gtzan": 0.363078,
+          "synthetic": 0.220154
+        },
+        "duration_sec": 71.3401
+      },
+      {
+        "epoch": 4,
+        "lr": 0.00192426,
+        "train_loss": 0.338033,
+        "val_loss": 0.308585,
+        "val_dataset_losses": {
+          "ballroom": 0.278085,
+          "gtzan": 0.358424,
+          "synthetic": 0.211523
+        },
+        "duration_sec": 70.1039
+      },
+      {
+        "epoch": 5,
+        "lr": 0.0018667,
+        "train_loss": 0.323658,
+        "val_loss": 0.302084,
+        "val_dataset_losses": {
+          "ballroom": 0.267092,
+          "gtzan": 0.357197,
+          "synthetic": 0.196802
+        },
+        "duration_sec": 72.0901
+      },
+      {
+        "epoch": 6,
+        "lr": 0.00179439,
+        "train_loss": 0.316915,
+        "val_loss": 0.297305,
+        "val_dataset_losses": {
+          "ballroom": 0.263022,
+          "gtzan": 0.349837,
+          "synthetic": 0.198132
+        },
+        "duration_sec": 70.6641
+      },
+      {
+        "epoch": 7,
+        "lr": 0.00170857,
+        "train_loss": 0.311539,
+        "val_loss": 0.289965,
+        "val_dataset_losses": {
+          "ballroom": 0.252042,
+          "gtzan": 0.345453,
+          "synthetic": 0.189272
+        },
+        "duration_sec": 69.3124
+      },
+      {
+        "epoch": 8,
+        "lr": 0.00161072,
+        "train_loss": 0.307811,
+        "val_loss": 0.284711,
+        "val_dataset_losses": {
+          "ballroom": 0.250803,
+          "gtzan": 0.336763,
+          "synthetic": 0.185577
+        },
+        "duration_sec": 71.0434
+      },
+      {
+        "epoch": 9,
+        "lr": 0.0015025,
+        "train_loss": 0.299927,
+        "val_loss": 0.280596,
+        "val_dataset_losses": {
+          "ballroom": 0.241924,
+          "gtzan": 0.336318,
+          "synthetic": 0.179332
+        },
+        "duration_sec": 71.8214
+      },
+      {
+        "epoch": 10,
+        "lr": 0.00138577,
+        "train_loss": 0.292682,
+        "val_loss": 0.278554,
+        "val_dataset_losses": {
+          "ballroom": 0.239288,
+          "gtzan": 0.334865,
+          "synthetic": 0.177973
+        },
+        "duration_sec": 70.5228
+      },
+      {
+        "epoch": 11,
+        "lr": 0.00126252,
+        "train_loss": 0.286904,
+        "val_loss": 0.273721,
+        "val_dataset_losses": {
+          "ballroom": 0.238222,
+          "gtzan": 0.325385,
+          "synthetic": 0.178104
+        },
+        "duration_sec": 71.8195
+      },
+      {
+        "epoch": 12,
+        "lr": 0.00113487,
+        "train_loss": 0.28613,
+        "val_loss": 0.271354,
+        "val_dataset_losses": {
+          "ballroom": 0.232559,
+          "gtzan": 0.326055,
+          "synthetic": 0.173388
+        },
+        "duration_sec": 70.6721
+      },
+      {
+        "epoch": 13,
+        "lr": 0.001005,
+        "train_loss": 0.287901,
+        "val_loss": 0.268424,
+        "val_dataset_losses": {
+          "ballroom": 0.226215,
+          "gtzan": 0.324352,
+          "synthetic": 0.174887
+        },
+        "duration_sec": 72.273
+      },
+      {
+        "epoch": 14,
+        "lr": 0.00087513,
+        "train_loss": 0.281297,
+        "val_loss": 0.269002,
+        "val_dataset_losses": {
+          "ballroom": 0.232236,
+          "gtzan": 0.32173,
+          "synthetic": 0.172981
+        },
+        "duration_sec": 71.7954
+      },
+      {
+        "epoch": 15,
+        "lr": 0.00074748,
+        "train_loss": 0.278011,
+        "val_loss": 0.26379,
+        "val_dataset_losses": {
+          "ballroom": 0.223702,
+          "gtzan": 0.317919,
+          "synthetic": 0.170733
+        },
+        "duration_sec": 72.6678
+      },
+      {
+        "epoch": 16,
+        "lr": 0.00062423,
+        "train_loss": 0.276794,
+        "val_loss": 0.265171,
+        "val_dataset_losses": {
+          "ballroom": 0.220869,
+          "gtzan": 0.322966,
+          "synthetic": 0.170505
+        },
+        "duration_sec": 72.0798
+      },
+      {
+        "epoch": 17,
+        "lr": 0.0005075,
+        "train_loss": 0.275413,
+        "val_loss": 0.265083,
+        "val_dataset_losses": {
+          "ballroom": 0.221353,
+          "gtzan": 0.322395,
+          "synthetic": 0.170132
+        },
+        "duration_sec": 71.1311
+      },
+      {
+        "epoch": 18,
+        "lr": 0.00039928,
+        "train_loss": 0.277732,
+        "val_loss": 0.266151,
+        "val_dataset_losses": {
+          "ballroom": 0.217716,
+          "gtzan": 0.327719,
+          "synthetic": 0.168353
+        },
+        "duration_sec": 71.0987
+      },
+      {
+        "epoch": 19,
+        "lr": 0.00030143,
+        "train_loss": 0.268742,
+        "val_loss": 0.263116,
+        "val_dataset_losses": {
+          "ballroom": 0.218153,
+          "gtzan": 0.321524,
+          "synthetic": 0.167387
+        },
+        "duration_sec": 70.7711
+      },
+      {
+        "epoch": 20,
+        "lr": 0.00021561,
+        "train_loss": 0.267736,
+        "val_loss": 0.262213,
+        "val_dataset_losses": {
+          "ballroom": 0.219108,
+          "gtzan": 0.318908,
+          "synthetic": 0.167631
+        },
+        "duration_sec": 70.2796
+      },
+      {
+        "epoch": 21,
+        "lr": 0.0001433,
+        "train_loss": 0.270955,
+        "val_loss": 0.262302,
+        "val_dataset_losses": {
+          "ballroom": 0.216764,
+          "gtzan": 0.320871,
+          "synthetic": 0.167251
+        },
+        "duration_sec": 69.943
+      },
+      {
+        "epoch": 22,
+        "lr": 8.574e-05,
+        "train_loss": 0.271974,
+        "val_loss": 0.259526,
+        "val_dataset_losses": {
+          "ballroom": 0.216778,
+          "gtzan": 0.315135,
+          "synthetic": 0.167993
+        },
+        "duration_sec": 70.8265
+      },
+      {
+        "epoch": 23,
+        "lr": 4.39e-05,
+        "train_loss": 0.271391,
+        "val_loss": 0.260605,
+        "val_dataset_losses": {
+          "ballroom": 0.216237,
+          "gtzan": 0.317898,
+          "synthetic": 0.167093
+        },
+        "duration_sec": 72.1051
+      },
+      {
+        "epoch": 24,
+        "lr": 1.851e-05,
+        "train_loss": 0.264606,
+        "val_loss": 0.260294,
+        "val_dataset_losses": {
+          "ballroom": 0.216516,
+          "gtzan": 0.316991,
+          "synthetic": 0.167447
+        },
+        "duration_sec": 69.1295
+      }
+    ]
+  },
+  "calibration": {
+    "thresholds": {
+      "beat": 0.46,
+      "downbeat": 0.58,
+      "onset": 0.6
+    },
+    "objective": "dataset_macro_f1",
+    "tolerance_ms": 70.0,
+    "trim_start_ms": 0.0,
+    "val_score_by_head": {
+      "beat": 0.919408,
+      "downbeat": 0.760306,
+      "onset": 1.0
+    },
+    "val_dataset_f1_by_head": {
+      "beat": {
+        "ballroom": 0.926111,
+        "gtzan": 0.838959,
+        "synthetic": 0.993153
+      },
+      "downbeat": {
+        "ballroom": 0.752739,
+        "gtzan": 0.572673,
+        "synthetic": 0.955507
+      },
+      "onset": {
+        "synthetic": 1.0
+      }
+    },
+    "evaluated_candidates_per_head": {
+      "beat": 25,
+      "downbeat": 25,
+      "onset": 25
+    }
+  },
+  "evaluation": {
+    "val": {
+      "split": "val",
+      "tolerance_ms": 70.0,
+      "trim_start_ms": 0.0,
+      "thresholds": {
+        "beat": 0.46,
+        "downbeat": 0.58,
+        "onset": 0.6
+      },
+      "overall_by_head": {
+        "beat": {
+          "head": "beat",
+          "num_tracks": 192,
+          "total_tp": 10253,
+          "total_fp": 1254,
+          "total_fn": 1046,
+          "macro_precision": 0.891952,
+          "macro_recall": 0.91215,
+          "macro_f1": 0.89116,
+          "micro_precision": 0.891023,
+          "micro_recall": 0.907425,
+          "micro_f1": 0.899149,
+          "mean_abs_error_ms": 10.4268
+        },
+        "downbeat": {
+          "head": "downbeat",
+          "num_tracks": 192,
+          "total_tp": 2362,
+          "total_fp": 1541,
+          "total_fn": 635,
+          "macro_precision": 0.638126,
+          "macro_recall": 0.806871,
+          "macro_f1": 0.689226,
+          "micro_precision": 0.605176,
+          "micro_recall": 0.788121,
+          "micro_f1": 0.684638,
+          "mean_abs_error_ms": 10.3001
+        },
+        "onset": {
+          "head": "onset",
+          "num_tracks": 26,
+          "total_tp": 3039,
+          "total_fp": 0,
+          "total_fn": 0,
+          "macro_precision": 1.0,
+          "macro_recall": 1.0,
+          "macro_f1": 1.0,
+          "micro_precision": 1.0,
+          "micro_recall": 1.0,
+          "micro_f1": 1.0,
+          "mean_abs_error_ms": 2.2271
+        }
+      },
+      "dataset_macro_f1_by_head": {
+        "beat": 0.919408,
+        "downbeat": 0.760306,
+        "onset": 1.0
+      },
+      "by_dataset": {
+        "ballroom": {
+          "beat": {
+            "head": "beat",
+            "num_tracks": 69,
+            "total_tp": 4154,
+            "total_fp": 371,
+            "total_fn": 222,
+            "macro_precision": 0.915601,
+            "macro_recall": 0.94795,
+            "macro_f1": 0.926111,
+            "micro_precision": 0.918011,
+            "micro_recall": 0.949269,
+            "micro_f1": 0.933378,
+            "mean_abs_error_ms": 9.4205
+          },
+          "downbeat": {
+            "head": "downbeat",
+            "num_tracks": 69,
+            "total_tp": 1015,
+            "total_fp": 500,
+            "total_fn": 178,
+            "macro_precision": 0.698588,
+            "macro_recall": 0.855934,
+            "macro_f1": 0.752739,
+            "micro_precision": 0.669967,
+            "micro_recall": 0.850796,
+            "micro_f1": 0.749631,
+            "mean_abs_error_ms": 8.7738
+          }
+        },
+        "gtzan": {
+          "beat": {
+            "head": "beat",
+            "num_tracks": 97,
+            "total_tp": 5072,
+            "total_fp": 872,
+            "total_fn": 824,
+            "macro_precision": 0.849731,
+            "macro_recall": 0.863136,
+            "macro_f1": 0.838959,
+            "micro_precision": 0.853297,
+            "micro_recall": 0.860244,
+            "micro_f1": 0.856757,
+            "mean_abs_error_ms": 13.3843
+          },
+          "downbeat": {
+            "head": "downbeat",
+            "num_tracks": 97,
+            "total_tp": 1060,
+            "total_fp": 1015,
+            "total_fn": 457,
+            "macro_precision": 0.517404,
+            "macro_recall": 0.720204,
+            "macro_f1": 0.572673,
+            "micro_precision": 0.510843,
+            "micro_recall": 0.698748,
+            "micro_f1": 0.5902,
+            "mean_abs_error_ms": 13.6503
+          }
+        },
+        "synthetic": {
+          "beat": {
+            "head": "beat",
+            "num_tracks": 26,
+            "total_tp": 1027,
+            "total_fp": 11,
+            "total_fn": 0,
+            "macro_precision": 0.986709,
+            "macro_recall": 1.0,
+            "macro_f1": 0.993153,
+            "micro_precision": 0.989403,
+            "micro_recall": 1.0,
+            "micro_f1": 0.994673,
+            "mean_abs_error_ms": 2.0633
+          },
+          "downbeat": {
+            "head": "downbeat",
+            "num_tracks": 26,
+            "total_tp": 287,
+            "total_fp": 26,
+            "total_fn": 0,
+            "macro_precision": 0.928057,
+            "macro_recall": 1.0,
+            "macro_f1": 0.955507,
+            "micro_precision": 0.916933,
+            "micro_recall": 1.0,
+            "micro_f1": 0.956667,
+            "mean_abs_error_ms": 1.9813
+          },
+          "onset": {
+            "head": "onset",
+            "num_tracks": 26,
+            "total_tp": 3039,
+            "total_fp": 0,
+            "total_fn": 0,
+            "macro_precision": 1.0,
+            "macro_recall": 1.0,
+            "macro_f1": 1.0,
+            "micro_precision": 1.0,
+            "micro_recall": 1.0,
+            "micro_f1": 1.0,
+            "mean_abs_error_ms": 2.2271
+          }
+        }
+      },
+      "track_counts_by_dataset": {
+        "ballroom": 69,
+        "gtzan": 97,
+        "synthetic": 26
+      }
+    },
+    "test": {
+      "split": "test",
+      "tolerance_ms": 70.0,
+      "trim_start_ms": 0.0,
+      "thresholds": {
+        "beat": 0.46,
+        "downbeat": 0.58,
+        "onset": 0.6
+      },
+      "overall_by_head": {
+        "beat": {
+          "head": "beat",
+          "num_tracks": 191,
+          "total_tp": 10323,
+          "total_fp": 1337,
+          "total_fn": 1327,
+          "macro_precision": 0.875739,
+          "macro_recall": 0.893882,
+          "macro_f1": 0.873324,
+          "micro_precision": 0.885334,
+          "micro_recall": 0.886094,
+          "micro_f1": 0.885714,
+          "mean_abs_error_ms": 10.4086
+        },
+        "downbeat": {
+          "head": "downbeat",
+          "num_tracks": 190,
+          "total_tp": 2209,
+          "total_fp": 1536,
+          "total_fn": 856,
+          "macro_precision": 0.606315,
+          "macro_recall": 0.749721,
+          "macro_f1": 0.650844,
+          "micro_precision": 0.589853,
+          "micro_recall": 0.720718,
+          "micro_f1": 0.648752,
+          "mean_abs_error_ms": 10.5009
+        },
+        "onset": {
+          "head": "onset",
+          "num_tracks": 21,
+          "total_tp": 2350,
+          "total_fp": 4,
+          "total_fn": 0,
+          "macro_precision": 0.998039,
+          "macro_recall": 1.0,
+          "macro_f1": 0.999014,
+          "micro_precision": 0.998301,
+          "micro_recall": 1.0,
+          "micro_f1": 0.99915,
+          "mean_abs_error_ms": 2.2468
+        }
+      },
+      "dataset_macro_f1_by_head": {
+        "beat": 0.907797,
+        "downbeat": 0.736902,
+        "onset": 0.999014
+      },
+      "by_dataset": {
+        "ballroom": {
+          "beat": {
+            "head": "beat",
+            "num_tracks": 69,
+            "total_tp": 4188,
+            "total_fp": 445,
+            "total_fn": 240,
+            "macro_precision": 0.900463,
+            "macro_recall": 0.942151,
+            "macro_f1": 0.915901,
+            "micro_precision": 0.90395,
+            "micro_recall": 0.945799,
+            "micro_f1": 0.924401,
+            "mean_abs_error_ms": 9.7745
+          },
+          "downbeat": {
+            "head": "downbeat",
+            "num_tracks": 69,
+            "total_tp": 992,
+            "total_fp": 523,
+            "total_fn": 224,
+            "macro_precision": 0.675658,
+            "macro_recall": 0.826297,
+            "macro_f1": 0.730704,
+            "micro_precision": 0.654785,
+            "micro_recall": 0.815789,
+            "micro_f1": 0.726474,
+            "mean_abs_error_ms": 9.9853
+          }
+        },
+        "gtzan": {
+          "beat": {
+            "head": "beat",
+            "num_tracks": 101,
+            "total_tp": 5342,
+            "total_fp": 877,
+            "total_fn": 1087,
+            "macro_precision": 0.838003,
+            "macro_recall": 0.838841,
+            "macro_f1": 0.82063,
+            "micro_precision": 0.858981,
+            "micro_recall": 0.830922,
+            "micro_f1": 0.844719,
+            "mean_abs_error_ms": 12.6216
+          },
+          "downbeat": {
+            "head": "downbeat",
+            "num_tracks": 100,
+            "total_tp": 997,
+            "total_fp": 990,
+            "total_fn": 629,
+            "macro_precision": 0.492718,
+            "macro_recall": 0.646915,
+            "macro_f1": 0.533692,
+            "micro_precision": 0.501761,
+            "micro_recall": 0.613161,
+            "micro_f1": 0.551896,
+            "mean_abs_error_ms": 12.7895
+          }
+        },
+        "synthetic": {
+          "beat": {
+            "head": "beat",
+            "num_tracks": 21,
+            "total_tp": 793,
+            "total_fp": 15,
+            "total_fn": 0,
+            "macro_precision": 0.975991,
+            "macro_recall": 1.0,
+            "macro_f1": 0.986861,
+            "micro_precision": 0.981436,
+            "micro_recall": 1.0,
+            "micro_f1": 0.990631,
+            "mean_abs_error_ms": 1.9538
+          },
+          "downbeat": {
+            "head": "downbeat",
+            "num_tracks": 21,
+            "total_tp": 220,
+            "total_fp": 23,
+            "total_fn": 3,
+            "macro_precision": 0.919412,
+            "macro_recall": 0.98767,
+            "macro_f1": 0.94631,
+            "micro_precision": 0.90535,
+            "micro_recall": 0.986547,
+            "micro_f1": 0.944206,
+            "mean_abs_error_ms": 2.0601
+          },
+          "onset": {
+            "head": "onset",
+            "num_tracks": 21,
+            "total_tp": 2350,
+            "total_fp": 4,
+            "total_fn": 0,
+            "macro_precision": 0.998039,
+            "macro_recall": 1.0,
+            "macro_f1": 0.999014,
+            "micro_precision": 0.998301,
+            "micro_recall": 1.0,
+            "micro_f1": 0.99915,
+            "mean_abs_error_ms": 2.2468
+          }
+        }
+      },
+      "track_counts_by_dataset": {
+        "ballroom": 69,
+        "gtzan": 101,
+        "synthetic": 21
+      }
+    }
+  },
+  "cpu_latency_benchmark": {
+    "audio_duration_sec": 180.0,
+    "sample_rate": 22050,
+    "hop_length": 256,
+    "num_samples": 3969000,
+    "num_frames": 15504,
+    "model_format": "torchscript",
+    "model_file": "resonantia_tcn_v1.pt",
+    "torch_version": "2.6.0+cpu",
+    "cpu_count": 12,
+    "platform": "Linux-6.18.58.1-microsoft-standard-WSL2-x86_64-with-glibc2.41",
+    "results_by_threads": [
+      {
+        "num_threads": 1,
+        "warmup_runs": 2,
+        "measured_runs": 5,
+        "log_mel": {
+          "mean_ms": 191.937,
+          "p50_ms": 187.494,
+          "p95_ms": 204.759,
+          "min_ms": 187.084,
+          "max_ms": 208.653
+        },
+        "inference": {
+          "mean_ms": 822.212,
+          "p50_ms": 819.075,
+          "p95_ms": 831.206,
+          "min_ms": 818.701,
+          "max_ms": 833.846
+        },
+        "postprocess": {
+          "mean_ms": 56.957,
+          "p50_ms": 56.851,
+          "p95_ms": 57.335,
+          "min_ms": 56.793,
+          "max_ms": 57.445
+        },
+        "end_to_end": {
+          "mean_ms": 1071.106,
+          "p50_ms": 1064.934,
+          "p95_ms": 1083.41,
+          "min_ms": 1062.587,
+          "max_ms": 1084.622
+        },
+        "realtime_factor": 168.05,
+        "speedup_vs_1t_inference": 1.0,
+        "speedup_vs_1t_end_to_end": 1.0
+      },
+      {
+        "num_threads": 2,
+        "warmup_runs": 2,
+        "measured_runs": 5,
+        "log_mel": {
+          "mean_ms": 119.573,
+          "p50_ms": 116.692,
+          "p95_ms": 125.808,
+          "min_ms": 114.788,
+          "max_ms": 125.989
+        },
+        "inference": {
+          "mean_ms": 483.797,
+          "p50_ms": 483.578,
+          "p95_ms": 503.185,
+          "min_ms": 468.379,
+          "max_ms": 505.813
+        },
+        "postprocess": {
+          "mean_ms": 59.559,
+          "p50_ms": 59.573,
+          "p95_ms": 62.354,
+          "min_ms": 57.223,
+          "max_ms": 62.741
+        },
+        "end_to_end": {
+          "mean_ms": 662.929,
+          "p50_ms": 656.109,
+          "p95_ms": 681.156,
+          "min_ms": 642.693,
+          "max_ms": 681.402
+        },
+        "realtime_factor": 271.52,
+        "speedup_vs_1t_inference": 1.7,
+        "speedup_vs_1t_end_to_end": 1.62
+      },
+      {
+        "num_threads": 4,
+        "warmup_runs": 2,
+        "measured_runs": 5,
+        "log_mel": {
+          "mean_ms": 91.28,
+          "p50_ms": 86.792,
+          "p95_ms": 102.487,
+          "min_ms": 84.913,
+          "max_ms": 104.404
+        },
+        "inference": {
+          "mean_ms": 322.794,
+          "p50_ms": 319.394,
+          "p95_ms": 346.861,
+          "min_ms": 302.449,
+          "max_ms": 349.493
+        },
+        "postprocess": {
+          "mean_ms": 57.98,
+          "p50_ms": 57.616,
+          "p95_ms": 59.199,
+          "min_ms": 57.352,
+          "max_ms": 59.555
+        },
+        "end_to_end": {
+          "mean_ms": 472.053,
+          "p50_ms": 480.475,
+          "p95_ms": 491.452,
+          "min_ms": 445.521,
+          "max_ms": 493.962
+        },
+        "realtime_factor": 381.31,
+        "speedup_vs_1t_inference": 2.55,
+        "speedup_vs_1t_end_to_end": 2.27
+      }
+    ]
+  },
+  "blueprint_targets_check": {
+    "all_core_targets_passed": true,
+    "checks": {
+      "parameters_budget": {
+        "target": "300,000 - 500,000 params",
+        "actual": 358979,
+        "passed": true
+      },
+      "artifact_size_budget": {
+        "target": "<= 3.0 MB (meta Blueprint ~1.5 - 3.0 MB)",
+        "actual_mb": 1.4943,
+        "passed": true
+      },
+      "receptive_field_budget": {
+        "target": ">= 12.0 s",
+        "actual_sec": 23.8353,
+        "passed": true
+      },
+      "torchscript_parity": {
+        "target": "max_abs_diff < 1e-5",
+        "actual_max_abs_diff_logits": 0.0,
+        "actual_max_abs_diff_proba": 0.0,
+        "passed": true
+      },
+      "cpu_latency_3min_budget": {
+        "target": "<= 3000 ms end-to-end para faixa de 3 min em CPU",
+        "actual_best_mean_ms": 472.053,
+        "actual_worst_mean_ms": 1071.106,
+        "passed": true
+      },
+      "artifact_sha256_integrity": {
+        "target": "SHA-256 e tamanho do .pt idênticos ao .meta.json",
+        "verified": true,
+        "passed": true
+      }
+    }
+  },
+  "reproducibility": {
+    "docker_build_train": "docker build --target train -t resonantia-ml:train ./ml",
+    "docker_build_test": "docker build --target test -t resonantia-ml:test ./ml",
+    "prepare_dataset": "docker run --rm -v \"${PWD}/ml/datasets:/app/datasets\" resonantia-ml:train -m resonantia_ml.data.prepare_dataset --raw-root /app/datasets/raw --output-dir /app/datasets/processed",
+    "train_model": "docker run --rm -v \"${PWD}/ml/datasets:/app/datasets:ro\" -v \"${PWD}/ml/checkpoints:/app/checkpoints\" resonantia-ml:train -m resonantia_ml.training.train --manifest /app/datasets/processed/manifest.json --checkpoint-dir /app/checkpoints --run-name tcn_v1 --epochs 24 --num-threads 8",
+    "release_export_eval": "docker run --rm -v \"${PWD}/ml/datasets:/app/datasets:ro\" -v \"${PWD}/ml/checkpoints:/app/checkpoints:ro\" -v \"${PWD}/worker/models:/repo/worker/models\" resonantia-ml:train -m resonantia_ml.eval.release --checkpoint /app/checkpoints/tcn_v1_best.pt --manifest /app/datasets/processed/manifest.json --output-pt /repo/worker/models/resonantia_tcn_v1.pt --output-meta /repo/worker/models/resonantia_tcn_v1.meta.json",
+    "generate_reports": "docker run --rm -v \"${PWD}/worker/models:/repo/worker/models:ro\" -v \"${PWD}/ml/checkpoints:/repo/ml/checkpoints:ro\" -v \"${PWD}/ml/datasets/processed:/repo/ml/datasets/processed:ro\" -v \"${PWD}/ml/reports:/repo/ml/reports\" resonantia-ml:train -m resonantia_ml.eval.report --meta /repo/worker/models/resonantia_tcn_v1.meta.json --model-pt /repo/worker/models/resonantia_tcn_v1.pt --history /repo/ml/checkpoints/tcn_v1_history.json --manifest /repo/ml/datasets/processed/manifest.json --output-json /repo/ml/reports/tcn_v1_eval.json --output-md /repo/ml/reports/tcn_v1_report.md"
+  }
+}
