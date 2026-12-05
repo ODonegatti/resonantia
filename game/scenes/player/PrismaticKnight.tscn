@@ -1,0 +1,10 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/player/prismatic_knight.gd" id="1_knight"]
+[ext_resource type="Script" path="res://scripts/audio/combat_sfx_audio.gd" id="2_sfx"]
+
+[node name="PrismaticKnight" type="Node2D"]
+script = ExtResource("1_knight")
+
+[node name="CombatSfxAudio" type="Node" parent="."]
+script = ExtResource("2_sfx")

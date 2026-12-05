@@ -149,9 +149,9 @@ Diferente da Sprint 4 (quase 100% validável por JUnit/Docker/curl), a Sprint 5 
   - *Participação do autor:* Nenhuma (100% automatizado).
   - *Estimativa:* 1h 45m
 
-- **Card #4:** `[Game/Player] #04 - Cavaleiro Prismático Procedural (8 Direções + PS5/Twin-Stick, Golpe Prismático, Dash Rítmico, Escudo/Perfect Parry & SFX)` — **[PENDENTE]**
+- **Card #4:** `[Game/Player] #04 - Cavaleiro Prismático Procedural (8 Direções + PS5/Twin-Stick, Golpe Prismático, Dash Rítmico, Escudo/Perfect Parry & SFX)` — **[CONCLUÍDO]**
   - *Critérios:* Criar `game/scenes/player/PrismaticKnight.tscn` + `game/scripts/player/prismatic_knight.gd` com visual 100% procedural fiel ao concept (silhueta abissal `#06060B`, contorno neon Ciano `#00E5FF`, lâmina prismática rotacionada para a mira, escudo geométrico, *slash sweep* luminoso com partículas de faíscas, *afterimages* no Dash e domo hexagonal no Escudo/*Perfect Parry*); implementar movimentação 8 direções no espaço lógico circular da `ArenaGeometry` com suporte fluido a **Teclado+Mouse** e **Controle PS5 DualSense** (Analógico Esq/D-Pad, **Quadrado**=Golpe, **X**=Dash com *i-frames* escalados por `PERFECT`/`GREAT`/`OFF-BEAT`, **Bola**=Escudo com janela `PERFECT PARRY`); criar sintetizador leve `game/scripts/audio/combat_sfx_audio.gd` (SFX PCM curtos para golpe, chime `PERFECT`, `GREAT`, `OFF-BEAT`, dash e parry); expor sinais e hitbox/hurtbox prontos para a Sprint 6 + testes headless (`test_prismatic_knight.gd`) cobrindo confinamento na arena, direção de mira, janelas de *i-frames*, *Perfect Parry* e integração com `RhythmJudge`.
-  - *Validação:* `godot_console --headless --audio-driver Dummy --path game --script res://tests/run_all_tests.gd`
+  - *Validação:* `godot_console --headless --audio-driver Dummy --path game --script res://tests/test_spike_arena.gd` (**6/6 PASS**) + `godot_console --headless --audio-driver Dummy --path game --script res://tests/run_all_tests.gd` (**11/11 PASS**, zero leaks · `test_card04_prismatic_knight.gd` validando movimento 8 direções confinado, Golpe, Dash *i-frames*, *Perfect Parry*, `BLOCKED`, `DODGED`, `HIT` e 13 SFX procedurais).
   - *Participação do autor:* Nenhuma ainda (teste presencial acontece no Card #5).
   - *Estimativa:* 2h 15m
 

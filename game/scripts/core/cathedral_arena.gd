@@ -22,6 +22,7 @@ const SHAKE_DECAY_RATE: float = 14.0
 @onready var god_rays_rect: ColorRect = $GodRays as ColorRect
 @onready var arena_floor: ArenaFloor = $ArenaFloor as ArenaFloor
 @onready var combat_layer: Node2D = $CombatLayer as Node2D
+@onready var knight: PrismaticKnight = $CombatLayer/PrismaticKnight as PrismaticKnight
 @onready var parallax_layer: GothicParallaxLayer = $GothicParallaxLayer as GothicParallaxLayer
 @onready var beat_guide_overlay: BeatGuideOverlay = $BeatGuideOverlay as BeatGuideOverlay
 @onready var arena_camera: Camera2D = $ArenaCamera as Camera2D
@@ -89,6 +90,20 @@ func _ready() -> void:
 	if rhythm_judge != null:
 		rhythm_judge.bind_clock(rhythm_clock)
 
+	if knight != null:
+		knight.setup(geometry, rhythm_judge)
+		set_player_focus_logical(knight.logical_pos, knight.get_glow_strength())
+		if not knight.attack_performed.is_connected(_on_knight_attack_performed):
+			knight.attack_performed.connect(_on_knight_attack_performed)
+		if not knight.dash_performed.is_connected(_on_knight_dash_performed):
+			knight.dash_performed.connect(_on_knight_dash_performed)
+		if not knight.shield_activated.is_connected(_on_knight_shield_activated):
+			knight.shield_activated.connect(_on_knight_shield_activated)
+		if not knight.parry_succeeded.is_connected(_on_knight_parry_succeeded):
+			knight.parry_succeeded.connect(_on_knight_parry_succeeded)
+		if not knight.input_mode_changed.is_connected(_on_knight_input_mode_changed):
+			knight.input_mode_changed.connect(_on_knight_input_mode_changed)
+
 	_current_accent_color = _color_for_section(rhythm_clock.current_section_type)
 	_display_accent_color = _current_accent_color
 
@@ -118,6 +133,10 @@ func _process(delta: float) -> void:
 	if not _is_track_running() and not rhythm_clock.manual_clock_enabled and not rhythm_clock.is_paused:
 		_standby_time_sec += safe_delta
 
+	if knight != null:
+		knight.input_enabled = not rhythm_clock.is_paused and not is_hitstop_active()
+		set_player_focus_logical(knight.logical_pos, knight.get_glow_strength())
+
 	_update_camera_shake(safe_delta)
 	_sync_visuals(safe_delta)
 
@@ -127,6 +146,9 @@ func start_playback() -> void:
 	rhythm_clock.reset_clock()
 	if rhythm_judge != null:
 		rhythm_judge.reset_stats()
+	if knight != null:
+		knight.reset_to_spawn()
+		set_player_focus_logical(knight.logical_pos, knight.get_glow_strength())
 	_beats_received_count = 0
 	_current_accent_color = _color_for_section(rhythm_clock.current_section_type)
 	_display_accent_color = _current_accent_color
@@ -326,10 +348,12 @@ func _on_beat_triggered(
 	_beat_index: int,
 	_bar: int,
 	_beat_in_bar: int,
-	_strength: float,
+	strength: float,
 	_energy: Dictionary
 ) -> void:
 	_beats_received_count += 1
+	if knight != null:
+		knight.pulse_on_beat(strength)
 	if web_bridge != null:
 		web_bridge.push_telemetry()
 
@@ -343,6 +367,68 @@ func _on_section_changed(section_type: String, _intensity: float) -> void:
 func _on_track_finished() -> void:
 	if web_bridge != null and rhythm_judge != null:
 		web_bridge.notify_track_finished(rhythm_judge.build_run_summary(_input_mode))
+
+
+func _on_knight_attack_performed(
+	_origin_logical: Vector2,
+	_aim_dir: Vector2,
+	_reach_px: float,
+	_half_arc_rad: float,
+	judgment: Dictionary
+) -> void:
+	_emit_knight_judgment_feedback(judgment, "")
+	if str(judgment.get("grade", "")) == RhythmJudge.GRADE_PERFECT:
+		add_camera_shake(0.18)
+	if web_bridge != null:
+		web_bridge.push_telemetry()
+
+
+func _on_knight_dash_performed(
+	_start_logical: Vector2,
+	_dir: Vector2,
+	judgment: Dictionary
+) -> void:
+	_emit_knight_judgment_feedback(judgment, "PERFECT DASH" if str(judgment.get("grade", "")) == RhythmJudge.GRADE_PERFECT else "")
+	if web_bridge != null:
+		web_bridge.push_telemetry()
+
+
+func _on_knight_shield_activated(judgment: Dictionary, is_perfect_parry: bool) -> void:
+	_emit_knight_judgment_feedback(judgment, "PARRY READY" if is_perfect_parry else "")
+	if web_bridge != null:
+		web_bridge.push_telemetry()
+
+
+func _on_knight_parry_succeeded(is_perfect_parry: bool, _source_logical: Vector2) -> void:
+	if rhythm_judge != null:
+		rhythm_judge.register_parry_success(is_perfect_parry)
+	if beat_guide_overlay != null and knight != null:
+		var grade_str: String = RhythmJudge.GRADE_PERFECT if is_perfect_parry else RhythmJudge.GRADE_GREAT
+		var label_str: String = "PERFECT PARRY!" if is_perfect_parry else "BLOCKED"
+		beat_guide_overlay.spawn_judgment_popup(knight.position, grade_str, "ON", 0.0, label_str)
+	if is_perfect_parry:
+		add_camera_shake(0.42)
+		trigger_hitstop(0.035)
+	if web_bridge != null:
+		web_bridge.push_telemetry()
+
+
+func _on_knight_input_mode_changed(new_mode: String) -> void:
+	_input_mode = new_mode
+	if web_bridge != null:
+		web_bridge.push_telemetry()
+
+
+func _emit_knight_judgment_feedback(judgment: Dictionary, custom_label: String) -> void:
+	if beat_guide_overlay == null or knight == null:
+		return
+	beat_guide_overlay.spawn_judgment_popup(
+		knight.position,
+		str(judgment.get("grade", RhythmJudge.GRADE_OFF_BEAT)),
+		str(judgment.get("timing_hint", "ON")),
+		float(judgment.get("delta_ms", 0.0)),
+		custom_label
+	)
 
 
 func _update_camera_shake(delta: float) -> void:
