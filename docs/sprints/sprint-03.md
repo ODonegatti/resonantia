@@ -3,7 +3,7 @@
 > **Meta da Sprint:** Transformar o esqueleto de `/worker` no motor completo **Audio-to-Encounter** do **RESONANTIA**: decodificar arquivos reais (`MP3/WAV/OGG`) com validação estrita de `SHA-256`, executar a `ResonantiaTCN` TorchScript (`worker/models/resonantia_tcn_v1.pt`, `TORCH_NUM_THREADS=2`) combinada com extração espectral determinística (`BASS/MID/HIGH` + fluxo espectral), sintetizar `EncounterChart JSON v1` 100% determinístico e validado em runtime, persistir em **PostgreSQL 16 (Flyway V1 + `psycopg` v3)** e **Redis 7 (cache `SHA-256` + Pub/Sub pronto para SSE)**, e operar horizontalmente (`--scale worker=4`) com recuperação de órfãos (`XPENDING`/`XAUTOCLAIM`) e Dead-Letter Queue (`resonantia:tracks:dlq`).  
 > **Orçamento estimado:** 14h 30m (8 cards de 1h30–2h30 · dentro da janela de 12–15h do Blueprint)  
 > **Branch ativa:** `sprint/03-audio-encounter` (criada a partir da `main` pós-Sprint 2)  
-> **Status da Sprint 3:** **EM ANDAMENTO (7/8 cards)**
+> **Status da Sprint 3:** **CONCLUÍDA (8/8 cards · Todas as validações multi-worker e testes aprovados)** — pronta para revisão da PR `sprint/03-audio-encounter` → `main`.
 
 ---
 
@@ -96,8 +96,9 @@
   - *Validação:* `docker build --target test -t resonantia-worker:test ./worker` + `docker run --rm resonantia-worker:test pytest -v` (`70/70 PASS`) + entrypoint `resonantia-worker:runtime` validado.
   - *Estimativa:* 1h 30m
 
-- **Card #8:** `[Review] #08 - Validação Integrada Multi-Worker (--scale worker=4) no Docker Compose e Fechamento da Sprint 3` — **[PENDENTE]**
+- **Card #8:** `[Review] #08 - Validação Integrada Multi-Worker (--scale worker=4) no Docker Compose e Fechamento da Sprint 3` — **[CONCLUÍDO]**
   - *Critérios:* Subir `docker compose up -d --build --scale worker=4` verificando todos os serviços `healthy` e a migration Flyway V1 aplicada; executar validação real em lote com áudios `WAV/MP3/OGG` + 1 *poison pill* corrompido no `resonantia:tracks:stream`, comprovando distribuição entre múltiplos `worker_id`, charts válidos em `beatmaps` (`JSONB`) e `resonantia:chart:{sha256}`, eventos de status e envio da falha à `resonantia:tracks:dlq`; rodar 100% das suítes do monorepo (`worker`, `docs/contracts`, `api`, `ml`, `game`), registrar métricas/evidências reais de fechamento em `docs/sprints/sprint-03.md` e abrir PR `sprint/03-audio-encounter` → `main`.
+  - *Validação:* `8/8` containers `(healthy)`, lote de `9` jobs (`8` `WAV/MP3/OGG` `COMPLETED` distribuídos entre `4` `worker_id`s em `530,95 ms` + `1` *poison pill* em `resonantia:tracks:dlq`) e **189/189** testes do monorepo aprovados sem *skips*.
   - *Estimativa:* 1h 30m
 
 ---
@@ -113,3 +114,32 @@ Antes de abrir a PR `sprint/03-audio-encounter` → `main`, todas as verificaç�
 | **Contrato `EncounterChart JSON v1` (`docs/contracts`)** | `docker run --rm -v "${PWD}:/repo:ro" resonantia-worker:test pytest -v /repo/docs/contracts/test_encounter_chart_contract.py` | 100% PASS (Draft 2020-12 + invariantes em charts reais gerados pela TCN) |
 | **ML PyTorch (`ml`) & Godot 4 Headless (`game`)** | `pytest` em `ml` + `godot_console --headless --audio-driver Dummy --path game --script res://tests/test_spike_arena.gd` | Zero regressões nas camadas anteriores |
 | **Pool Horizontal Real (`--scale worker=4`)** | `docker compose up -d --build --scale worker=4` + lote de jobs reais + *poison pill* | Distribuição comprovada entre workers, `beatmaps` JSONB populado, cache Redis ativo e DLQ validada |
+
+---
+
+## Fechamento da Sprint 3 — Evidências Reais & Conferência do Monorepo
+
+- **Data do fechamento:** 2026-12-05
+
+### 1. Validação Integrada Multi-Worker (`docker compose up -d --build --scale worker=4`)
+- **Containers saudáveis (`8/8`):** `postgres:16-alpine`, `redis:7-alpine`, `api`, `web` e 4 réplicas `worker` (`worker-1` a `worker-4`) todos em estado `(healthy)`.
+- **Flyway V1 no PostgreSQL 16:** `installed_rank=1`, `version=1`, `description="initial schema"`, `success=t` criando `tracks`, `analysis_jobs`, `beatmaps`, `runs` e `flyway_schema_history`; `GET /api/health` retornando `UP` (`postgres: UP`, `redis: PONG`).
+- **Lote real em rajada (`9` jobs = `3 WAV` + `3 MP3` + `2 OGG` de `10 s` + `1` *poison pill* corrompido):**
+  - **Tempo total de parede do lote (`9` jobs):** **`530,95 ms`** (`mean_processing_ms = 148,62 ms` por faixa).
+  - **Distribuição horizontal real entre os `4` workers:** `worker-b56a6e9f3ecb` (`3`), `worker-00560262f312` (`2`), `worker-899e0711c4f3` (`2`), `worker-d4fa76aa736f` (`2`).
+  - **Persistência & Contrato:** `8/8` faixas válidas persistidas em `beatmaps` (`JSONB`) e cacheadas em `resonantia:chart:{sha256}`, todas validadas contra `encounter-chart.v1.schema.json`.
+  - **Eventos SSE & DLQ:** `18/18` eventos capturados em `resonantia:jobs:*:events` (`PROCESSING` + `COMPLETED`/`FAILED`); o *poison pill* foi marcado `FAILED`, roteado para `resonantia:tracks:dlq` (`error_type=PERMANENT`, `error_code=AUDIO_DECODE_FAILED`, `delivery_count=1`) e `XPENDING` encerrou em **`0`** pendentes.
+
+### 2. Conferência Final das Suítes do Monorepo (**189/189** Testes Passando)
+
+| Camada / Verificação | Comando Executado | Resultado |
+| :--- | :--- | :---: |
+| **Worker Python 3.12 / PyTorch CPU (`worker`)** | `docker run --rm resonantia-worker:test pytest -v` | **70/70 PASS** (`5,84 s`) |
+| **Contrato `EncounterChart JSON v1` (`docs/contracts`)** | `docker run --rm -v "${PWD}:/repo:ro" resonantia-worker:test pytest -v /repo/docs/contracts/test_encounter_chart_contract.py` | **11/11 PASS** (`2,12 s`) |
+| **API Java 21 / Spring Boot 3 + Flyway (`api`)** | `.\api\mvnw.cmd -f api\pom.xml -B test` | **12/12 PASS** (`5,15 s`) |
+| **ML Python 3.12 / PyTorch CPU (`ml`)** | `docker run --rm -v "${PWD}:/repo:ro" resonantia-ml:test pytest -v` | **90/90 PASS** (`12,06 s`) |
+| **Godot 4.7.2 Headless (`game`)** | `godot_console --headless --audio-driver Dummy --path game --script res://tests/test_spike_arena.gd` | **6/6 PASS** |
+
+### 3. Fronteira Registrada para a Sprint 4 (Spring Boot API & Escala)
+1. **Ingestão na API Java (`/api`):** ao receber upload, gravar arquivo relativo em `AUDIO_STORAGE_DIR` (`/data/uploads`), inserir `tracks` + `analysis_jobs (QUEUED)` no PostgreSQL e publicar `XADD resonantia:tracks:stream` com `job_id`, `sha256`, `audio_path`, `title` e `artist`.
+2. **SSE & Cache-Aside na API:** assinar `resonantia:jobs:{job_id}:events` + ler fallback em `resonantia:job:{job_id}` / `analysis_jobs`; servir `GET /api/tracks/{sha256}/chart` direto de `resonantia:chart:{sha256}` com fallback em `beatmaps.chart_json`.
