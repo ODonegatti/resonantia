@@ -141,5 +141,5 @@ Antes de abrir a PR `sprint/03-audio-encounter` → `main`, todas as verificaç�
 | **Godot 4.7.2 Headless (`game`)** | `godot_console --headless --audio-driver Dummy --path game --script res://tests/test_spike_arena.gd` | **6/6 PASS** |
 
 ### 3. Fronteira Registrada para a Sprint 4 (Spring Boot API & Escala)
-1. **Ingestão na API Java (`/api`):** ao receber upload, gravar arquivo relativo em `AUDIO_STORAGE_DIR` (`/data/uploads`), inserir `tracks` + `analysis_jobs (QUEUED)` no PostgreSQL e publicar `XADD resonantia:tracks:stream` com `job_id`, `sha256`, `audio_path`, `title` e `artist`.
+1. **Ingestão atômica na API Java (`/api`):** ao receber upload, gravar primeiro em arquivo temporário no volume `AUDIO_STORAGE_DIR` (`/data/uploads`) e promover atomicamente (`Files.move(..., ATOMIC_MOVE)`) *antes* de inserir `tracks` + `analysis_jobs (QUEUED)` e publicar `XADD resonantia:tracks:stream` (`job_id`, `sha256`, `audio_path`, `title`, `artist`), garantindo que o worker nunca encontre arquivo incompleto/ausente (`AudioFileNotFoundError` é classificada como `PermanentJobError`).
 2. **SSE & Cache-Aside na API:** assinar `resonantia:jobs:{job_id}:events` + ler fallback em `resonantia:job:{job_id}` / `analysis_jobs`; servir `GET /api/tracks/{sha256}/chart` direto de `resonantia:chart:{sha256}` com fallback em `beatmaps.chart_json`.
