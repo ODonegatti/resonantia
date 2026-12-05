@@ -3,7 +3,7 @@
 > **Meta da Sprint:** Implementar o back-end REST e SSE completo em `/api` (**Java 21 + Spring Boot 3.5 + JDBC puro + Flyway + Redis 7 + PostgreSQL 16**): ingestão atômica de áudio (`POST /api/tracks`) com validação binária e deduplicação **SHA-256** em 3 níveis (`cache hit < 25 ms p95` sem I/O redundante em disco), publicação pós-commit em **Redis Streams** (`resonantia:tracks:stream`) com compensação contra *deadlock* de fila, streaming reativo **SSE** thread-safe via Redis Pub/Sub (`GET /api/jobs/{jobId}/stream`), entrega Cache-Aside resiliente de `EncounterChart JSON v1` (`GET /api/tracks/{sha256}/chart`), rankings paginados **zero N+1** com dual-write **PostgreSQL + Redis `ZSET`** atômico via Lua Script (`POST /runs` & `GET /leaderboard`), e **Rate Limiter distribuído** resistente a spoofing de IP (`429 Too Many Requests` + RFC 7807 `ProblemDetail`) — tudo atrás do proxy Nginx configurado e validado contra o pool `--scale worker=4`.  
 > **Orçamento estimado:** 15h 30m (8 cards de 1h30–2h30 · dentro da janela de 14–16h do Blueprint)  
 > **Branch ativa:** `sprint/04-spring-api-scale` (criada a partir da `main` pós-Sprint 3)  
-> **Status da Sprint 4:** **EM ANDAMENTO (0/8 cards · Ambiente, Branch, Configs Spring/Docker/Nginx configurados e auditados)**
+> **Status da Sprint 4:** **EM ANDAMENTO (1/8 cards concluídos)**
 
 ---
 
@@ -41,7 +41,7 @@ Antes do Card #1, toda a infraestrutura de configuração e contratos de runtime
 4. **Entrega Cache-Aside Resiliente de Beatmaps (`GET /api/tracks/{sha256}/chart` + `GET /api/tracks/{sha256}`):**
    - Aceitar `sha256` validado (`^[0-9a-fA-F]{64}$`) e normalizado para minúsculo.
    - `GET /api/tracks/{sha256}/chart` lê `resonantia:chart:{sha256}` como `String` JSON bruto e devolve `200 OK` (`Content-Type: application/json`, `X-Cache: HIT`) sem parse/re-serialização (`< 20 ms p95`).
-   - Em miss (ou falha transitória de Redis, com degradação graciosa `X-Cache: BYPASS` + log `WARN`), consulta `beatmaps.chart_json` no PostgreSQL, tenta repopular `resonantia:chart:{sha256}` (`EX = CHART_CACHE_TTL_SEC`) e devolve `X-Cache: MISS`. Se houver job `QUEUED`/`PROCESSING` sem beatmap pronto, responde `409 Conflict` (`ProblemDetail` com `jobId`, `status` e `streamUrl`); se inexistente, `404 Not Found`.
+   - Em miss (ou falha transitória de Redis, com degradação graciosa `X-Cache: BYPASS` + log `WARN`), consulta `beatmaps.chart_json` no PostgreSQL, tenta repopular `resonantia:chart:{sha256}` (`EX = CHART_CACHE_TTL_SEC`) e devolve `X-Cache: MISS`. Se houver job `QUEUED`/`PROCESSING` sem beatmap pronto, responde `409 Conflict` (`ProblemDetail` com `jobId`, `jobStatus` e `streamUrl`); se inexistente, `404 Not Found`.
 5. **Leaderboard Dual-Write Atômico com Proteção Contra Cache Parcial (`POST /runs` & `GET /leaderboard`):**
    - Sem login/JWT (trava de escopo do MVP): jogador identificado por `playerTag` validado (`^[A-Za-z0-9_-]{2,32}$`).
    - `POST /api/tracks/{sha256}/runs`:
@@ -93,9 +93,9 @@ Antes do Card #1, toda a infraestrutura de configuração e contratos de runtime
 
 ## Backlog da Sprint 4
 
-- **Card #1:** `[API/DB] #01 - Migration Flyway V2 (Guarda de Job Ativo + Índice de Leaderboard), Modelos Record, Validador Binário e Contratos RFC 7807` — **[PENDENTE]**
+- **Card #1:** `[API/DB] #01 - Migration Flyway V2 (Guarda de Job Ativo + Índice de Leaderboard), Modelos Record, Validador Binário e Contratos RFC 7807` — **[CONCLUÍDO]**
   - *Critérios:* Criar `api/src/main/resources/db/migration/V2__sprint4_indexes_and_guards.sql` com `uq_analysis_jobs_active_track` (`WHERE status IN ('QUEUED', 'PROCESSING')`) e `idx_runs_track_player_best` (`(track_sha256, player_tag, score DESC, created_at ASC)`); atualizar `FlywayMigrationContractTest` validando `V1` e `V2`; criar os `record`s de domínio (`TrackEntity`, `AnalysisJobEntity`, `BeatmapEntity`, `RunEntity`), exceções tipadas (`ResourceNotFoundException`, `AnalysisConflictException`, `UnsupportedAudioMediaException`, `RateLimitExceededException`, `AudioStorageException`, `QueuePublishException`) e expandir `GlobalExceptionHandler` para RFC 7807 `ProblemDetail` (`400`, `404`, `409`, `413`, `415`, `429` com `Retry-After`, `503`) + tratamento silencioso de `AsyncRequestNotUsableException`/`AsyncRequestTimeoutException`; implementar `AudioUploadValidator` (extensão canônica derivada de *magic bytes* `MP3/WAV/OGG`, limite de bytes, sanitização de `title`/`artist` e normalização `SHA-256`) + testes JUnit 5/MockMvc.
-  - *Validação:* `.\api\mvnw.cmd -f api\pom.xml -B test`
+  - *Validação:* `.\api\mvnw.cmd -f api\pom.xml -B test` (**28/28 PASS** · `byte-buddy-agent` configurado no Surefire)
   - *Estimativa:* 1h 45m
 
 - **Card #2:** `[API/Store] #02 - Repositórios JDBC Indexados (Zero N+1), Armazenamento Atômico POSIX em `/data/uploads` e Verificação SQL em PG 16` — **[PENDENTE]**
