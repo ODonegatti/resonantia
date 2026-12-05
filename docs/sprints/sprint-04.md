@@ -3,7 +3,7 @@
 > **Meta da Sprint:** Implementar o back-end REST e SSE completo em `/api` (**Java 21 + Spring Boot 3.5 + JDBC puro + Flyway + Redis 7 + PostgreSQL 16**): ingestão atômica de áudio (`POST /api/tracks`) com validação binária e deduplicação **SHA-256** em 3 níveis (`cache hit < 25 ms p95` sem I/O redundante em disco), publicação pós-commit em **Redis Streams** (`resonantia:tracks:stream`) com compensação contra *deadlock* de fila, streaming reativo **SSE** thread-safe via Redis Pub/Sub (`GET /api/jobs/{jobId}/stream`), entrega Cache-Aside resiliente de `EncounterChart JSON v1` (`GET /api/tracks/{sha256}/chart`), rankings paginados **zero N+1** com dual-write **PostgreSQL + Redis `ZSET`** atômico via Lua Script (`POST /runs` & `GET /leaderboard`), e **Rate Limiter distribuído** resistente a spoofing de IP (`429 Too Many Requests` + RFC 7807 `ProblemDetail`) — tudo atrás do proxy Nginx configurado e validado contra o pool `--scale worker=4`.  
 > **Orçamento estimado:** 15h 30m (8 cards de 1h30–2h30 · dentro da janela de 14–16h do Blueprint)  
 > **Branch ativa:** `sprint/04-spring-api-scale` (criada a partir da `main` pós-Sprint 3)  
-> **Status da Sprint 4:** **EM ANDAMENTO (5/8 cards concluídos)**
+> **Status da Sprint 4:** **EM ANDAMENTO (6/8 cards concluídos)**
 
 ---
 
@@ -118,9 +118,9 @@ Antes do Card #1, toda a infraestrutura de configuração e contratos de runtime
   - *Validação:* `.\api\mvnw.cmd -f api\pom.xml -B test` (**66/66 PASS**)
   - *Estimativa:* 1h 30m
 
-- **Card #6:** `[API/Rank] #06 - Rankings Escaláveis (`POST /runs` & `GET /leaderboard`) com Lua Script Atômico e Guarda `:warmed`` — **[PENDENTE]**
+- **Card #6:** `[API/Rank] #06 - Rankings Escaláveis (`POST /runs` & `GET /leaderboard`) com Lua Script Atômico e Guarda `:warmed`` — **[CONCLUÍDO]**
   - *Critérios:* Implementar `LeaderboardRedisStore` (Lua Script atômico verificando `:warmed`, comparando `ZSCORE`, atualizando `ZADD` + `HSET :meta` somente se `newScore > currentScore`, renovando TTL e retornando `{warmed, personalBest, bestScore, rank}`), `LeaderboardService` e `LeaderboardController`: `POST /api/tracks/{sha256}/runs` exigindo beatmap existente (`404`/`409`), validando `playerTag`, `score`, `accuracy`, contagens e `telemetryJson` (objeto JSON `<= 16KB`), persistindo em `runs` (PG) e atualizando/aquecendo o `ZSET` sem jamais criar cache parcial (`201 Created`); `GET /api/tracks/{sha256}/leaderboard?page=0&size=20` validando paginação (`size <= 100`), lendo do `ZSET` (`X-Cache: HIT`), reconstruindo via `idx_runs_track_player_best` em miss (`X-Cache: MISS`, com sentinela curta para lista vazia) e degradando para PG em queda do Redis (`X-Cache: BYPASS`) + testes unitários e `@WebMvcTest`.
-  - *Validação:* `.\api\mvnw.cmd -f api\pom.xml -B test`
+  - *Validação:* `.\api\mvnw.cmd -f api\pom.xml -B test` (**77/77 PASS**)
   - *Estimativa:* 2h
 
 - **Card #7:** `[API/Scale] #07 - Rate Limiter Distribuído Anti-Spoofing no Redis (`429 Too Many Requests`) com `@RateLimited` e Lua Script` — **[PENDENTE]**
