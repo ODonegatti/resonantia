@@ -3,7 +3,7 @@
 > **Meta da Sprint:** Transformar o esqueleto de `/worker` no motor completo **Audio-to-Encounter** do **RESONANTIA**: decodificar arquivos reais (`MP3/WAV/OGG`) com validação estrita de `SHA-256`, executar a `ResonantiaTCN` TorchScript (`worker/models/resonantia_tcn_v1.pt`, `TORCH_NUM_THREADS=2`) combinada com extração espectral determinística (`BASS/MID/HIGH` + fluxo espectral), sintetizar `EncounterChart JSON v1` 100% determinístico e validado em runtime, persistir em **PostgreSQL 16 (Flyway V1 + `psycopg` v3)** e **Redis 7 (cache `SHA-256` + Pub/Sub pronto para SSE)**, e operar horizontalmente (`--scale worker=4`) com recuperação de órfãos (`XPENDING`/`XAUTOCLAIM`) e Dead-Letter Queue (`resonantia:tracks:dlq`).  
 > **Orçamento estimado:** 14h 30m (8 cards de 1h30–2h30 · dentro da janela de 12–15h do Blueprint)  
 > **Branch ativa:** `sprint/03-audio-encounter` (criada a partir da `main` pós-Sprint 2)  
-> **Status da Sprint 3:** **EM ANDAMENTO (5/8 cards)**
+> **Status da Sprint 3:** **EM ANDAMENTO (6/8 cards)**
 
 ---
 
@@ -86,8 +86,9 @@
   - *Validação:* `docker build --target test -t resonantia-worker:test ./worker` + `docker run --rm resonantia-worker:test pytest -v` (`63/63 PASS`).
   - *Estimativa:* 1h 30m
 
-- **Card #6:** `[Worker/Queue] #06 - Resiliência em Redis Streams: Classificação de Erros, Reclaim (XAUTOCLAIM) e Dead-Letter Queue` — **[PENDENTE]**
+- **Card #6:** `[Worker/Queue] #06 - Resiliência em Redis Streams: Classificação de Erros, Reclaim (XAUTOCLAIM) e Dead-Letter Queue` — **[CONCLUÍDO]**
   - *Critérios:* Criar hierarquia `PermanentJobError` vs `TransientJobError` em `worker/src/resonantia_worker/errors.py`; evoluir `worker/src/resonantia_worker/queue/stream_consumer.py` e criar `worker/src/resonantia_worker/queue/dlq.py` implementando varredura periódica do PEL via `XAUTOCLAIM`, consulta de `delivery_count` (`XPENDING`), envio estruturado para `resonantia:tracks:dlq` em erro permanente ou ao atingir `WORKER_MAX_RETRIES=3`, callback de falha (`FAILED` no PG/Redis) e `XACK` garantido após roteamento à DLQ + testes `pytest` simulando crash de worker, retry com recuperação na 2ª tentativa, estouro de 3 tentativas e *poison pill* permanente.
+  - *Validação:* `docker build --target test -t resonantia-worker:test ./worker` + `docker run --rm resonantia-worker:test pytest -v` (`68/68 PASS`).
   - *Estimativa:* 2h
 
 - **Card #7:** `[Worker/Pipeline] #07 - Orquestração End-to-End do Worker e CLI Offline para Pré-Geração de Demos` — **[PENDENTE]**
