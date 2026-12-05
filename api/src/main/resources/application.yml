@@ -4,6 +4,14 @@ server:
 spring:
   application:
     name: resonantia-api
+  servlet:
+    multipart:
+      enabled: true
+      max-file-size: ${MAX_UPLOAD_SIZE_MB:20}MB
+      max-request-size: ${MAX_UPLOAD_REQUEST_MB:22}MB
+  mvc:
+    async:
+      request-timeout: ${SSE_TIMEOUT_MS:300000}
   datasource:
     url: ${SPRING_DATASOURCE_URL}
     username: ${SPRING_DATASOURCE_USERNAME}
@@ -33,3 +41,20 @@ resonantia:
     db-validation-timeout-seconds: 2
   storage:
     audio-dir: ${AUDIO_STORAGE_DIR:/data/uploads}
+    max-upload-size-mb: ${MAX_UPLOAD_SIZE_MB:20}
+  redis:
+    stream-key: ${REDIS_STREAM_KEY:resonantia:tracks:stream}
+    consumer-group: ${REDIS_CONSUMER_GROUP:audio-workers}
+    dlq-key: ${REDIS_DLQ_KEY:resonantia:tracks:dlq}
+    chart-cache-ttl-seconds: ${CHART_CACHE_TTL_SEC:86400}
+    job-snapshot-ttl-seconds: ${JOB_SNAPSHOT_TTL_SEC:86400}
+    leaderboard-cache-ttl-seconds: ${LEADERBOARD_CACHE_TTL_SEC:3600}
+  sse:
+    timeout-ms: ${SSE_TIMEOUT_MS:300000}
+    heartbeat-interval-ms: ${SSE_HEARTBEAT_MS:15000}
+  rate-limit:
+    enabled: ${RATE_LIMIT_ENABLED:true}
+    uploads-per-minute: ${RATE_LIMIT_UPLOADS_PER_MIN:5}
+    runs-per-minute: ${RATE_LIMIT_RUNS_PER_MIN:30}
+    window-seconds: ${RATE_LIMIT_WINDOW_SEC:60}
+    trust-forwarded-for: ${RATE_LIMIT_TRUST_FORWARDED_FOR:true}
