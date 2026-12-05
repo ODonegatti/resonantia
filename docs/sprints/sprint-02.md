@@ -3,7 +3,7 @@
 > **Meta da Sprint:** Construir o pipeline reproduzível de áudio (`torchaudio` 22.05 kHz / Log-Mel 80 bandas), treinar uma rede **Conv2D + Dilated TCN** compacta (~300K–500K parâmetros) em Docker CPU sobre **Ballroom + GTZAN Rhythm + gerador sintético**, exportar os pesos autocontidos em **TorchScript (`worker/models/resonantia_tcn_v1.pt`)** e publicar o relatório real de **F1-score (`±70 ms`) e latência CPU**.  
 > **Orçamento estimado:** 14–16h (8 cards de ~1h30–2h30)  
 > **Branch ativa:** `sprint/02-pytorch-tcn` (criada a partir da `main` pós-Sprint 1)  
-> **Próximo card para a próxima sessão:** **Card #5 (`[ML/Train] #05 - Pipeline de Treino Determinístico, Masked Loss e Data Augmentation`)**.
+> **Próximo card para a próxima sessão:** **Card #6 (`[ML/Eval] #06 - Peak-Picking Adaptativo, Métrica MIR F1 (±70 ms) e Benchmark de Latência CPU`)**.
 
 ---
 
@@ -35,7 +35,7 @@
   - *Critérios:* `ml/src/models/tcn.py` implementando `ResonantiaTCN` (~300K–480K parâmetros, entrada `[B, 1, 80, T]`, saída `[B, 3, T]` para `beat/downbeat/onset`, campo receptivo >= 12s via dilatações `1..512`), 100% compatível com `torch.jit.script` para durações arbitrárias e validação de tamanho/parâmetros + testes `pytest` passando.
   - *Estimativa:* 2h
 
-- **Card #5:** `[ML/Train] #05 - Pipeline de Treino Determinístico, Masked Loss e Data Augmentation` — **[PENDENTE]**
+- **Card #5:** `[ML/Train] #05 - Pipeline de Treino Determinístico, Masked Loss e Data Augmentation` — **[CONCLUÍDO]**
   - *Critérios:* `ml/src/training/losses.py` (masked `BCEWithLogitsLoss` com `pos_weight`), `ml/src/training/dataset.py` (crops aleatórios de 10–12s + SpecAugment/gain) e `ml/src/training/train.py` (seeds fixas, `AdamW` + `CosineAnnealingLR`, gradient clipping, early stopping e salvamento do melhor checkpoint em `ml/checkpoints/`) + smoke test de treino em `pytest`.
   - *Estimativa:* 2h
 
