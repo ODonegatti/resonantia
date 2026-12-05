@@ -3,7 +3,7 @@
 > **Meta da Sprint:** Implementar o back-end REST e SSE completo em `/api` (**Java 21 + Spring Boot 3.5 + JDBC puro + Flyway + Redis 7 + PostgreSQL 16**): ingestão atômica de áudio (`POST /api/tracks`) com validação binária e deduplicação **SHA-256** em 3 níveis (`cache hit < 25 ms p95` sem I/O redundante em disco), publicação pós-commit em **Redis Streams** (`resonantia:tracks:stream`) com compensação contra *deadlock* de fila, streaming reativo **SSE** thread-safe via Redis Pub/Sub (`GET /api/jobs/{jobId}/stream`), entrega Cache-Aside resiliente de `EncounterChart JSON v1` (`GET /api/tracks/{sha256}/chart`), rankings paginados **zero N+1** com dual-write **PostgreSQL + Redis `ZSET`** atômico via Lua Script (`POST /runs` & `GET /leaderboard`), e **Rate Limiter distribuído** resistente a spoofing de IP (`429 Too Many Requests` + RFC 7807 `ProblemDetail`) — tudo atrás do proxy Nginx configurado e validado contra o pool `--scale worker=4`.  
 > **Orçamento estimado:** 15h 30m (8 cards de 1h30–2h30 · dentro da janela de 14–16h do Blueprint)  
 > **Branch ativa:** `sprint/04-spring-api-scale` (criada a partir da `main` pós-Sprint 3)  
-> **Status da Sprint 4:** **EM ANDAMENTO (7/8 cards concluídos)**
+> **Status da Sprint 4:** **CONCLUÍDA (8/8 cards · Validação E2E multi-worker e 261/261 testes do monorepo aprovados)** — pronta para revisão da PR `sprint/04-spring-api-scale` → `main`.
 
 ---
 
@@ -128,9 +128,9 @@ Antes do Card #1, toda a infraestrutura de configuração e contratos de runtime
   - *Validação:* `.\api\mvnw.cmd -f api\pom.xml -B test` (**84/84 PASS**)
   - *Estimativa:* 1h 30m
 
-- **Card #8:** `[Review/E2E] #08 - Validação Integrada End-to-End (API + Nginx + `--scale worker=4`) e Fechamento da Sprint 4` — **[PENDENTE]**
+- **Card #8:** `[Review/E2E] #08 - Validação Integrada End-to-End (API + Nginx + `--scale worker=4`) e Fechamento da Sprint 4` — **[CONCLUÍDO]**
   - *Critérios:* Subir `docker compose up -d --build --scale worker=4` verificando `8/8` containers `(healthy)` e migrations Flyway `V1` + `V2` aplicadas; validar via Nginx (`http://localhost:3000/api/...`) e API (`http://localhost:8080/api/...`) o ciclo completo: upload `MP3/WAV/OGG` → stream SSE `QUEUED → PROCESSING → COMPLETED` (schema único `camelCase`) → cache hit `SHA-256` (`200 OK` sem reprocessamento) → `GET /chart` (`HIT`/`MISS`) → `POST /runs` + `GET /leaderboard` paginado (incluindo teste de flush/expiração do Redis provando reconstrução completa sem cache parcial!) → disparo real de `429 Too Many Requests` (e bloqueio de spoofing `X-Forwarded-For`); rodar todas as suítes do monorepo (`api`, `worker`, `docs/contracts`, `ml`, `game`), registrar métricas/evidências reais em `docs/sprints/sprint-04.md` e abrir PR `sprint/04-spring-api-scale` → `main`.
-  - *Validação:* `.\api\mvnw.cmd -f api\pom.xml -B test` + suítes do monorepo + smoke E2E real no Docker Compose.
+  - *Validação:* `8/8` containers `(healthy)`, E2E completo via Nginx aprovado (SSE `QUEUED→PROCESSING→COMPLETED`, dedup `6,09 ms`, chart HIT `2,45–3,83 ms`, rebuild pós-flush sem cache parcial, `429` anti-spoofing) e **261/261** testes do monorepo aprovados sem *skips*.
   - *Estimativa:* 2h
 
 ---
@@ -145,3 +145,42 @@ Antes de abrir a PR `sprint/04-spring-api-scale` → `main`, todas as verificaç
 | **Worker & Contratos (`worker`, `docs/contracts`)** | `docker run --rm resonantia-worker:test pytest -v` + `test_encounter_chart_contract.py` | Zero regressões na integração `XADD → worker → PG/Redis` |
 | **ML (`ml`) & Godot 4 Headless (`game`)** | `pytest` em `ml` + `godot_console --headless --audio-driver Dummy --path game --script res://tests/test_spike_arena.gd` | Zero regressões nas camadas existentes |
 | **Full Stack Docker Compose (`--scale worker=4`)** | `docker compose up -d --build --scale worker=4` + smoke E2E via Nginx (`:3000/api/...`) | Upload atômico pós-commit, SSE sem race/schema drift, dedup SHA-256 `< 25ms`, ZSET sem cache parcial e `429` anti-spoofing comprovados |
+
+---
+
+## Fechamento da Sprint 4 — Evidências Reais & Conferência do Monorepo
+
+- **Data do fechamento:** 2026-12-05
+
+### 1. Validação Integrada End-to-End (`docker compose up -d --build --scale worker=4`)
+- **Containers saudáveis (`8/8`):** `postgres:16-alpine`, `redis:7-alpine`, `api` (startup em `2,93 s`, zero erros em log), `web` (Nginx `1.27-alpine`) e `4` réplicas `worker` (`worker-1` a `worker-4`), todos `(healthy)`.
+- **Flyway V1 & V2 no PostgreSQL 16:** `version=1 ("initial schema", success=t)` e `version=2 ("sprint4 indexes and guards", success=t)`; `EXPLAIN` confirmado com `Index Scan using idx_runs_track_player_best` após `CAST(:sha256 AS CHAR(64))` e guarda `uq_analysis_jobs_active_track` validada contra duplicação concorrente e liberação pós-`FAILED`.
+- **Healthcheck via Proxy Nginx (`http://localhost:3000/api/health`) e API (`http://localhost:8080/api/health`):** ambos retornando `200 UP` (`4,13 ms` via Nginx).
+- **Fluxo Real Multi-Formato & SSE (`WAV`, `MP3`, `OGG` via Nginx):**
+  - Upload `WAV` retornou `202 Accepted` com `X-RateLimit-Limit: 5` e `X-RateLimit-Remaining: 4`.
+  - Stream SSE `GET /api/jobs/{jobId}/stream` via Nginx (`X-Accel-Buffering: no`, `Cache-Control: no-cache`) entregou em tempo real a sequência completa **`QUEUED → PROCESSING → COMPLETED`** em schema único `camelCase` (`JobStatusEventDto`) e encerrou automaticamente no estado terminal (`processingMs = 64 ms`).
+  - As 3 faixas (`WAV`, `MP3`, `OGG`) foram distribuídas entre **3 workers distintos** (`worker-f13558aec6f9`, `worker-e9fcdf720c12`, `worker-68169c7ab622`).
+- **Deduplicação SHA-256 & Cache-Aside de Beatmaps:**
+  - Reupload do `WAV` retornou `200 OK` (`deduplicated=true`, `cacheHit=true`) em **`6,09 ms`** (meta `< 25 ms`).
+  - `GET /api/tracks/{sha256}/chart` validado contra `encounter-chart.v1.schema.json` (Draft 2020-12): `X-Cache: HIT` inicial em **`3,83 ms`**, `X-Cache: MISS` pós-`DEL` no Redis em **`6,64 ms`**, e `X-Cache: HIT` reaquecido em **`2,45 ms`** (meta `< 20 ms`).
+- **Leaderboard Dual-Write (`POST /runs` & `GET /leaderboard`) & Proteção Contra Cache Parcial:**
+  - Submissões `Alpha (85k)`, `Beta (95k)`, `Gamma (70k)`, `Alpha (60k → personalBest=false, bestScore=85k, rank=2)` e `Alpha (99k → personalBest=true, rank=1)` validadas com `GET /leaderboard` (`X-Cache: HIT`) em **`16,79 ms`**.
+  - Após `DEL` de todas as chaves do leaderboard no Redis, a submissão de `Delta (50k)` reconstruiu o ranking completo a partir do PostgreSQL retornando **`rank = 4`** e **`totalPlayers = 4`** (zero corrupção de cache parcial).
+- **Rate Limiter `429 Too Many Requests`, Anti-Spoofing & Validação Binária (`415`):**
+  - 5º upload com conteúdo falso retornou `415 Unsupported Media Type` (`X-RateLimit-Remaining: 0`).
+  - 6º upload enviando header forjado `X-Forwarded-For: 203.0.113.254` foi bloqueado com **`429 Too Many Requests`** (`application/problem+json`, `Retry-After >= 1`) graças à priorização de `X-Real-IP` do Nginx, mantendo `GET /api/tracks/{sha256}/chart` em `200 OK`.
+
+### 2. Conferência Final das Suítes do Monorepo (**261/261** Testes Passando)
+
+| Camada / Verificação | Comando Executado | Resultado |
+| :--- | :--- | :---: |
+| **API Java 21 / Spring Boot 3 (`api`)** | `.\api\mvnw.cmd -f api\pom.xml -B test` | **84/84 PASS** (`10,12 s`) |
+| **Worker Python 3.12 / PyTorch CPU (`worker`)** | `docker run --rm resonantia-worker:test pytest -v` | **70/70 PASS** (`5,95 s`) |
+| **Contrato `EncounterChart JSON v1` (`docs/contracts`)** | `docker run --rm -v "${PWD}:/repo:ro" resonantia-worker:test pytest -v -p no:cacheprovider /repo/docs/contracts/test_encounter_chart_contract.py` | **11/11 PASS** (`2,13 s`) |
+| **ML Python 3.12 / PyTorch CPU (`ml`)** | `docker run --rm -v "${PWD}:/repo:ro" resonantia-ml:test pytest -v` | **90/90 PASS** (`15,46 s`) |
+| **Godot 4.7.2 Headless (`game`)** | `godot_console --headless --audio-driver Dummy --path game --script res://tests/test_spike_arena.gd` | **6/6 PASS** |
+
+### 3. Fronteira Registrada para a Sprint 5 (Godot 4: Arena, Sync & Cavaleiro)
+1. **API REST/SSE pronta para integração futura (Sprint 7):** todos os contratos `POST /api/tracks`, `GET /api/jobs/{jobId}/stream` (`JobStatusEventDto` em `camelCase`), `GET /api/tracks/{sha256}/chart` (`EncounterChart JSON v1`), `POST /api/tracks/{sha256}/runs` e `GET /api/tracks/{sha256}/leaderboard` estão estáveis e disponíveis via Nginx em `/api/...`.
+2. **Telemetria pós-partida para `POST /runs`:** a Godot 4 deve emitir no fechamento da partida o objeto de telemetria (`telemetryJson` como objeto JSON `<= 16 KB`) junto a `score`, `accuracy` (`0.00–100.00`), `maxCombo`, `perfectCount`, `greatCount` e `offBeatCount`, compatível 1:1 com `SubmitRunRequest`.
+3. **Normalização de áudio na Web (adendo da Sprint 1):** na Sprint 5 validar calibração de offset em ms (`CALIBRATE AUDIO`), ganho uniforme na reprodução Web Single-Thread (`PLAYBACK_TYPE_DEFAULT`) e julgamento `PERFECT ±45ms / GREAT ±90ms / OFF-BEAT`.
