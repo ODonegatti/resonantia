@@ -3,7 +3,7 @@
 > **Meta da Sprint:** Transformar o esqueleto de `/worker` no motor completo **Audio-to-Encounter** do **RESONANTIA**: decodificar arquivos reais (`MP3/WAV/OGG`) com validação estrita de `SHA-256`, executar a `ResonantiaTCN` TorchScript (`worker/models/resonantia_tcn_v1.pt`, `TORCH_NUM_THREADS=2`) combinada com extração espectral determinística (`BASS/MID/HIGH` + fluxo espectral), sintetizar `EncounterChart JSON v1` 100% determinístico e validado em runtime, persistir em **PostgreSQL 16 (Flyway V1 + `psycopg` v3)** e **Redis 7 (cache `SHA-256` + Pub/Sub pronto para SSE)**, e operar horizontalmente (`--scale worker=4`) com recuperação de órfãos (`XPENDING`/`XAUTOCLAIM`) e Dead-Letter Queue (`resonantia:tracks:dlq`).  
 > **Orçamento estimado:** 14h 30m (8 cards de 1h30–2h30 · dentro da janela de 12–15h do Blueprint)  
 > **Branch ativa:** `sprint/03-audio-encounter` (criada a partir da `main` pós-Sprint 2)  
-> **Status da Sprint 3:** **EM ANDAMENTO (1/8 cards)**
+> **Status da Sprint 3:** **EM ANDAMENTO (2/8 cards)**
 
 ---
 
@@ -66,8 +66,9 @@
   - *Validação:* `.\api\mvnw.cmd -f api\pom.xml -B test` + verificação da migration aplicando sem erros no PostgreSQL 16 via Docker Compose.
   - *Estimativa:* 1h 30m
 
-- **Card #2:** `[Worker/Audio] #02 - Decodificação Real MP3/WAV/OGG, Guardrails SHA-256 e Extrator Espectral (Bass/Mid/High)` — **[PENDENTE]**
+- **Card #2:** `[Worker/Audio] #02 - Decodificação Real MP3/WAV/OGG, Guardrails SHA-256 e Extrator Espectral (Bass/Mid/High)` — **[CONCLUÍDO]**
   - *Critérios:* Atualizar `worker/Dockerfile` (`libsndfile1`, `ffmpeg`) e `worker/requirements.txt` (`soundfile`, `scipy`, `jsonschema`, `psycopg[binary]`); implementar `worker/src/resonantia_worker/audio/decoder.py` (confinamento estrito de `audio_path` em `AUDIO_STORAGE_DIR`, validação `SHA-256` em streaming, checagem de duração `[1s, 3600s]`, decodificação `soundfile → torchaudio → ffmpeg` para `22.05 kHz` mono normalizado + Log-Mel `80` bandas em paridade numérica exata com `/ml`) e `worker/src/resonantia_worker/audio/spectral.py` (extração determinística de energia normalizada `[0, 1]` nas bandas `BASS`/`MID`/`HIGH` por frame + fluxo espectral positivo por banda) + suíte `pytest` cobrindo `WAV/MP3/OGG`, áudio corrompido, silêncio e *path traversal*.
+  - *Validação:* `docker build --target test -t resonantia-worker:test ./worker` + `docker run --rm resonantia-worker:test pytest -v` (`41/41 PASS`) + paridade exata `/worker` vs `/ml` (`max_abs_diff = 0.0`) + contrato (`9/9 PASS`).
   - *Estimativa:* 2h
 
 - **Card #3:** `[Worker/Audio] #03 - Pós-Processamento Musical: Peak-Picking TCN, Fusão Híbrida de Onsets, BPM/Compasso e Seções` — **[PENDENTE]**

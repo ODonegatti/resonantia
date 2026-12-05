@@ -13,6 +13,11 @@ WORKDIR /app
 COPY requirements-torch.txt ./
 RUN pip install --index-url https://download.pytorch.org/whl/cpu -r requirements-torch.txt
 
+# Dependências nativas para decodificação confiável de WAV, OGG, FLAC e MP3
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libsndfile1 ffmpeg \
+    && rm -rf /var/lib/apt/lists/*
+
 COPY requirements.txt pyproject.toml ./
 RUN pip install -r requirements.txt
 
