@@ -22,6 +22,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class FlywayMigrationContractTest {
 
     private static final String V1_MIGRATION_PATH = "db/migration/V1__initial_schema.sql";
+    private static final String V2_MIGRATION_PATH = "db/migration/V2__sprint4_indexes_and_guards.sql";
 
     @Test
     void shouldResolveOnlyValidSqlMigrationsInClasspath() throws IOException {
@@ -30,10 +31,14 @@ class FlywayMigrationContractTest {
 
         List<String> filenames = Arrays.stream(resources)
                 .map(Resource::getFilename)
+                .sorted()
                 .toList();
 
         assertThat(filenames)
-                .containsExactly("V1__initial_schema.sql")
+                .containsExactly(
+                        "V1__initial_schema.sql",
+                        "V2__sprint4_indexes_and_guards.sql"
+                )
                 .allMatch(name -> name != null && name.matches("^V\\d+__[a-z0-9_]+\\.sql$"));
     }
 
@@ -81,6 +86,21 @@ class FlywayMigrationContractTest {
                 .contains("ON analysis_jobs (track_sha256, status)")
                 .contains("CREATE INDEX idx_runs_leaderboard")
                 .contains("ON runs (track_sha256, score DESC, created_at ASC)");
+    }
+
+    @Test
+    void shouldDeclareActiveJobGuardAndLeaderboardBestIndexInV2Migration() throws IOException {
+        ClassPathResource migration = new ClassPathResource(V2_MIGRATION_PATH);
+        assertThat(migration.exists()).isTrue();
+
+        String sql = migration.getContentAsString(StandardCharsets.UTF_8);
+
+        assertThat(sql)
+                .contains("CREATE UNIQUE INDEX uq_analysis_jobs_active_track")
+                .contains("ON analysis_jobs (track_sha256)")
+                .contains("WHERE status IN ('QUEUED', 'PROCESSING')")
+                .contains("CREATE INDEX idx_runs_track_player_best")
+                .contains("ON runs (track_sha256, player_tag, score DESC, created_at ASC)");
     }
 
     @Test
