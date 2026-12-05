@@ -3,7 +3,7 @@
 > **Meta da Sprint:** Transformar o esqueleto de `/worker` no motor completo **Audio-to-Encounter** do **RESONANTIA**: decodificar arquivos reais (`MP3/WAV/OGG`) com validação estrita de `SHA-256`, executar a `ResonantiaTCN` TorchScript (`worker/models/resonantia_tcn_v1.pt`, `TORCH_NUM_THREADS=2`) combinada com extração espectral determinística (`BASS/MID/HIGH` + fluxo espectral), sintetizar `EncounterChart JSON v1` 100% determinístico e validado em runtime, persistir em **PostgreSQL 16 (Flyway V1 + `psycopg` v3)** e **Redis 7 (cache `SHA-256` + Pub/Sub pronto para SSE)**, e operar horizontalmente (`--scale worker=4`) com recuperação de órfãos (`XPENDING`/`XAUTOCLAIM`) e Dead-Letter Queue (`resonantia:tracks:dlq`).  
 > **Orçamento estimado:** 14h 30m (8 cards de 1h30–2h30 · dentro da janela de 12–15h do Blueprint)  
 > **Branch ativa:** `sprint/03-audio-encounter` (criada a partir da `main` pós-Sprint 2)  
-> **Status da Sprint 3:** **EM ANDAMENTO (4/8 cards)**
+> **Status da Sprint 3:** **EM ANDAMENTO (5/8 cards)**
 
 ---
 
@@ -81,8 +81,9 @@
   - *Validação:* `docker build --target test -t resonantia-worker:test ./worker` + `docker run --rm resonantia-worker:test pytest -v` (`57/57 PASS`) + `docs/contracts/test_encounter_chart_contract.py` (`11/11 PASS`) + schema validado no stage `runtime`.
   - *Estimativa:* 2h 30m
 
-- **Card #5:** `[Worker/Store] #05 - Persistência PostgreSQL (psycopg v3), Cache SHA-256 e Eventos Pub/Sub no Redis` — **[PENDENTE]**
+- **Card #5:** `[Worker/Store] #05 - Persistência PostgreSQL (psycopg v3), Cache SHA-256 e Eventos Pub/Sub no Redis` — **[CONCLUÍDO]**
   - *Critérios:* Expandir `worker/src/resonantia_worker/config.py` com env vars de PostgreSQL, `AUDIO_STORAGE_DIR`, `WORKER_CHART_CACHE_TTL_SEC` e `WORKER_CLAIM_MIN_IDLE_MS`; implementar `worker/src/resonantia_worker/storage/postgres_repo.py` (transições `PROCESSING` / `COMPLETED` / `FAILED` em `analysis_jobs` com `worker_id`, `attempt_count`, `processing_ms`, `error_code`, `error_message` e upsert idempotente em `beatmaps` JSONB) e `worker/src/resonantia_worker/storage/redis_store.py` (cache `resonantia:chart:{sha256}` com TTL + snapshot hash `resonantia:job:{job_id}` + `PUBLISH resonantia:jobs:{job_id}:events`) + testes `pytest` validando idempotência e contratos de escrita.
+  - *Validação:* `docker build --target test -t resonantia-worker:test ./worker` + `docker run --rm resonantia-worker:test pytest -v` (`63/63 PASS`).
   - *Estimativa:* 1h 30m
 
 - **Card #6:** `[Worker/Queue] #06 - Resiliência em Redis Streams: Classificação de Erros, Reclaim (XAUTOCLAIM) e Dead-Letter Queue` — **[PENDENTE]**
