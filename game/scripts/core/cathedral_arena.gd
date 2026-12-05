@@ -23,9 +23,11 @@ const SHAKE_DECAY_RATE: float = 14.0
 @onready var arena_floor: ArenaFloor = $ArenaFloor as ArenaFloor
 @onready var combat_layer: Node2D = $CombatLayer as Node2D
 @onready var parallax_layer: GothicParallaxLayer = $GothicParallaxLayer as GothicParallaxLayer
+@onready var beat_guide_overlay: BeatGuideOverlay = $BeatGuideOverlay as BeatGuideOverlay
 @onready var arena_camera: Camera2D = $ArenaCamera as Camera2D
 @onready var music_player: AudioStreamPlayer = $MusicPlayer as AudioStreamPlayer
 @onready var rhythm_clock: RhythmClock = $RhythmClock as RhythmClock
+@onready var rhythm_judge: RhythmJudge = $RhythmJudge as RhythmJudge
 @onready var web_bridge: WebBridge = $WebBridge as WebBridge
 
 var geometry: ArenaGeometry = ArenaGeometry.new()
@@ -81,6 +83,11 @@ func _ready() -> void:
 			rhythm_clock.beat_triggered.connect(_on_beat_triggered)
 		if not rhythm_clock.section_changed.is_connected(_on_section_changed):
 			rhythm_clock.section_changed.connect(_on_section_changed)
+		if not rhythm_clock.track_finished.is_connected(_on_track_finished):
+			rhythm_clock.track_finished.connect(_on_track_finished)
+
+	if rhythm_judge != null:
+		rhythm_judge.bind_clock(rhythm_clock)
 
 	_current_accent_color = _color_for_section(rhythm_clock.current_section_type)
 	_display_accent_color = _current_accent_color
@@ -118,6 +125,8 @@ func _process(delta: float) -> void:
 func start_playback() -> void:
 	rhythm_clock.manual_clock_enabled = false
 	rhythm_clock.reset_clock()
+	if rhythm_judge != null:
+		rhythm_judge.reset_stats()
 	_beats_received_count = 0
 	_current_accent_color = _color_for_section(rhythm_clock.current_section_type)
 	_display_accent_color = _current_accent_color
@@ -287,6 +296,15 @@ func get_telemetry_snapshot() -> Dictionary:
 		"calibration_offset_ms": rhythm_clock.get_calibration_offset_ms(),
 		"input_mode": _input_mode,
 		"training_crystal_enabled": _training_crystal_enabled,
+		"score": rhythm_judge.score if rhythm_judge != null else 0,
+		"combo": rhythm_judge.combo if rhythm_judge != null else 0,
+		"max_combo": rhythm_judge.max_combo if rhythm_judge != null else 0,
+		"multiplier": rhythm_judge.get_multiplier() if rhythm_judge != null else 1,
+		"accuracy": rhythm_judge.get_accuracy_percent() if rhythm_judge != null else 0.0,
+		"perfect_count": rhythm_judge.perfect_count if rhythm_judge != null else 0,
+		"great_count": rhythm_judge.great_count if rhythm_judge != null else 0,
+		"off_beat_count": rhythm_judge.off_beat_count if rhythm_judge != null else 0,
+		"last_judgment": rhythm_judge.last_grade if rhythm_judge != null else "",
 		"beats_received": _beats_received_count,
 		"beats_total": beats_total,
 		"sections_total": sections_total,
@@ -320,6 +338,11 @@ func _on_section_changed(section_type: String, _intensity: float) -> void:
 	_current_accent_color = _color_for_section(section_type)
 	if web_bridge != null:
 		web_bridge.push_telemetry()
+
+
+func _on_track_finished() -> void:
+	if web_bridge != null and rhythm_judge != null:
+		web_bridge.notify_track_finished(rhythm_judge.build_run_summary(_input_mode))
 
 
 func _update_camera_shake(delta: float) -> void:
@@ -402,6 +425,16 @@ func _sync_visuals(delta: float) -> void:
 			high,
 			_display_accent_color,
 			active_time,
+			delta
+		)
+
+	if beat_guide_overlay != null:
+		beat_guide_overlay.update_state(
+			rhythm_clock.beat_phase,
+			active_pulse,
+			_display_accent_color,
+			geometry.logical_to_screen(_player_focus_logical),
+			geometry.y_scale,
 			delta
 		)
 

@@ -143,9 +143,9 @@ Diferente da Sprint 4 (quase 100% validável por JUnit/Docker/curl), a Sprint 5 
   - *Participação do autor:* Nenhuma ainda (inspeção visual acontece no Checkpoint #1).
   - *Estimativa:* 2h 15m
 
-- **Card #3:** `[Game/Rhythm] #03 - Motor de Julgamento Rítmico (RhythmJudge: PERFECT ±45ms / GREAT ±90ms / OFF-BEAT), Guia de Pulso e Telemetria de Run` — **[PENDENTE]**
+- **Card #3:** `[Game/Rhythm] #03 - Motor de Julgamento Rítmico (RhythmJudge: PERFECT ±45ms / GREAT ±90ms / OFF-BEAT), Guia de Pulso e Telemetria de Run` — **[CONCLUÍDO]**
   - *Critérios:* Criar `game/scripts/combat/rhythm_judge.gd` implementando avaliação em ms contra `EncounterChart.beats[]` (`PERFECT <= 45 ms`, `GREAT <= 90 ms`, `OFF-BEAT > 90 ms`, com flag `EARLY`/`LATE`), política **permissivo-recompensadora (*Hi-Fi RUSH*)**, guarda anti-spam por batida/categoria de ação, multiplicador de combo (`1x`–`4x`), cálculo de `score`, `accuracy` (`0.00–100.00`) e geração do resumo de partida compatível 1:1 com `SubmitRunRequest` da API Java (`score`, `accuracy`, `maxCombo`, `perfectCount`, `greatCount`, `offBeatCount`, `telemetryJson <= 16 KB`); criar guia visual procedural de batida (`game/scripts/effects/beat_guide_overlay.gd`: anel sutil convergindo no piso/pés do Cavaleiro + medidor minimalista de pulso na base da arena + *popups* flutuantes `PERFECT`/`GREAT`/`OFF-BEAT` nas cores oficiais Ciano/Esmeralda/Rubi) + suíte headless determinística (`test_rhythm_judge.gd`) cobrindo fronteiras exatas (`44ms`, `45ms`, `46ms`, `90ms`, `91ms`), anti-spam, wrap de loop, calibração e schema de telemetria.
-  - *Validação:* `godot_console --headless --audio-driver Dummy --path game --script res://tests/run_all_tests.gd`
+  - *Validação:* `godot_console --headless --audio-driver Dummy --path game --script res://tests/test_spike_arena.gd` (**6/6 PASS**) + `godot_console --headless --audio-driver Dummy --path game --script res://tests/run_all_tests.gd` (**9/9 PASS** · `test_card03_rhythm_judge.gd` validando fronteiras exatas, multiplicador, anti-spam, wrap-around, `SubmitRunRequest` `< 4 KB` e `BeatGuideOverlay`).
   - *Participação do autor:* Nenhuma (100% automatizado).
   - *Estimativa:* 1h 45m
 
