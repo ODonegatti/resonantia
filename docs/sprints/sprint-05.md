@@ -137,9 +137,9 @@ Diferente da Sprint 4 (quase 100% validável por JUnit/Docker/curl), a Sprint 5 
   - *Participação do autor:* Nenhuma (100% automatizado).
   - *Estimativa:* 1h 45m
 
-- **Card #2:** `[Game/Arena] #02 - Cena CathedralArena.tscn (Híbrido Top-Down 3/4), Shaders de Vitral WebGL2, Rosácea-Equalizador, God-Rays e Arcos em Paralaxe` — **[PENDENTE]**
+- **Card #2:** `[Game/Arena] #02 - Cena CathedralArena.tscn (Híbrido Top-Down 3/4), Shaders de Vitral WebGL2, Rosácea-Equalizador, God-Rays e Arcos em Paralaxe` — **[CONCLUÍDO]**
   - *Critérios:* Criar `game/scripts/arena/arena_geometry.gd` encapsulando projeção 3/4 (`Y_SCALE = 0.82`), confinamento circular, conversão polar `(angle_deg, radius_norm)` e conversão de mira do mouse; criar shader `game/shaders/arena_floor_vitral.gdshader` (piso circular de vitral gótico com divisórias de chumbo, brilho radial por `bass`/`mid`/`high`, anel de borda em latão e onda na batida) e `game/shaders/god_rays.gdshader` (feixes prismáticos suaves atrás da arena reagindo à seção `CALM`/`BUILDUP`/`DROP`/`COOLDOWN`); evoluir `VitralPolygon` para compor a **Rosácea-equalizador translúcida** atrás do arco superior; construir `game/scenes/arena/CathedralArena.tscn` + `game/scripts/core/cathedral_arena.gd` com arcos/pilares góticos laterais em paralaxe acoplada ao jogador, câmera com *screen-shake* amortecido e `CathedralArena.tscn` como `run/main_scene` oficial + testes headless validando projeção 3/4, carregamento de shaders Compatibility e resposta às seções/bandas.
-  - *Validação:* `godot_console --headless --audio-driver Dummy --path game --script res://tests/run_all_tests.gd`
+  - *Validação:* `godot_console --headless --audio-driver Dummy --path game --script res://tests/test_spike_arena.gd` (**6/6 PASS**) + `godot_console --headless --audio-driver Dummy --path game --script res://tests/run_all_tests.gd` (**6/6 PASS** · `ArenaGeometry` 3/4, shaders WebGL2 `arena_floor_vitral`/`god_rays`/`stained_glass_vitral`, paralaxe e *screen-shake* validados).
   - *Participação do autor:* Nenhuma ainda (inspeção visual acontece no Checkpoint #1).
   - *Estimativa:* 2h 15m
 

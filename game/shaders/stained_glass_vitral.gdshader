@@ -11,6 +11,7 @@ uniform float u_bass : hint_range(0.0, 1.0) = 0.4;
 uniform float u_mid : hint_range(0.0, 1.0) = 0.3;
 uniform float u_high : hint_range(0.0, 1.0) = 0.25;
 uniform float u_time = 0.0;
+uniform float u_opacity : hint_range(0.0, 1.0) = 1.0;
 uniform vec4 u_accent_color : source_color = vec4(0.659, 0.333, 0.969, 1.0);
 
 const vec3 COL_LEAD = vec3(0.071, 0.071, 0.102);
@@ -84,5 +85,5 @@ void fragment() {
 	final_rgb = mix(final_rgb, COL_BRASS * (0.85 + 0.5 * u_pulse), outer_brass * 0.85);
 
 	float edge_alpha = 1.0 - smoothstep(0.985, 1.02, r);
-	COLOR = vec4(final_rgb, edge_alpha);
+	COLOR = vec4(final_rgb, edge_alpha * u_opacity);
 }

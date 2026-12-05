@@ -6,6 +6,7 @@ extends SceneTree
 
 const TestHarnessScript: GDScript = preload("res://tests/test_harness.gd")
 const TestCard01Script: GDScript = preload("res://tests/test_card01_audio_clock_input.gd")
+const TestCard02Script: GDScript = preload("res://tests/test_card02_cathedral_arena.gd")
 
 
 func _init() -> void:
@@ -17,6 +18,7 @@ func _run_all() -> void:
 	var harness: TestHarness = TestHarnessScript.new()
 
 	TestCard01Script.run(self, harness)
+	TestCard02Script.run(self, harness)
 
 	print("------------------------------------------------------")
 	print("Resumo total: %d passaram, %d falharam." % [harness.passed, harness.failed])
