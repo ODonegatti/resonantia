@@ -448,7 +448,6 @@ def pick_peaks_1d(
         time_sec = round(max(0.0, ts_ms / 1000.0), 4)
         if duration_sec is not None and time_sec > duration_sec:
             time_sec = round(duration_sec, 4)
-        strength = round(min(1.0, max(0.0, score)), 6)
         candidates.append((score, idx, ts_ms, time_sec))
 
     # Supressão não-máxima refratária priorizando picos de maior ativação

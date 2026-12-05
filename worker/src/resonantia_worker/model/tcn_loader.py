@@ -177,6 +177,11 @@ class LoadedTCNModel:
             n_mels=self.n_mels,
         )
 
+    @property
+    def mel_transform(self) -> torchaudio.transforms.MelSpectrogram:
+        """Retorna a instância reutilizável de `MelSpectrogram` alinhada ao modelo."""
+        return self._mel_transform
+
     def predict_proba(self, log_mel: torch.Tensor) -> TCNInferenceResult:
         """Executa inferência CPU (`torch.inference_mode()`) em `[1, 80, T]` ou `[1, 1, 80, T]`."""
         tensor = log_mel.detach().to(device="cpu", dtype=torch.float32)

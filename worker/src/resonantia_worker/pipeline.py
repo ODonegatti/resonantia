@@ -102,14 +102,14 @@ def generate_chart_from_file(
             storage_dir,
             expected_sha256=expected_sha256,
             config=decode_cfg,
-            mel_transform=loaded_model._mel_transform,
+            mel_transform=loaded_model.mel_transform,
         )
     else:
         decoded = decode_audio_file(
             audio_input,
             expected_sha256=expected_sha256,
             config=decode_cfg,
-            mel_transform=loaded_model._mel_transform,
+            mel_transform=loaded_model.mel_transform,
         )
     decode_ms = round((time.perf_counter() - t0) * 1_000.0, 2)
 
