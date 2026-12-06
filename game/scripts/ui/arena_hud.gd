@@ -37,14 +37,19 @@ var _btn_resume: Button = null
 var _btn_restart: Button = null
 var _btn_crystal: Button = null
 
-var _summary_overlay: ColorRect = null
-var _summary_card_style: StyleBoxFlat = null
+var _summary_overlay: Control = null
+var _summary_backdrop: RunSummaryBackdrop = null
+var _summary_stats_style: StyleBoxFlat = null
 var _summary_title_label: Label = null
-var _summary_rank_label: Label = null
+var _summary_subtitle_label: Label = null
 var _summary_score_label: Label = null
 var _summary_rhythm_label: Label = null
 var _summary_combat_label: Label = null
 var _btn_summary_restart: Button = null
+var _btn_summary_menu: Button = null
+var _summary_restart_style: StyleBoxFlat = null
+var _summary_left_gem: ColorRect = null
+var _summary_right_gem: ColorRect = null
 
 
 func _ready() -> void:
@@ -88,7 +93,13 @@ func update_hud(snapshot: Dictionary) -> void:
 	if _hp_bar != null and _hp_label != null:
 		_hp_bar.max_value = float(player_max_hp)
 		_hp_bar.value = float(player_hp)
-		_hp_label.text = "ORFEU HP  %d / %d   •   KILLS: %d" % [player_hp, player_max_hp, enemies_killed]
+		var is_dead_hud: bool = bool(snapshot.get("player_defeated", false)) or player_hp <= 0
+		if is_dead_hud:
+			_hp_label.text = "ORFEU HP  0 / %d   •   FALHOU" % player_max_hp
+			_hp_label.add_theme_color_override("font_color", COLOR_RUBY)
+		else:
+			_hp_label.text = "ORFEU HP  %d / %d   •   KILLS: %d" % [player_hp, player_max_hp, enemies_killed]
+			_hp_label.add_theme_color_override("font_color", COLOR_CYAN)
 		if _hp_fill_style != null:
 			var hp_ratio: float = float(player_hp) / float(player_max_hp)
 			_hp_fill_style.bg_color = COLOR_RUBY if hp_ratio <= 0.25 else (COLOR_AMBER if hp_ratio <= 0.50 else COLOR_CYAN)
@@ -162,24 +173,32 @@ func show_run_summary(summary: Dictionary, defeated: bool = false) -> void:
 	var reflects_val: int = int(tel.get("projectilesReflected", 0))
 	var rem_hp: int = int(tel.get("remainingHp", 0 if defeated else PrismaticKnight.MAX_HP))
 
+	if _summary_backdrop != null:
+		_summary_backdrop.set_defeat_mode(defeated)
+
 	var accent_col: Color = COLOR_RUBY if defeated else (COLOR_CYAN if rank_str == "S" else (Color(0.063, 0.725, 0.506, 1.0) if rank_str == "A" else COLOR_AMBER))
-	if _summary_card_style != null:
-		_summary_card_style.border_color = accent_col
+	if _summary_stats_style != null:
+		_summary_stats_style.border_color = Color(accent_col.r, accent_col.g, accent_col.b, 0.55)
+	if _summary_left_gem != null:
+		_summary_left_gem.color = accent_col
+	if _summary_right_gem != null:
+		_summary_right_gem.color = accent_col
 
-	_summary_title_label.text = "SHATTERED  //  GAME OVER" if defeated else "RESONANCE COMPLETE"
-	_summary_title_label.add_theme_color_override("font_color", COLOR_RUBY if defeated else COLOR_BRASS)
+	_summary_title_label.text = "FORA DA BATIDA!" if defeated else "RESSONANCIA COMPLETA!"
+	_summary_title_label.add_theme_color_override("font_color", Color(0.98, 0.24, 0.30, 1.0) if defeated else accent_col)
+	_summary_title_label.add_theme_color_override("font_shadow_color", Color(0.32, 0.02, 0.06, 0.92) if defeated else Color(0.02, 0.16, 0.28, 0.92))
 
-	_summary_rank_label.text = "SHATTERED" if defeated else ("RANK  %s" % rank_str)
-	_summary_rank_label.add_theme_color_override("font_color", accent_col)
+	_summary_subtitle_label.text = "// GAME OVER //" if defeated else ("// RANK %s  •  VITORIA //" % rank_str)
+	_summary_subtitle_label.add_theme_color_override("font_color", Color(0.95, 0.92, 0.92, 0.95) if defeated else COLOR_BRASS)
 
-	_summary_score_label.text = "SCORE: %06d   |   ACCURACY: %.1f%%   |   MAX COMBO: %d" % [score_val, acc_val, max_combo_val]
-	_summary_rhythm_label.text = "PERFECT: %d   •   GREAT: %d   •   OFF-BEAT: %d   •   AVG OFFSET: %+.1fms" % [perf_val, great_val, off_val, mean_ms]
+	_summary_score_label.text = "SCORE %06d   |   ACCURACY %.1f%%   |   MAX COMBO %d" % [score_val, acc_val, max_combo_val]
+	_summary_rhythm_label.text = "PERFECT %d   •   GREAT %d   •   OFF-BEAT %d   •   OFFSET %+.1fms" % [perf_val, great_val, off_val, mean_ms]
 	_summary_combat_label.text = (
-		"ENEMIES SHATTERED: %d  (Shard %d / Prisma %d / Serafim %d)\n"
-		+ "PERFECT PARRIES: %d   •   BOLTS REFLECTED: %d   •   HP: %d/%d"
+		"ESTILHACADOS: %d  (Shard %d / Prisma %d / Serafim %d)   •   PARRIES: %d   •   REFLECTS: %d   •   HP: %d/%d"
 	) % [kills_total, shards_k, prismas_k, seraph_k, parries_val, reflects_val, rem_hp, PrismaticKnight.MAX_HP]
 
-	_btn_summary_restart.text = "TRY AGAIN  (PLAY AGAIN)" if defeated else "PLAY AGAIN"
+	_btn_summary_restart.text = "[ENTER]  TENTAR NOVAMENTE" if defeated else "[ENTER]  JOGAR NOVAMENTE"
+	_btn_summary_menu.text = "[ESC]  PAUSA / OPCOES"
 	_summary_overlay.visible = true
 	_btn_summary_restart.grab_focus()
 
@@ -342,60 +361,149 @@ func _build_pause_overlay() -> void:
 
 
 func _build_run_summary_overlay() -> void:
-	_summary_overlay = ColorRect.new()
+	# Layout fiel a docs/design-refs/concept-art-game-over.jpg:
+	# fundo translucido rubi/ciano + titulo monumental direto sobre a Catedral + botoes com gemas laterais
+	_summary_overlay = Control.new()
 	_summary_overlay.name = "RunSummaryOverlay"
 	_summary_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_summary_overlay.color = Color(0.018, 0.016, 0.036, 0.88)
 	_summary_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(_summary_overlay)
+
+	_summary_backdrop = RunSummaryBackdrop.new()
+	_summary_backdrop.name = "RunSummaryBackdrop"
+	_summary_backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_summary_overlay.add_child(_summary_backdrop)
 
 	var center_box: CenterContainer = CenterContainer.new()
 	center_box.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_summary_overlay.add_child(center_box)
 
-	var card: PanelContainer = PanelContainer.new()
-	card.custom_minimum_size = Vector2(620.0, 0.0)
-	_summary_card_style = StyleBoxFlat.new()
-	_summary_card_style.bg_color = Color(0.042, 0.042, 0.072, 0.96)
-	_summary_card_style.border_color = COLOR_BRASS
-	_summary_card_style.set_border_width_all(2)
-	_summary_card_style.set_corner_radius_all(4)
-	_summary_card_style.content_margin_left = 32
-	_summary_card_style.content_margin_right = 32
-	_summary_card_style.content_margin_top = 24
-	_summary_card_style.content_margin_bottom = 24
-	card.add_theme_stylebox_override("panel", _summary_card_style)
-	center_box.add_child(card)
-
 	var vbox: VBoxContainer = VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 12)
-	card.add_child(vbox)
+	vbox.custom_minimum_size = Vector2(760.0, 0.0)
+	vbox.add_theme_constant_override("separation", 14)
+	center_box.add_child(vbox)
 
-	_summary_title_label = _make_label("RESONANCE COMPLETE", 22, COLOR_BRASS)
+	# 1. Titulo Monumental Gotico ("FORA DA BATIDA!" / "RESSONANCIA COMPLETA!")
+	_summary_title_label = _make_label("FORA DA BATIDA!", 64, COLOR_RUBY)
 	_summary_title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_summary_title_label.add_theme_color_override("font_outline_color", Color(0.024, 0.014, 0.032, 0.98))
+	_summary_title_label.add_theme_constant_override("outline_size", 10)
+	_summary_title_label.add_theme_color_override("font_shadow_color", Color(0.32, 0.02, 0.06, 0.92))
+	_summary_title_label.add_theme_constant_override("shadow_offset_x", 0)
+	_summary_title_label.add_theme_constant_override("shadow_offset_y", 5)
+	_summary_title_label.add_theme_constant_override("shadow_outline_size", 12)
 	vbox.add_child(_summary_title_label)
 
-	_summary_rank_label = _make_label("RANK  S", 42, COLOR_CYAN)
-	_summary_rank_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	vbox.add_child(_summary_rank_label)
+	# 2. Subtitulo estilizado ("// GAME OVER //" ou "// RANK S • VITORIA //")
+	_summary_subtitle_label = _make_label("// GAME OVER //", 22, COLOR_TEXT)
+	_summary_subtitle_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_summary_subtitle_label.add_theme_color_override("font_outline_color", Color(0.02, 0.02, 0.04, 0.95))
+	_summary_subtitle_label.add_theme_constant_override("outline_size", 4)
+	vbox.add_child(_summary_subtitle_label)
 
-	_summary_score_label = _make_label("SCORE: 000000", 16, COLOR_TEXT)
+	# 3. Faixa compacta e translucida de telemetria da run (nao tampa a catedral!)
+	var stats_panel: PanelContainer = PanelContainer.new()
+	_summary_stats_style = StyleBoxFlat.new()
+	_summary_stats_style.bg_color = Color(0.032, 0.026, 0.052, 0.72)
+	_summary_stats_style.border_color = Color(COLOR_RUBY.r, COLOR_RUBY.g, COLOR_RUBY.b, 0.55)
+	_summary_stats_style.set_border_width_all(1)
+	_summary_stats_style.set_corner_radius_all(3)
+	_summary_stats_style.content_margin_left = 20
+	_summary_stats_style.content_margin_right = 20
+	_summary_stats_style.content_margin_top = 10
+	_summary_stats_style.content_margin_bottom = 10
+	stats_panel.add_theme_stylebox_override("panel", _summary_stats_style)
+	vbox.add_child(stats_panel)
+
+	var stats_vbox: VBoxContainer = VBoxContainer.new()
+	stats_vbox.add_theme_constant_override("separation", 4)
+	stats_panel.add_child(stats_vbox)
+
+	_summary_score_label = _make_label("SCORE 000000", 15, COLOR_TEXT)
 	_summary_score_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	vbox.add_child(_summary_score_label)
-
-	_summary_rhythm_label = _make_label("PERFECT: 0", 13, COLOR_MUTED)
+	_summary_rhythm_label = _make_label("PERFECT 0", 12, COLOR_MUTED)
 	_summary_rhythm_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	vbox.add_child(_summary_rhythm_label)
-
-	_summary_combat_label = _make_label("ENEMIES SHATTERED: 0", 13, COLOR_TEXT)
+	_summary_combat_label = _make_label("ESTILHACADOS: 0", 12, COLOR_BRASS)
 	_summary_combat_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	vbox.add_child(_summary_combat_label)
+	stats_vbox.add_child(_summary_score_label)
+	stats_vbox.add_child(_summary_rhythm_label)
+	stats_vbox.add_child(_summary_combat_label)
 
-	_btn_summary_restart = _make_button("PLAY AGAIN")
+	# 4. Botoes goticos centralizados com gemas laterais de diamante (concept-art-game-over.jpg)
+	var btn_center_1: CenterContainer = CenterContainer.new()
+	vbox.add_child(btn_center_1)
+	var primary_row: HBoxContainer = HBoxContainer.new()
+	primary_row.add_theme_constant_override("separation", 0)
+	primary_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	btn_center_1.add_child(primary_row)
+
+	var left_wrap: Control = _make_diamond_gem_holder(COLOR_RUBY, true)
+	var right_wrap: Control = _make_diamond_gem_holder(COLOR_RUBY, false)
+	_btn_summary_restart = _make_gothic_action_button("[ENTER]  TENTAR NOVAMENTE", true)
 	_btn_summary_restart.pressed.connect(func() -> void:
 		restart_requested.emit()
 	)
-	vbox.add_child(_btn_summary_restart)
+	primary_row.add_child(left_wrap)
+	primary_row.add_child(_btn_summary_restart)
+	primary_row.add_child(right_wrap)
+
+	var btn_center_2: CenterContainer = CenterContainer.new()
+	vbox.add_child(btn_center_2)
+	_btn_summary_menu = _make_gothic_action_button("[ESC]  PAUSA / OPCOES", false)
+	_btn_summary_menu.pressed.connect(func() -> void:
+		hide_run_summary()
+		set_pause_visible(true)
+	)
+	btn_center_2.add_child(_btn_summary_menu)
+
+
+func _make_diamond_gem_holder(col: Color, is_left: bool) -> Control:
+	var holder: Control = Control.new()
+	holder.custom_minimum_size = Vector2(20.0, 20.0)
+	holder.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var gem: ColorRect = ColorRect.new()
+	gem.position = Vector2(5.0, 5.0)
+	gem.size = Vector2(10.0, 10.0)
+	gem.pivot_offset = Vector2(5.0, 5.0)
+	gem.rotation_degrees = 45.0
+	gem.color = col
+	gem.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	holder.add_child(gem)
+	if is_left:
+		_summary_left_gem = gem
+	else:
+		_summary_right_gem = gem
+	return holder
+
+
+func _make_gothic_action_button(text_val: String, is_primary: bool) -> Button:
+	var btn: Button = Button.new()
+	btn.text = text_val
+	btn.custom_minimum_size = Vector2(400.0, 50.0 if is_primary else 44.0)
+	btn.add_theme_font_size_override("font_size", 16 if is_primary else 14)
+	btn.add_theme_color_override("font_color", Color(0.98, 0.94, 0.86, 1.0) if is_primary else Color(0.84, 0.82, 0.86, 0.92))
+	btn.add_theme_color_override("font_focus_color", Color(1.0, 0.96, 0.82, 1.0))
+	btn.add_theme_color_override("font_hover_color", Color(1.0, 0.96, 0.82, 1.0))
+
+	var normal: StyleBoxFlat = StyleBoxFlat.new()
+	normal.bg_color = Color(0.11, 0.045, 0.068, 0.90) if is_primary else Color(0.065, 0.055, 0.088, 0.86)
+	normal.border_color = COLOR_BRASS if is_primary else COLOR_BRASS_SOFT
+	normal.set_border_width_all(2 if is_primary else 1)
+	normal.set_corner_radius_all(2)
+
+	var focused: StyleBoxFlat = normal.duplicate() as StyleBoxFlat
+	focused.bg_color = Color(0.20, 0.065, 0.095, 0.96) if is_primary else Color(0.11, 0.095, 0.145, 0.94)
+	focused.border_color = Color(0.98, 0.84, 0.50, 1.0)
+	focused.set_border_width_all(2)
+
+	if is_primary:
+		_summary_restart_style = normal
+	btn.add_theme_stylebox_override("normal", normal)
+	btn.add_theme_stylebox_override("hover", focused)
+	btn.add_theme_stylebox_override("focus", focused)
+	btn.add_theme_stylebox_override("pressed", focused)
+	return btn
 
 
 func _make_card_panel(pad_v: int = 8, pad_h: int = 14) -> PanelContainer:

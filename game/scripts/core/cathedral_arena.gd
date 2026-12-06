@@ -190,11 +190,26 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
-	if music_player != null and music_player.playing:
+	if music_player != null:
+		music_player.stream_paused = false
 		music_player.stop()
+		music_player.stream = null
 
 
 func _input(event: InputEvent) -> void:
+	if arena_hud != null and arena_hud.is_run_summary_visible():
+		if event is InputEventKey:
+			var kev: InputEventKey = event as InputEventKey
+			if kev.pressed and not kev.echo and (kev.keycode == KEY_ENTER or kev.keycode == KEY_KP_ENTER):
+				_on_hud_restart_requested()
+				get_viewport().set_input_as_handled()
+				return
+		if event is InputEventJoypadButton:
+			var jb: InputEventJoypadButton = event as InputEventJoypadButton
+			if jb.pressed and jb.button_index == JOY_BUTTON_A:
+				_on_hud_restart_requested()
+				get_viewport().set_input_as_handled()
+				return
 	if event.is_action_pressed(InputBindings.ACTION_PAUSE):
 		toggle_pause_from_input()
 		get_viewport().set_input_as_handled()
@@ -272,7 +287,8 @@ func start_playback() -> void:
 
 	if not rhythm_clock.external_clock_enabled and music_player != null and music_player.stream != null:
 		music_player.stream_paused = false
-		music_player.play(0.0)
+		if AudioServer.get_driver_name() != "Dummy":
+			music_player.play(0.0)
 		rhythm_clock.notify_playback_started()
 	elif rhythm_clock.external_clock_enabled:
 		rhythm_clock.notify_playback_started()
@@ -611,6 +627,9 @@ func _on_track_finished() -> void:
 		return
 	if rhythm_clock != null and not rhythm_clock.is_paused:
 		rhythm_clock.set_paused(true)
+	if music_player != null:
+		music_player.stream_paused = false
+		music_player.stop()
 	if knight != null:
 		knight.input_enabled = false
 	var rem_hp: int = knight.current_hp if knight != null else PrismaticKnight.MAX_HP
