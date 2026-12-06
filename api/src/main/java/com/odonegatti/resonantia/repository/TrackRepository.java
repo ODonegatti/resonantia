@@ -1,10 +1,12 @@
 package com.odonegatti.resonantia.repository;
 
+import com.odonegatti.resonantia.model.TrackCatalogRow;
 import com.odonegatti.resonantia.model.TrackEntity;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
+import java.util.List;
 import java.util.Optional;
 
 @Repository
@@ -33,6 +35,102 @@ public class TrackRepository {
             ON CONFLICT (sha256) DO NOTHING
             """;
 
+    private static final String SQL_COUNT_CATALOG_ALL = """
+            SELECT COUNT(*)
+            FROM tracks t
+            INNER JOIN beatmaps b ON b.track_sha256 = t.sha256
+            """;
+
+    private static final String SQL_COUNT_CATALOG_FILTERED = """
+            SELECT COUNT(*)
+            FROM tracks t
+            INNER JOIN beatmaps b ON b.track_sha256 = t.sha256
+            WHERE LOWER(t.title) LIKE :pattern ESCAPE '\\'
+               OR LOWER(t.artist) LIKE :pattern ESCAPE '\\'
+            """;
+
+    private static final String SQL_FIND_CATALOG_PAGE_ALL = """
+            WITH page_tracks AS (
+                SELECT t.sha256,
+                       t.title,
+                       t.artist,
+                       t.original_filename,
+                       t.content_type,
+                       t.size_bytes,
+                       COALESCE(
+                           t.duration_sec,
+                           NULLIF(b.chart_json->'track'->>'duration_sec', '')::DOUBLE PRECISION
+                       ) AS duration_sec,
+                       b.bpm,
+                       t.created_at
+                FROM tracks t
+                INNER JOIN beatmaps b ON b.track_sha256 = t.sha256
+                ORDER BY t.created_at DESC, t.sha256 ASC
+                LIMIT :limit OFFSET :offset
+            )
+            SELECT pt.sha256,
+                   pt.title,
+                   pt.artist,
+                   pt.original_filename,
+                   pt.content_type,
+                   pt.size_bytes,
+                   pt.duration_sec,
+                   pt.bpm,
+                   COALESCE(rs.players_count, 0) AS players_count,
+                   rs.top_score,
+                   pt.created_at
+            FROM page_tracks pt
+            LEFT JOIN LATERAL (
+                SELECT COUNT(DISTINCT r.player_tag)::INTEGER AS players_count,
+                       MAX(r.score) AS top_score
+                FROM runs r
+                WHERE r.track_sha256 = pt.sha256
+            ) rs ON TRUE
+            ORDER BY pt.created_at DESC, pt.sha256 ASC
+            """;
+
+    private static final String SQL_FIND_CATALOG_PAGE_FILTERED = """
+            WITH page_tracks AS (
+                SELECT t.sha256,
+                       t.title,
+                       t.artist,
+                       t.original_filename,
+                       t.content_type,
+                       t.size_bytes,
+                       COALESCE(
+                           t.duration_sec,
+                           NULLIF(b.chart_json->'track'->>'duration_sec', '')::DOUBLE PRECISION
+                       ) AS duration_sec,
+                       b.bpm,
+                       t.created_at
+                FROM tracks t
+                INNER JOIN beatmaps b ON b.track_sha256 = t.sha256
+                WHERE LOWER(t.title) LIKE :pattern ESCAPE '\\'
+                   OR LOWER(t.artist) LIKE :pattern ESCAPE '\\'
+                ORDER BY t.created_at DESC, t.sha256 ASC
+                LIMIT :limit OFFSET :offset
+            )
+            SELECT pt.sha256,
+                   pt.title,
+                   pt.artist,
+                   pt.original_filename,
+                   pt.content_type,
+                   pt.size_bytes,
+                   pt.duration_sec,
+                   pt.bpm,
+                   COALESCE(rs.players_count, 0) AS players_count,
+                   rs.top_score,
+                   pt.created_at
+            FROM page_tracks pt
+            LEFT JOIN LATERAL (
+                SELECT COUNT(DISTINCT r.player_tag)::INTEGER AS players_count,
+                       MAX(r.score) AS top_score
+                FROM runs r
+                WHERE r.track_sha256 = pt.sha256
+            ) rs ON TRUE
+            ORDER BY pt.created_at DESC, pt.sha256 ASC
+            """;
+
     private static final RowMapper<TrackEntity> ROW_MAPPER = (rs, rowNum) -> new TrackEntity(
             rs.getString("sha256"),
             rs.getString("title"),
@@ -43,6 +141,20 @@ public class TrackRepository {
             JdbcMappingUtils.getNullableDouble(rs, "duration_sec"),
             JdbcMappingUtils.getNullableInt(rs, "sample_rate_hz"),
             rs.getString("storage_path"),
+            JdbcMappingUtils.getInstant(rs, "created_at")
+    );
+
+    private static final RowMapper<TrackCatalogRow> CATALOG_ROW_MAPPER = (rs, rowNum) -> new TrackCatalogRow(
+            rs.getString("sha256"),
+            rs.getString("title"),
+            rs.getString("artist"),
+            rs.getString("original_filename"),
+            rs.getString("content_type"),
+            rs.getLong("size_bytes"),
+            JdbcMappingUtils.getNullableDouble(rs, "duration_sec"),
+            rs.getBigDecimal("bpm"),
+            rs.getInt("players_count"),
+            JdbcMappingUtils.getNullableInt(rs, "top_score"),
             JdbcMappingUtils.getInstant(rs, "created_at")
     );
 
@@ -79,5 +191,36 @@ public class TrackRepository {
                 .param("sampleRateHz", track.sampleRateHz())
                 .param("storagePath", track.storagePath())
                 .update();
+    }
+
+    public long countCatalogTracks(String likePattern) {
+        Long count;
+        if (likePattern == null || likePattern.isBlank()) {
+            count = jdbcClient.sql(SQL_COUNT_CATALOG_ALL)
+                    .query(Long.class)
+                    .single();
+        } else {
+            count = jdbcClient.sql(SQL_COUNT_CATALOG_FILTERED)
+                    .param("pattern", likePattern)
+                    .query(Long.class)
+                    .single();
+        }
+        return count != null ? count : 0L;
+    }
+
+    public List<TrackCatalogRow> findCatalogPage(String likePattern, int limit, int offset) {
+        if (likePattern == null || likePattern.isBlank()) {
+            return jdbcClient.sql(SQL_FIND_CATALOG_PAGE_ALL)
+                    .param("limit", limit)
+                    .param("offset", offset)
+                    .query(CATALOG_ROW_MAPPER)
+                    .list();
+        }
+        return jdbcClient.sql(SQL_FIND_CATALOG_PAGE_FILTERED)
+                .param("pattern", likePattern)
+                .param("limit", limit)
+                .param("offset", offset)
+                .query(CATALOG_ROW_MAPPER)
+                .list();
     }
 }

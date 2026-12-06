@@ -23,6 +23,7 @@ class FlywayMigrationContractTest {
 
     private static final String V1_MIGRATION_PATH = "db/migration/V1__initial_schema.sql";
     private static final String V2_MIGRATION_PATH = "db/migration/V2__sprint4_indexes_and_guards.sql";
+    private static final String V3_MIGRATION_PATH = "db/migration/V3__track_catalog_search_indexes.sql";
 
     @Test
     void shouldResolveOnlyValidSqlMigrationsInClasspath() throws IOException {
@@ -37,7 +38,8 @@ class FlywayMigrationContractTest {
         assertThat(filenames)
                 .containsExactly(
                         "V1__initial_schema.sql",
-                        "V2__sprint4_indexes_and_guards.sql"
+                        "V2__sprint4_indexes_and_guards.sql",
+                        "V3__track_catalog_search_indexes.sql"
                 )
                 .allMatch(name -> name != null && name.matches("^V\\d+__[a-z0-9_]+\\.sql$"));
     }
@@ -101,6 +103,20 @@ class FlywayMigrationContractTest {
                 .contains("WHERE status IN ('QUEUED', 'PROCESSING')")
                 .contains("CREATE INDEX idx_runs_track_player_best")
                 .contains("ON runs (track_sha256, player_tag, score DESC, created_at ASC)");
+    }
+
+    @Test
+    void shouldDeclareCatalogSearchIndexesInV3Migration() throws IOException {
+        ClassPathResource migration = new ClassPathResource(V3_MIGRATION_PATH);
+        assertThat(migration.exists()).isTrue();
+
+        String sql = migration.getContentAsString(StandardCharsets.UTF_8);
+
+        assertThat(sql)
+                .contains("CREATE INDEX idx_tracks_title_lower")
+                .contains("ON tracks (LOWER(title) text_pattern_ops)")
+                .contains("CREATE INDEX idx_tracks_artist_lower")
+                .contains("ON tracks (LOWER(artist) text_pattern_ops)");
     }
 
     @Test

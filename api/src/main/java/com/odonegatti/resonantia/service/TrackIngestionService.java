@@ -257,4 +257,8 @@ public class TrackIngestionService {
     public static String chartUrl(String sha256) {
         return "/api/tracks/" + sha256 + "/chart";
     }
+
+    public static String audioUrl(String sha256) {
+        return "/api/tracks/" + sha256 + "/audio";
+    }
 }

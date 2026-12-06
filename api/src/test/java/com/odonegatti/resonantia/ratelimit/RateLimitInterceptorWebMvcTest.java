@@ -6,6 +6,8 @@ import com.odonegatti.resonantia.controller.TrackController;
 import com.odonegatti.resonantia.dto.TrackUploadResponse;
 import com.odonegatti.resonantia.exception.GlobalExceptionHandler;
 import com.odonegatti.resonantia.service.BeatmapQueryService;
+import com.odonegatti.resonantia.service.TikTokTrackImportService;
+import com.odonegatti.resonantia.service.TrackCatalogService;
 import com.odonegatti.resonantia.service.TrackIngestionService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -46,6 +48,12 @@ class RateLimitInterceptorWebMvcTest {
 
     @MockitoBean
     private BeatmapQueryService beatmapQueryService;
+
+    @MockitoBean
+    private TrackCatalogService trackCatalogService;
+
+    @MockitoBean
+    private TikTokTrackImportService tikTokTrackImportService;
 
     @Test
     void shouldAttachRateLimitHeadersOnAllowedPostAndRejectWith429WhenDenied() throws Exception {
