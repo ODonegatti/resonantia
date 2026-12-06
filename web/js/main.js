@@ -1,14 +1,27 @@
 /**
- * RESONANTIA — Web Shell Controller (Sprint 1 / Card #7)
+ * RESONANTIA — Web Shell Controller (Sprint 5 / Cards #6-#7)
  * Responsabilidades:
  * 1. Detectar automaticamente modo API ONLINE vs STATIC DEMO via GET /api/health.
- * 2. Carregar o EncounterChart JSON v1 demo (spike-120bpm.chart.json).
+ * 2. Carregar o EncounterChart JSON v1 demo e o audio WAV normalizado via Web Audio API.
  * 3. Inicializar o runtime Single-Thread WebGL2 da Godot 4 no <canvas id="godot-canvas">.
- * 4. Orquestrar comunicacao bidirecional via window.ResonantiaBridge (JavaScriptBridge)
- *    respeitando a politica de Autoplay dos navegadores.
+ * 4. Orquestrar comunicacao bidirecional v2 via window.ResonantiaBridge:
+ *    - Relogio externo de alta precisao (AudioContext.currentTime -> syncExternalClock em rAF)
+ *    - Sincronia bidirecional de pausa (Esc / P / PS5 Options <-> AudioEngine)
+ *    - Persistencia e aplicacao imediata do offset de calibracao (localStorage)
+ *    - Tecla Espaco 100% liberada para o Dash Ritmico na Godot (sem rolar a pagina).
  */
 
+import { ResonantiaAudioEngine } from "./audio-engine.js";
+import {
+  clampOffsetMs,
+  formatOffsetMs,
+  loadSavedOffsetMs,
+  saveOffsetMs,
+} from "./calibration-core.js";
+import { initCalibrationModal } from "./calibration-modal.js";
+
 const DEMO_CHART_URL = "./assets/demos/spike-120bpm.chart.json";
+const DEMO_AUDIO_URL = "./assets/demos/spike-120bpm.wav";
 const GODOT_EXECUTABLE_BASE = "./game-export/resonantia";
 const GODOT_LOADER_SCRIPT = `${GODOT_EXECUTABLE_BASE}.js`;
 const API_HEALTH_URL = "/api/health";
@@ -24,6 +37,7 @@ const dom = {
   progressLabel: document.getElementById("progress-label"),
   btnPlayDemo: document.getElementById("btn-play-demo"),
   btnPlayDemoLabel: document.querySelector("#btn-play-demo .btn-label"),
+  btnCalibrateAudio: document.getElementById("btn-calibrate-audio"),
   btnTogglePlayback: document.getElementById("btn-toggle-playback"),
   playbackIcon: document.getElementById("playback-icon"),
   playbackLabel: document.getElementById("playback-label"),
@@ -31,20 +45,28 @@ const dom = {
   modePill: document.getElementById("mode-pill"),
   modePillText: document.getElementById("mode-pill-text"),
   telemetryTrack: document.getElementById("telemetry-track"),
+  telemetryOffset: document.getElementById("telemetry-offset"),
   sectionPill: document.getElementById("section-pill"),
   telemetryBarBeat: document.getElementById("telemetry-bar-beat"),
   telemetrySection: document.getElementById("telemetry-section"),
   telemetryBridge: document.getElementById("telemetry-bridge"),
 };
 
+const audioEngine = new ResonantiaAudioEngine();
+
 const state = {
   apiOnline: false,
   godotReady: false,
   demoStarted: false,
   playing: false,
+  paused: false,
   bpm: 120,
   chartRawJson: "",
   chartMeta: null,
+  calibrationOffsetMs: loadSavedOffsetMs(),
+  calibrationModalOpen: false,
+  syncRafId: null,
+  calibrationController: null,
 };
 
 function setBridgeBadge(label, statusKey) {
@@ -57,6 +79,12 @@ function setEngineHint(message, variant = "") {
   dom.engineHint.classList.remove("is-ready", "is-error");
   if (variant) {
     dom.engineHint.classList.add(variant);
+  }
+}
+
+function updateOffsetBadge() {
+  if (dom.telemetryOffset) {
+    dom.telemetryOffset.textContent = `OFFSET: ${formatOffsetMs(state.calibrationOffsetMs)}`;
   }
 }
 
@@ -93,15 +121,62 @@ function hideOverlay() {
   dom.overlay.classList.add("is-hidden");
 }
 
-function updatePlaybackButton(isPlaying) {
+function updatePlaybackButton(isPlaying, isPaused = false) {
   state.playing = Boolean(isPlaying);
+  state.paused = Boolean(isPaused);
   dom.btnTogglePlayback.disabled = !state.godotReady || !state.demoStarted;
-  if (state.playing) {
+  if (state.playing && !state.paused) {
     dom.playbackIcon.innerHTML = "&#10074;&#10074;";
     dom.playbackLabel.textContent = "PAUSE";
   } else {
     dom.playbackIcon.innerHTML = "&#9654;";
     dom.playbackLabel.textContent = state.demoStarted ? "RESUME" : "PLAY";
+  }
+}
+
+function applyCalibrationOffsetToGodot(offsetMs, persist = false) {
+  const clamped = persist ? saveOffsetMs(offsetMs) : clampOffsetMs(offsetMs);
+  state.calibrationOffsetMs = clamped;
+  updateOffsetBadge();
+
+  if (
+    state.godotReady &&
+    window.ResonantiaBridge &&
+    typeof window.ResonantiaBridge.setCalibrationOffsetMs === "function"
+  ) {
+    window.ResonantiaBridge.setCalibrationOffsetMs(clamped);
+  }
+  return clamped;
+}
+
+function startExternalClockSyncLoop() {
+  if (state.syncRafId !== null) {
+    return;
+  }
+  const tick = () => {
+    if (!state.demoStarted) {
+      state.syncRafId = null;
+      return;
+    }
+    if (
+      state.godotReady &&
+      window.ResonantiaBridge &&
+      typeof window.ResonantiaBridge.syncExternalClock === "function"
+    ) {
+      const playingNow = audioEngine.isPlaying();
+      const timeSec = audioEngine.getPlaybackTimeSec();
+      const durationSec = audioEngine.getDurationSec();
+      window.ResonantiaBridge.syncExternalClock(timeSec, playingNow, durationSec);
+    }
+    state.syncRafId = window.requestAnimationFrame(tick);
+  };
+  state.syncRafId = window.requestAnimationFrame(tick);
+}
+
+function stopExternalClockSyncLoop() {
+  if (state.syncRafId !== null) {
+    window.cancelAnimationFrame(state.syncRafId);
+    state.syncRafId = null;
   }
 }
 
@@ -128,11 +203,16 @@ function applyTelemetry(snapshot) {
   dom.sectionPill.dataset.section = sectionName;
   dom.telemetrySection.textContent = `SECTION: ${sectionName}`;
 
+  if (Number.isFinite(snapshot.calibration_offset_ms)) {
+    state.calibrationOffsetMs = clampOffsetMs(snapshot.calibration_offset_ms);
+    updateOffsetBadge();
+  }
+
   if (snapshot.chart_loaded_via_bridge) {
     setBridgeBadge("OK", "ok");
   }
 
-  updatePlaybackButton(Boolean(snapshot.playing));
+  updatePlaybackButton(Boolean(snapshot.playing), Boolean(snapshot.paused));
 }
 
 function safeParseJson(rawText) {
@@ -221,8 +301,19 @@ function registerGlobalCallbacks() {
     state.godotReady = true;
     hideOverlay();
     dom.btnPlayDemo.disabled = false;
+    if (dom.btnCalibrateAudio) {
+      dom.btnCalibrateAudio.disabled = false;
+    }
     setBridgeBadge("READY", "ready");
-    setEngineHint("Clique em PLAY DEMO para enviar o chart e iniciar o áudio.", "is-ready");
+    setEngineHint(
+      `Clique em PLAY DEMO para iniciar (offset ${formatOffsetMs(state.calibrationOffsetMs)}).`,
+      "is-ready"
+    );
+
+    if (window.ResonantiaBridge && typeof window.ResonantiaBridge.setExternalClockMode === "function") {
+      window.ResonantiaBridge.setExternalClockMode(true);
+    }
+    applyCalibrationOffsetToGodot(state.calibrationOffsetMs, false);
 
     if (window.ResonantiaBridge && window.ResonantiaBridge.lastTelemetryJson) {
       const initialTelemetry = safeParseJson(window.ResonantiaBridge.lastTelemetryJson);
@@ -248,7 +339,7 @@ function registerGlobalCallbacks() {
     if (result.action === "loadChartAndStart" || result.action === "loadChart") {
       setBridgeBadge("OK", "ok");
       setEngineHint(
-        `Chart v1 carregado (${result.beats_count} beats · ${result.sections_count} seções).`,
+        `Web Audio ativo (${result.beats_count} beats · offset ${formatOffsetMs(state.calibrationOffsetMs)}).`,
         "is-ready"
       );
     }
@@ -256,9 +347,31 @@ function registerGlobalCallbacks() {
       applyTelemetry(result.telemetry);
     }
   };
+
+  // Sincronia bidirecional de pausa iniciada dentro da Godot (Esc / P / PS5 Options / menu de pausa)
+  window.onResonantiaPauseRequested = async (shouldPause) => {
+    if (!state.demoStarted) {
+      return;
+    }
+    if (shouldPause) {
+      audioEngine.pause();
+      updatePlaybackButton(false, true);
+    } else {
+      await audioEngine.resume();
+      updatePlaybackButton(true, false);
+      dom.canvas.focus();
+    }
+  };
+
+  window.onResonantiaTrackFinished = (runSummaryJson) => {
+    const summary = safeParseJson(runSummaryJson);
+    if (summary) {
+      console.info("[RESONANTIA] Run finalizada (pronta para POST /runs):", summary);
+    }
+  };
 }
 
-function handlePlayDemoClick() {
+async function handlePlayDemoClick() {
   if (!state.godotReady || !window.ResonantiaBridge) {
     setEngineHint("Aguardando inicialização da Godot...", "");
     return;
@@ -268,52 +381,104 @@ function handlePlayDemoClick() {
     return;
   }
 
-  window.ResonantiaBridge.loadChartAndStart(state.chartRawJson);
-  const syncResult = safeParseJson(window.ResonantiaBridge.lastResultJson);
+  dom.btnPlayDemo.disabled = true;
+  setEngineHint("Carregando e normalizando trilha via Web Audio API...", "");
 
-  if (syncResult && syncResult.ok) {
-    state.demoStarted = true;
-    dom.btnPlayDemo.classList.add("is-active");
-    dom.btnPlayDemoLabel.textContent = "RESTART DEMO";
-    updatePlaybackButton(Boolean(syncResult.playing));
-    dom.canvas.focus();
-  } else {
-    setBridgeBadge("ERR", "error");
+  try {
+    await audioEngine.ensureContext();
+    await audioEngine.loadAudioUrl(DEMO_AUDIO_URL);
+
+    if (typeof window.ResonantiaBridge.setExternalClockMode === "function") {
+      window.ResonantiaBridge.setExternalClockMode(true);
+    }
+    applyCalibrationOffsetToGodot(state.calibrationOffsetMs, false);
+
+    window.ResonantiaBridge.loadChartAndStart(state.chartRawJson);
+    const syncResult = safeParseJson(window.ResonantiaBridge.lastResultJson);
+
+    if (syncResult && syncResult.ok) {
+      await audioEngine.play({ loop: true, offsetSec: 0 });
+      state.demoStarted = true;
+      dom.btnPlayDemo.classList.add("is-active");
+      dom.btnPlayDemoLabel.textContent = "RESTART DEMO";
+      updatePlaybackButton(true, false);
+      startExternalClockSyncLoop();
+      dom.canvas.focus();
+    } else {
+      setBridgeBadge("ERR", "error");
+      setEngineHint(
+        `Falha ao carregar chart na Godot: ${syncResult?.error || "sem resposta da bridge"}`,
+        "is-error"
+      );
+    }
+  } catch (err) {
+    console.error("[RESONANTIA] Erro ao iniciar Web Audio:", err);
     setEngineHint(
-      `Falha ao carregar chart na Godot: ${syncResult?.error || "sem resposta da bridge"}`,
+      `Erro no Web Audio: ${err instanceof Error ? err.message : String(err)}`,
       "is-error"
     );
+  } finally {
+    dom.btnPlayDemo.disabled = false;
   }
 }
 
-function handleTogglePlaybackClick() {
-  if (!state.godotReady || !state.demoStarted || !window.ResonantiaBridge) {
+async function pauseArenaSession() {
+  if (!state.demoStarted) {
     return;
   }
-  window.ResonantiaBridge.togglePlayback();
-  const syncResult = safeParseJson(window.ResonantiaBridge.lastResultJson);
-  if (syncResult && syncResult.ok) {
-    updatePlaybackButton(Boolean(syncResult.playing));
+  audioEngine.pause();
+  if (window.ResonantiaBridge && typeof window.ResonantiaBridge.pausePlayback === "function") {
+    window.ResonantiaBridge.pausePlayback();
   }
+  updatePlaybackButton(false, true);
+}
+
+async function resumeArenaSession() {
+  if (!state.demoStarted) {
+    return;
+  }
+  await audioEngine.resume();
+  if (window.ResonantiaBridge && typeof window.ResonantiaBridge.resumePlayback === "function") {
+    window.ResonantiaBridge.resumePlayback();
+  }
+  updatePlaybackButton(true, false);
   dom.canvas.focus();
 }
 
-function wireControls() {
-  dom.btnPlayDemo.addEventListener("click", handlePlayDemoClick);
-  dom.btnTogglePlayback.addEventListener("click", handleTogglePlaybackClick);
+async function handleTogglePlaybackClick() {
+  if (!state.godotReady || !state.demoStarted || !window.ResonantiaBridge) {
+    return;
+  }
+  if (audioEngine.isPlaying()) {
+    await pauseArenaSession();
+  } else {
+    await resumeArenaSession();
+  }
+}
 
-  // Evita que a tecla Espaco role a pagina ou reative botoes HTML quando o demo estiver ativo.
+function wireControls() {
+  dom.btnPlayDemo.addEventListener("click", () => {
+    void handlePlayDemoClick();
+  });
+  dom.btnTogglePlayback.addEventListener("click", () => {
+    void handleTogglePlaybackClick();
+  });
+
+  // Garante que Espaco NUNCA role a pagina nem reative botoes HTML quando o jogo esta em curso,
+  // mantendo a tecla 100% livre para o Dash Ritmico da Godot (e para o tap no modal de calibracao).
   window.addEventListener("keydown", (event) => {
     if (event.code !== "Space") {
       return;
     }
-    if (!state.godotReady || !state.demoStarted) {
+    if (state.calibrationModalOpen) {
       return;
     }
-    const activeEl = document.activeElement;
-    if (activeEl !== dom.canvas) {
+    const tag = document.activeElement?.tagName;
+    if (state.demoStarted && tag !== "INPUT" && tag !== "TEXTAREA") {
       event.preventDefault();
-      handleTogglePlaybackClick();
+      if (document.activeElement !== dom.canvas) {
+        dom.canvas.focus();
+      }
     }
   });
 }
@@ -422,8 +587,36 @@ async function bootGodotEngine() {
 
 async function init() {
   updateModePill();
+  updateOffsetBadge();
   registerGlobalCallbacks();
   wireControls();
+
+  let wasPlayingBeforeCalib = false;
+  state.calibrationController = initCalibrationModal({
+    audioEngine,
+    getCurrentOffsetMs: () => state.calibrationOffsetMs,
+    onApplyOffset: (offsetMs) => {
+      const saved = applyCalibrationOffsetToGodot(offsetMs, true);
+      setEngineHint(`Calibração salva: ${formatOffsetMs(saved)}.`, "is-ready");
+      return saved;
+    },
+    onOpen: async () => {
+      state.calibrationModalOpen = true;
+      wasPlayingBeforeCalib = audioEngine.isPlaying();
+      if (wasPlayingBeforeCalib) {
+        await pauseArenaSession();
+      }
+    },
+    onClose: async () => {
+      state.calibrationModalOpen = false;
+      if (wasPlayingBeforeCalib && state.demoStarted) {
+        wasPlayingBeforeCalib = false;
+        await resumeArenaSession();
+      } else if (state.demoStarted) {
+        dom.canvas.focus();
+      }
+    },
+  });
 
   const healthPromise = checkApiHealth();
 
@@ -447,5 +640,20 @@ async function init() {
 
   await healthPromise;
 }
+
+window.addEventListener("beforeunload", () => {
+  stopExternalClockSyncLoop();
+  audioEngine.stopCalibrationMetronome();
+  audioEngine.stop();
+});
+
+export {
+  audioEngine,
+  state as shellState,
+  applyCalibrationOffsetToGodot,
+  pauseArenaSession,
+  resumeArenaSession,
+  setEngineHint,
+};
 
 init();

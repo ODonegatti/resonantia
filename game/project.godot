@@ -12,9 +12,13 @@ config_version=5
 
 config/name="RESONANTIA"
 config/description="Arena de combate ritmico em estetica Vitral Gotico Luminoso"
-run/main_scene="res://scenes/arena/SpikeArena.tscn"
+run/main_scene="res://scenes/arena/CathedralArena.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 config/icon="res://icon.svg"
+
+[autoload]
+
+InputBootstrap="*res://scripts/core/input_bootstrap.gd"
 
 [debug]
 

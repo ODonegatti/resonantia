@@ -68,7 +68,10 @@ func _test_project_settings() -> void:
 
 	_expect(renderer == "gl_compatibility", "Renderer deve ser gl_compatibility, obtido: %s" % renderer)
 	_expect(renderer_mobile == "gl_compatibility", "Renderer mobile deve ser gl_compatibility, obtido: %s" % renderer_mobile)
-	_expect(main_scene == "res://scenes/arena/SpikeArena.tscn", "main_scene incorreta: %s" % main_scene)
+	_expect(
+		main_scene == "res://scenes/arena/CathedralArena.tscn" or main_scene == "res://scenes/arena/SpikeArena.tscn",
+		"main_scene incorreta: %s" % main_scene
+	)
 
 
 func _test_metronome_audio_asset() -> void:

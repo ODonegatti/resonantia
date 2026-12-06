@@ -1,0 +1,251 @@
+class_name ArenaHud
+extends CanvasLayer
+
+## HUD minimalista in-canvas na estetica Vitral Gotico & Latao (#06060B / #12121A / #D9A441 / #00E5FF)
+## + Overlay interativo de PAUSA acionado por Esc / P / Options (PS5 DualSense).
+
+signal resume_requested()
+signal restart_requested()
+signal toggle_crystal_requested()
+
+const COLOR_BG: Color = Color(0.055, 0.055, 0.085, 0.84)
+const COLOR_PAUSE_BACKDROP: Color = Color(0.024, 0.024, 0.043, 0.80)
+const COLOR_BRASS: Color = Color(0.851, 0.643, 0.255, 0.85)
+const COLOR_BRASS_SOFT: Color = Color(0.851, 0.643, 0.255, 0.45)
+const COLOR_CYAN: Color = Color(0.0, 0.898, 1.0, 1.0)
+const COLOR_TEXT: Color = Color(0.94, 0.95, 0.98, 1.0)
+const COLOR_MUTED: Color = Color(0.68, 0.72, 0.82, 0.92)
+
+var _score_label: Label = null
+var _meta_label: Label = null
+var _combo_label: Label = null
+var _counts_label: Label = null
+var _device_label: Label = null
+var _controls_hint_label: Label = null
+
+var _pause_overlay: ColorRect = null
+var _pause_stats_label: Label = null
+var _btn_resume: Button = null
+var _btn_restart: Button = null
+var _btn_crystal: Button = null
+
+
+func _ready() -> void:
+	layer = 10
+	_build_hud_ui()
+	_build_pause_overlay()
+	set_pause_visible(false)
+
+
+func update_hud(snapshot: Dictionary) -> void:
+	if _score_label == null:
+		return
+
+	var score_val: int = int(snapshot.get("score", 0))
+	var acc_val: float = float(snapshot.get("accuracy", 0.0))
+	var bar_val: int = int(snapshot.get("bar", 1))
+	var beat_val: int = int(snapshot.get("beat_in_bar", 1))
+	var section_val: String = str(snapshot.get("section", "CALM"))
+	var combo_val: int = int(snapshot.get("combo", 0))
+	var mult_val: int = int(snapshot.get("multiplier", 1))
+	var perf_val: int = int(snapshot.get("perfect_count", 0))
+	var great_val: int = int(snapshot.get("great_count", 0))
+	var off_val: int = int(snapshot.get("off_beat_count", 0))
+	var max_combo_val: int = int(snapshot.get("max_combo", 0))
+	var cal_ms: int = int(round(float(snapshot.get("calibration_offset_ms", 0.0))))
+	var mode_str: String = str(snapshot.get("input_mode", InputBindings.MODE_KEYBOARD_MOUSE))
+	var crystal_on: bool = bool(snapshot.get("training_crystal_enabled", true))
+
+	_score_label.text = "%06d" % score_val
+	_meta_label.text = "ACC %.1f%%  |  BAR %d.%d  |  %s" % [acc_val, bar_val, beat_val, section_val]
+
+	if combo_val > 0:
+		_combo_label.text = "%d COMBO  (x%d)" % [combo_val, mult_val]
+		_combo_label.add_theme_color_override("font_color", COLOR_CYAN if mult_val >= 2 else COLOR_TEXT)
+	else:
+		_combo_label.text = "READY  (x1)"
+		_combo_label.add_theme_color_override("font_color", COLOR_MUTED)
+
+	_counts_label.text = "P:%d  G:%d  OFF:%d  |  OFFSET %+dms" % [perf_val, great_val, off_val, cal_ms]
+
+	var crystal_tag: String = "CRYSTAL: ON" if crystal_on else "CRYSTAL: OFF"
+	_device_label.text = "%s  •  %s" % [mode_str, crystal_tag]
+
+	if mode_str == InputBindings.MODE_GAMEPAD:
+		_controls_hint_label.text = "[L-Stick] Move   [Square] Strike   [X] Dash\n[Circle] Parry   [Triangle] Crystal   [Options] Pause"
+	else:
+		_controls_hint_label.text = "[WASD] Move   [LMB/J] Strike   [Space/Shift] Dash\n[RMB/E] Parry   [T] Crystal   [Esc/P] Pause"
+
+	if _pause_stats_label != null:
+		_pause_stats_label.text = (
+			"SCORE: %d   |   MAX COMBO: %d   |   ACCURACY: %.1f%%\n"
+			+ "PERFECT: %d   •   GREAT: %d   •   OFF-BEAT: %d   •   OFFSET: %+dms"
+		) % [score_val, max_combo_val, acc_val, perf_val, great_val, off_val, cal_ms]
+
+	if _btn_crystal != null:
+		_btn_crystal.text = "TRAINING CRYSTAL: %s" % ("ON" if crystal_on else "OFF")
+
+
+func set_pause_visible(is_visible: bool) -> void:
+	if _pause_overlay == null:
+		return
+	_pause_overlay.visible = is_visible
+	if is_visible and _btn_resume != null:
+		_btn_resume.grab_focus()
+
+
+func is_pause_visible() -> bool:
+	return _pause_overlay != null and _pause_overlay.visible
+
+
+func _build_hud_ui() -> void:
+	var root_ctrl: Control = Control.new()
+	root_ctrl.name = "HudRoot"
+	root_ctrl.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root_ctrl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(root_ctrl)
+
+	# Painel Superior Esquerdo: Score + Accuracy/Bar/Section
+	var left_panel: PanelContainer = _make_card_panel()
+	left_panel.position = Vector2(22.0, 18.0)
+	left_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root_ctrl.add_child(left_panel)
+
+	var left_box: VBoxContainer = VBoxContainer.new()
+	left_box.add_theme_constant_override("separation", 2)
+	left_panel.add_child(left_box)
+
+	var score_caption: Label = _make_label("RESONANCE SCORE", 11, COLOR_BRASS)
+	_score_label = _make_label("000000", 26, COLOR_TEXT)
+	_meta_label = _make_label("ACC 0.0%  |  BAR 1.1  |  CALM", 12, COLOR_MUTED)
+	left_box.add_child(score_caption)
+	left_box.add_child(_score_label)
+	left_box.add_child(_meta_label)
+
+	# Painel Superior Direito: Combo + Contadores + Dispositivo
+	var right_panel: PanelContainer = _make_card_panel()
+	right_panel.position = Vector2(936.0, 18.0)
+	right_panel.custom_minimum_size = Vector2(322.0, 0.0)
+	right_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root_ctrl.add_child(right_panel)
+
+	var right_box: VBoxContainer = VBoxContainer.new()
+	right_box.add_theme_constant_override("separation", 2)
+	right_panel.add_child(right_box)
+
+	_combo_label = _make_label("READY  (x1)", 22, COLOR_CYAN)
+	_combo_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_counts_label = _make_label("P:0  G:0  OFF:0  |  OFFSET +0ms", 12, COLOR_MUTED)
+	_counts_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_device_label = _make_label("KEYBOARD+MOUSE  •  CRYSTAL: ON", 11, COLOR_BRASS)
+	_device_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	right_box.add_child(_combo_label)
+	right_box.add_child(_counts_label)
+	right_box.add_child(_device_label)
+
+	# Legenda discreta de controles em 2 linhas no canto inferior esquerdo (sem sobrepor a barra ritmica central)
+	_controls_hint_label = _make_label(
+		"[WASD] Move   [LMB/J] Strike   [Space/Shift] Dash\n[RMB/E] Parry   [T] Crystal   [Esc/P] Pause",
+		11,
+		Color(0.76, 0.80, 0.88, 0.78)
+	)
+	_controls_hint_label.position = Vector2(22.0, 668.0)
+	_controls_hint_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root_ctrl.add_child(_controls_hint_label)
+
+
+func _build_pause_overlay() -> void:
+	_pause_overlay = ColorRect.new()
+	_pause_overlay.name = "PauseOverlay"
+	_pause_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_pause_overlay.color = COLOR_PAUSE_BACKDROP
+	_pause_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(_pause_overlay)
+
+	var center_box: CenterContainer = CenterContainer.new()
+	center_box.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_pause_overlay.add_child(center_box)
+
+	var card: PanelContainer = _make_card_panel(18, 28)
+	card.custom_minimum_size = Vector2(460.0, 0.0)
+	center_box.add_child(card)
+
+	var vbox: VBoxContainer = VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 12)
+	card.add_child(vbox)
+
+	var title: Label = _make_label("RESONANTIA  //  PAUSED", 24, COLOR_BRASS)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vbox.add_child(title)
+
+	_pause_stats_label = _make_label("SCORE: 0", 13, COLOR_TEXT)
+	_pause_stats_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vbox.add_child(_pause_stats_label)
+
+	_btn_resume = _make_button("RESUME  (ESC / P / OPTIONS)")
+	_btn_restart = _make_button("RESTART TRACK")
+	_btn_crystal = _make_button("TRAINING CRYSTAL: ON")
+
+	_btn_resume.pressed.connect(func() -> void:
+		resume_requested.emit()
+	)
+	_btn_restart.pressed.connect(func() -> void:
+		restart_requested.emit()
+	)
+	_btn_crystal.pressed.connect(func() -> void:
+		toggle_crystal_requested.emit()
+	)
+
+	vbox.add_child(_btn_resume)
+	vbox.add_child(_btn_restart)
+	vbox.add_child(_btn_crystal)
+
+
+func _make_card_panel(pad_v: int = 8, pad_h: int = 14) -> PanelContainer:
+	var panel: PanelContainer = PanelContainer.new()
+	var style: StyleBoxFlat = StyleBoxFlat.new()
+	style.bg_color = COLOR_BG
+	style.border_color = COLOR_BRASS_SOFT
+	style.set_border_width_all(1)
+	style.set_corner_radius_all(3)
+	style.content_margin_left = pad_h
+	style.content_margin_right = pad_h
+	style.content_margin_top = pad_v
+	style.content_margin_bottom = pad_v
+	panel.add_theme_stylebox_override("panel", style)
+	return panel
+
+
+func _make_label(text_val: String, size_px: int, color_val: Color) -> Label:
+	var lbl: Label = Label.new()
+	lbl.text = text_val
+	lbl.add_theme_font_size_override("font_size", size_px)
+	lbl.add_theme_color_override("font_color", color_val)
+	return lbl
+
+
+func _make_button(text_val: String) -> Button:
+	var btn: Button = Button.new()
+	btn.text = text_val
+	btn.custom_minimum_size = Vector2(360.0, 40.0)
+	btn.add_theme_font_size_override("font_size", 14)
+	btn.add_theme_color_override("font_color", COLOR_TEXT)
+	btn.add_theme_color_override("font_focus_color", COLOR_CYAN)
+	btn.add_theme_color_override("font_hover_color", COLOR_CYAN)
+
+	var normal: StyleBoxFlat = StyleBoxFlat.new()
+	normal.bg_color = Color(0.08, 0.08, 0.13, 0.94)
+	normal.border_color = COLOR_BRASS
+	normal.set_border_width_all(1)
+	normal.set_corner_radius_all(2)
+
+	var focused: StyleBoxFlat = normal.duplicate() as StyleBoxFlat
+	focused.bg_color = Color(0.11, 0.14, 0.22, 0.98)
+	focused.border_color = COLOR_CYAN
+	focused.set_border_width_all(2)
+
+	btn.add_theme_stylebox_override("normal", normal)
+	btn.add_theme_stylebox_override("hover", focused)
+	btn.add_theme_stylebox_override("focus", focused)
+	btn.add_theme_stylebox_override("pressed", focused)
+	return btn

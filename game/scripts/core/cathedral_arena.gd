@@ -1,0 +1,669 @@
+class_name CathedralArena
+extends Node2D
+
+## Cena principal da arena RESONANTIA em perspectiva Hibrida Top-Down 3/4.
+## Orquestra fundo abissal, Rosacea-equalizador translucida, god-rays WebGL2,
+## piso circular de vitral, arcos goticos em paralaxe, camera com screen-shake,
+## RhythmClock v2 e WebBridge v2.
+
+const COLOR_CALM: Color = Color(0.659, 0.333, 0.969, 1.0)      # #A855F7 Ametista
+const COLOR_BUILDUP: Color = Color(0.063, 0.725, 0.506, 1.0)   # #10B981 Esmeralda
+const COLOR_DROP: Color = Color(0.957, 0.247, 0.369, 1.0)      # #F43F5E Rubi
+const COLOR_COOLDOWN: Color = Color(0.0, 0.898, 1.0, 1.0)      # #00E5FF Ciano
+
+const CAMERA_BASE_POS: Vector2 = Vector2(640.0, 360.0)
+const MAX_SHAKE_PX: float = 16.0
+const SHAKE_DECAY_RATE: float = 14.0
+
+@export var auto_start_audio: bool = true
+
+@onready var background_rect: ColorRect = $Background as ColorRect
+@onready var backdrop_rosacea: VitralPolygon = $BackdropRosacea as VitralPolygon
+@onready var god_rays_rect: ColorRect = $GodRays as ColorRect
+@onready var arena_floor: ArenaFloor = $ArenaFloor as ArenaFloor
+@onready var combat_layer: Node2D = $CombatLayer as Node2D
+@onready var training_crystal: TrainingCrystal = $CombatLayer/TrainingCrystal as TrainingCrystal
+@onready var knight: PrismaticKnight = $CombatLayer/PrismaticKnight as PrismaticKnight
+@onready var parallax_layer: GothicParallaxLayer = $GothicParallaxLayer as GothicParallaxLayer
+@onready var beat_guide_overlay: BeatGuideOverlay = $BeatGuideOverlay as BeatGuideOverlay
+@onready var arena_camera: Camera2D = $ArenaCamera as Camera2D
+@onready var music_player: AudioStreamPlayer = $MusicPlayer as AudioStreamPlayer
+@onready var rhythm_clock: RhythmClock = $RhythmClock as RhythmClock
+@onready var rhythm_judge: RhythmJudge = $RhythmJudge as RhythmJudge
+@onready var web_bridge: WebBridge = $WebBridge as WebBridge
+@onready var arena_hud: ArenaHud = $ArenaHud as ArenaHud
+
+var geometry: ArenaGeometry = ArenaGeometry.new()
+
+var _current_accent_color: Color = COLOR_CALM
+var _display_accent_color: Color = COLOR_CALM
+var _beats_received_count: int = 0
+var _chart_loaded_via_bridge: bool = false
+var _last_chart_error: String = ""
+var _standby_time_sec: float = 0.0
+var _player_focus_logical: Vector2 = Vector2.ZERO
+var _player_glow_strength: float = 0.55
+var _shake_strength: float = 0.0
+var _shake_phase: float = 0.0
+var _hitstop_remaining_sec: float = 0.0
+var _resume_input_grace_sec: float = 0.0
+var _input_mode: String = InputBindings.MODE_KEYBOARD_MOUSE
+var _training_crystal_enabled: bool = true
+
+
+func _ready() -> void:
+	InputBindings.ensure_default_actions()
+
+	if arena_floor != null:
+		arena_floor.position = geometry.center
+		arena_floor.arena_radius = geometry.radius
+		arena_floor.y_scale = geometry.y_scale
+		arena_floor.rebuild_geometry()
+
+	if backdrop_rosacea != null:
+		backdrop_rosacea.base_radius = 248.0
+		backdrop_rosacea.sides = 24
+		backdrop_rosacea.vitral_opacity = 0.58
+		backdrop_rosacea.show_outer_shockwave = false
+		backdrop_rosacea.max_pulse_scale_delta = 0.07
+		backdrop_rosacea.rotation_speed_rad = 0.08
+		backdrop_rosacea.rebuild_geometry()
+
+	if arena_camera != null:
+		arena_camera.position = CAMERA_BASE_POS
+		arena_camera.enabled = true
+
+	# Mantem PLAYBACK_TYPE_DEFAULT (Sample na Web / Stream no Desktop).
+	if music_player != null:
+		music_player.playback_type = AudioServer.PLAYBACK_TYPE_DEFAULT
+		if music_player.stream == null:
+			music_player.stream = MetronomeAudio.build_stream()
+
+	if rhythm_clock != null:
+		rhythm_clock.bind_audio_player(music_player)
+		if rhythm_clock.chart == null:
+			rhythm_clock.set_chart(EncounterChart.create_metronome_default(120.0, 16.0, 4))
+		if not rhythm_clock.beat_triggered.is_connected(_on_beat_triggered):
+			rhythm_clock.beat_triggered.connect(_on_beat_triggered)
+		if not rhythm_clock.section_changed.is_connected(_on_section_changed):
+			rhythm_clock.section_changed.connect(_on_section_changed)
+		if not rhythm_clock.track_finished.is_connected(_on_track_finished):
+			rhythm_clock.track_finished.connect(_on_track_finished)
+
+	if rhythm_judge != null:
+		rhythm_judge.bind_clock(rhythm_clock)
+
+	if InputBindings.is_gamepad_connected():
+		_input_mode = InputBindings.MODE_GAMEPAD
+
+	if training_crystal != null:
+		training_crystal.setup(geometry)
+		training_crystal.set_crystal_enabled(_training_crystal_enabled)
+		if not training_crystal.training_wave_resolved.is_connected(_on_training_wave_resolved):
+			training_crystal.training_wave_resolved.connect(_on_training_wave_resolved)
+
+	if knight != null:
+		knight.setup(geometry, rhythm_judge)
+		knight.input_mode = _input_mode
+		set_player_focus_logical(knight.logical_pos, knight.get_glow_strength())
+		if not knight.attack_performed.is_connected(_on_knight_attack_performed):
+			knight.attack_performed.connect(_on_knight_attack_performed)
+		if not knight.dash_performed.is_connected(_on_knight_dash_performed):
+			knight.dash_performed.connect(_on_knight_dash_performed)
+		if not knight.shield_activated.is_connected(_on_knight_shield_activated):
+			knight.shield_activated.connect(_on_knight_shield_activated)
+		if not knight.parry_succeeded.is_connected(_on_knight_parry_succeeded):
+			knight.parry_succeeded.connect(_on_knight_parry_succeeded)
+		if not knight.input_mode_changed.is_connected(_on_knight_input_mode_changed):
+			knight.input_mode_changed.connect(_on_knight_input_mode_changed)
+
+	if arena_hud != null:
+		if not arena_hud.resume_requested.is_connected(_on_hud_resume_requested):
+			arena_hud.resume_requested.connect(_on_hud_resume_requested)
+		if not arena_hud.restart_requested.is_connected(_on_hud_restart_requested):
+			arena_hud.restart_requested.connect(_on_hud_restart_requested)
+		if not arena_hud.toggle_crystal_requested.is_connected(_on_hud_toggle_crystal_requested):
+			arena_hud.toggle_crystal_requested.connect(_on_hud_toggle_crystal_requested)
+
+	_current_accent_color = _color_for_section(rhythm_clock.current_section_type)
+	_display_accent_color = _current_accent_color
+
+	if web_bridge != null:
+		web_bridge.bind_arena(self)
+
+	_sync_visuals(0.0)
+
+	var is_web: bool = OS.has_feature("web")
+	if auto_start_audio and not is_web:
+		start_playback()
+
+	if web_bridge != null:
+		web_bridge.call_deferred("notify_ready")
+
+
+func _exit_tree() -> void:
+	if music_player != null and music_player.playing:
+		music_player.stop()
+
+
+func _input(event: InputEvent) -> void:
+	if event.is_action_pressed(InputBindings.ACTION_PAUSE):
+		toggle_pause_from_input()
+		get_viewport().set_input_as_handled()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed(InputBindings.ACTION_TOGGLE_CRYSTAL):
+		set_training_crystal_enabled(not _training_crystal_enabled)
+		get_viewport().set_input_as_handled()
+
+
+func _process(delta: float) -> void:
+	var safe_delta: float = maxf(delta, 0.0)
+	if _hitstop_remaining_sec > 0.0:
+		_hitstop_remaining_sec = maxf(0.0, _hitstop_remaining_sec - safe_delta)
+	if _resume_input_grace_sec > 0.0:
+		_resume_input_grace_sec = maxf(0.0, _resume_input_grace_sec - safe_delta)
+
+	if not _is_track_running() and not rhythm_clock.manual_clock_enabled and not rhythm_clock.is_paused:
+		_standby_time_sec += safe_delta
+
+	var combat_frozen: bool = rhythm_clock.is_paused or is_hitstop_active()
+	if knight != null:
+		knight.input_enabled = (not combat_frozen) and (_resume_input_grace_sec <= 0.0)
+		set_player_focus_logical(knight.logical_pos, knight.get_glow_strength())
+
+	if training_crystal != null and not combat_frozen:
+		training_crystal.step_crystal(safe_delta, knight)
+
+	_update_camera_shake(safe_delta)
+	_sync_visuals(safe_delta)
+
+
+func start_playback() -> void:
+	rhythm_clock.manual_clock_enabled = false
+	rhythm_clock.reset_clock()
+	if rhythm_judge != null:
+		rhythm_judge.reset_stats()
+	if knight != null:
+		knight.reset_to_spawn()
+		set_player_focus_logical(knight.logical_pos, knight.get_glow_strength())
+	if training_crystal != null:
+		training_crystal.reset_state()
+	if arena_hud != null:
+		arena_hud.set_pause_visible(false)
+	_beats_received_count = 0
+	_current_accent_color = _color_for_section(rhythm_clock.current_section_type)
+	_display_accent_color = _current_accent_color
+
+	if not rhythm_clock.external_clock_enabled and music_player != null and music_player.stream != null:
+		music_player.stream_paused = false
+		music_player.play(0.0)
+		rhythm_clock.notify_playback_started()
+	elif rhythm_clock.external_clock_enabled:
+		rhythm_clock.notify_playback_started()
+
+	_sync_visuals(0.0)
+	if web_bridge != null:
+		web_bridge.push_telemetry()
+
+
+func stop_playback() -> void:
+	rhythm_clock.notify_playback_stopped()
+	if music_player != null:
+		music_player.stream_paused = false
+		music_player.stop()
+	_sync_visuals(0.0)
+	if web_bridge != null:
+		web_bridge.push_telemetry()
+
+
+func pause_playback() -> void:
+	if not rhythm_clock.is_paused:
+		rhythm_clock.set_paused(true)
+	if knight != null:
+		knight.input_enabled = false
+	if arena_hud != null:
+		arena_hud.set_pause_visible(true)
+	_sync_visuals(0.0)
+	if web_bridge != null:
+		web_bridge.push_telemetry()
+
+
+func resume_playback() -> void:
+	if rhythm_clock.is_paused:
+		rhythm_clock.set_paused(false)
+	if knight != null:
+		knight.input_enabled = true
+	if arena_hud != null:
+		arena_hud.set_pause_visible(false)
+	_sync_visuals(0.0)
+	if web_bridge != null:
+		web_bridge.push_telemetry()
+
+
+func toggle_pause_from_input() -> void:
+	if rhythm_clock.is_paused:
+		resume_playback()
+	else:
+		pause_playback()
+	if web_bridge != null:
+		web_bridge.notify_pause_requested(rhythm_clock.is_paused)
+
+
+func toggle_playback() -> void:
+	if rhythm_clock.is_paused:
+		resume_playback()
+	elif _is_track_running():
+		pause_playback()
+	else:
+		start_playback()
+
+
+func set_calibration_offset_ms(offset_ms: float) -> float:
+	return rhythm_clock.set_calibration_offset_ms(offset_ms)
+
+
+func set_external_clock_mode(enabled: bool) -> void:
+	rhythm_clock.set_external_clock_enabled(enabled)
+	if enabled and music_player != null and music_player.playing:
+		music_player.stop()
+
+
+func sync_external_clock(time_sec: float, playing: bool, duration_sec: float = -1.0) -> void:
+	rhythm_clock.sync_external_clock(time_sec, playing, duration_sec)
+
+
+func set_training_crystal_enabled(enabled: bool) -> bool:
+	_training_crystal_enabled = enabled
+	if training_crystal != null:
+		training_crystal.set_crystal_enabled(enabled)
+	_sync_visuals(0.0)
+	if web_bridge != null:
+		web_bridge.push_telemetry()
+	return _training_crystal_enabled
+
+
+func set_player_focus_logical(logical_pos: Vector2, glow_strength: float = 0.55) -> void:
+	_player_focus_logical = geometry.clamp_logical(logical_pos)
+	_player_glow_strength = clampf(glow_strength, 0.0, 1.5)
+	if parallax_layer != null:
+		parallax_layer.set_focus_norm(geometry.logical_to_norm(_player_focus_logical))
+
+
+func add_camera_shake(amount: float) -> void:
+	_shake_strength = clampf(maxf(_shake_strength, amount), 0.0, 1.0)
+
+
+func trigger_hitstop(duration_sec: float) -> void:
+	_hitstop_remaining_sec = maxf(_hitstop_remaining_sec, clampf(duration_sec, 0.0, 0.12))
+
+
+func is_hitstop_active() -> bool:
+	return _hitstop_remaining_sec > 0.0
+
+
+func get_camera_shake_strength() -> float:
+	return _shake_strength
+
+
+func load_encounter_chart_json(json_text: String) -> bool:
+	var parsed: EncounterChart = EncounterChart.from_json_string(json_text)
+	if not parsed.is_valid():
+		_last_chart_error = parsed.parse_error
+		push_warning("CathedralArena rejeitou EncounterChart JSON: %s" % parsed.parse_error)
+		return false
+	_last_chart_error = ""
+	rhythm_clock.set_chart(parsed)
+	_beats_received_count = 0
+	_current_accent_color = _color_for_section(rhythm_clock.current_section_type)
+	_display_accent_color = _current_accent_color
+	_sync_visuals(0.0)
+	return true
+
+
+func load_chart_from_bridge(json_text: String, auto_start: bool = true) -> Dictionary:
+	var loaded: bool = load_encounter_chart_json(json_text)
+	if not loaded:
+		return {
+			"ok": false,
+			"action": "loadChartAndStart" if auto_start else "loadChart",
+			"error": _last_chart_error,
+		}
+
+	_chart_loaded_via_bridge = true
+	if auto_start:
+		start_playback()
+
+	var chart_ref: EncounterChart = rhythm_clock.chart
+	return {
+		"ok": true,
+		"action": "loadChartAndStart" if auto_start else "loadChart",
+		"title": chart_ref.track_title if chart_ref != null else "",
+		"artist": chart_ref.track_artist if chart_ref != null else "",
+		"bpm": chart_ref.bpm if chart_ref != null else 0.0,
+		"beats_count": chart_ref.beats.size() if chart_ref != null else 0,
+		"sections_count": chart_ref.sections.size() if chart_ref != null else 0,
+		"events_count": chart_ref.events.size() if chart_ref != null else 0,
+		"playing": _is_track_running(),
+		"paused": rhythm_clock.is_paused,
+		"telemetry": get_telemetry_snapshot(),
+	}
+
+
+func step_manual_clock(raw_song_time_sec: float, delta: float) -> void:
+	rhythm_clock.manual_clock_enabled = true
+	rhythm_clock.update_clock(raw_song_time_sec, delta)
+	if training_crystal != null and not rhythm_clock.is_paused and not is_hitstop_active():
+		training_crystal.step_crystal(delta, knight)
+	_update_camera_shake(delta)
+	_sync_visuals(delta)
+
+
+func get_telemetry_json() -> String:
+	return JSON.stringify(get_telemetry_snapshot())
+
+
+func get_telemetry_snapshot() -> Dictionary:
+	var bpm_value: float = rhythm_clock.chart.bpm if rhythm_clock.chart != null else 0.0
+	var title_value: String = rhythm_clock.chart.track_title if rhythm_clock.chart != null else ""
+	var beats_total: int = rhythm_clock.chart.beats.size() if rhythm_clock.chart != null else 0
+	var sections_total: int = rhythm_clock.chart.sections.size() if rhythm_clock.chart != null else 0
+	return {
+		"track_title": title_value,
+		"bpm": bpm_value,
+		"song_time_sec": rhythm_clock.song_time_sec,
+		"bar": rhythm_clock.current_bar,
+		"beat_in_bar": rhythm_clock.current_beat_in_bar,
+		"beat_index": rhythm_clock.current_beat_index,
+		"section": rhythm_clock.current_section_type,
+		"pulse": rhythm_clock.pulse_value,
+		"loop_count": rhythm_clock.loop_count,
+		"playing": _is_track_running(),
+		"paused": rhythm_clock.is_paused,
+		"external_clock": rhythm_clock.external_clock_enabled,
+		"calibration_offset_ms": rhythm_clock.get_calibration_offset_ms(),
+		"input_mode": _input_mode,
+		"training_crystal_enabled": _training_crystal_enabled,
+		"score": rhythm_judge.score if rhythm_judge != null else 0,
+		"combo": rhythm_judge.combo if rhythm_judge != null else 0,
+		"max_combo": rhythm_judge.max_combo if rhythm_judge != null else 0,
+		"multiplier": rhythm_judge.get_multiplier() if rhythm_judge != null else 1,
+		"accuracy": rhythm_judge.get_accuracy_percent() if rhythm_judge != null else 0.0,
+		"perfect_count": rhythm_judge.perfect_count if rhythm_judge != null else 0,
+		"great_count": rhythm_judge.great_count if rhythm_judge != null else 0,
+		"off_beat_count": rhythm_judge.off_beat_count if rhythm_judge != null else 0,
+		"last_judgment": rhythm_judge.last_grade if rhythm_judge != null else "",
+		"beats_received": _beats_received_count,
+		"beats_total": beats_total,
+		"sections_total": sections_total,
+		"chart_loaded_via_bridge": _chart_loaded_via_bridge,
+	}
+
+
+func _is_track_running() -> bool:
+	if rhythm_clock == null:
+		return false
+	if rhythm_clock.is_paused or rhythm_clock.has_finished:
+		return false
+	if rhythm_clock.external_clock_enabled:
+		return rhythm_clock.is_external_playing()
+	return music_player != null and music_player.playing
+
+
+func _on_beat_triggered(
+	_beat_index: int,
+	_bar: int,
+	beat_in_bar: int,
+	strength: float,
+	_energy: Dictionary
+) -> void:
+	_beats_received_count += 1
+	if knight != null:
+		knight.pulse_on_beat(strength)
+	if training_crystal != null:
+		training_crystal.on_beat(beat_in_bar, strength)
+	if web_bridge != null:
+		web_bridge.push_telemetry()
+
+
+func _on_section_changed(section_type: String, _intensity: float) -> void:
+	_current_accent_color = _color_for_section(section_type)
+	if web_bridge != null:
+		web_bridge.push_telemetry()
+
+
+func _on_track_finished() -> void:
+	if web_bridge != null and rhythm_judge != null:
+		web_bridge.notify_track_finished(rhythm_judge.build_run_summary(_input_mode))
+
+
+func _on_knight_attack_performed(
+	origin_logical: Vector2,
+	aim_dir: Vector2,
+	reach_px: float,
+	half_arc_rad: float,
+	judgment: Dictionary
+) -> void:
+	var grade: String = str(judgment.get("grade", RhythmJudge.GRADE_OFF_BEAT))
+	_emit_knight_judgment_feedback(judgment, "")
+	if grade == RhythmJudge.GRADE_PERFECT:
+		add_camera_shake(0.18)
+
+	if training_crystal != null and _training_crystal_enabled:
+		var hit_res: Dictionary = training_crystal.try_receive_attack(
+			origin_logical,
+			aim_dir,
+			reach_px,
+			half_arc_rad,
+			judgment
+		)
+		if bool(hit_res.get("hit", false)):
+			var bonus: int = int(hit_res.get("bonus_score", 0))
+			if rhythm_judge != null and bonus > 0:
+				rhythm_judge.register_hit_bonus(bonus)
+			if knight != null and knight.combat_sfx != null:
+				knight.combat_sfx.play_crystal_hit(grade)
+			if grade == RhythmJudge.GRADE_PERFECT:
+				trigger_hitstop(0.035)
+				add_camera_shake(0.34)
+			elif grade == RhythmJudge.GRADE_GREAT:
+				trigger_hitstop(0.020)
+				add_camera_shake(0.18)
+			if beat_guide_overlay != null:
+				var dmg: int = int(hit_res.get("damage", 0))
+				beat_guide_overlay.spawn_judgment_popup(
+					training_crystal.position,
+					grade,
+					"ON",
+					0.0,
+					"+%d" % dmg
+				)
+
+	if web_bridge != null:
+		web_bridge.push_telemetry()
+
+
+func _on_knight_dash_performed(
+	_start_logical: Vector2,
+	_dir: Vector2,
+	judgment: Dictionary
+) -> void:
+	_emit_knight_judgment_feedback(judgment, "PERFECT DASH" if str(judgment.get("grade", "")) == RhythmJudge.GRADE_PERFECT else "")
+	if web_bridge != null:
+		web_bridge.push_telemetry()
+
+
+func _on_knight_shield_activated(judgment: Dictionary, is_perfect_parry: bool) -> void:
+	_emit_knight_judgment_feedback(judgment, "PARRY READY" if is_perfect_parry else "")
+	if web_bridge != null:
+		web_bridge.push_telemetry()
+
+
+func _on_knight_parry_succeeded(is_perfect_parry: bool, _source_logical: Vector2) -> void:
+	if rhythm_judge != null:
+		rhythm_judge.register_parry_success(is_perfect_parry)
+	if beat_guide_overlay != null and knight != null:
+		var grade_str: String = RhythmJudge.GRADE_PERFECT if is_perfect_parry else RhythmJudge.GRADE_GREAT
+		var label_str: String = "PERFECT PARRY!" if is_perfect_parry else "BLOCKED"
+		beat_guide_overlay.spawn_judgment_popup(knight.position, grade_str, "ON", 0.0, label_str)
+	if is_perfect_parry:
+		add_camera_shake(0.42)
+		trigger_hitstop(0.035)
+	if web_bridge != null:
+		web_bridge.push_telemetry()
+
+
+func _on_knight_input_mode_changed(new_mode: String) -> void:
+	_input_mode = new_mode
+	if web_bridge != null:
+		web_bridge.push_telemetry()
+
+
+func _on_training_wave_resolved(outcome: String) -> void:
+	if beat_guide_overlay == null or knight == null:
+		return
+	if outcome == "DODGED":
+		beat_guide_overlay.spawn_judgment_popup(knight.position, RhythmJudge.GRADE_PERFECT, "ON", 0.0, "DODGE!")
+	elif outcome == "HIT":
+		add_camera_shake(0.24)
+		beat_guide_overlay.spawn_judgment_popup(knight.position, RhythmJudge.GRADE_OFF_BEAT, "ON", 0.0, "WAVE HIT")
+
+
+func _on_hud_resume_requested() -> void:
+	_resume_input_grace_sec = 0.08
+	resume_playback()
+	if web_bridge != null:
+		web_bridge.notify_pause_requested(false)
+
+
+func _on_hud_restart_requested() -> void:
+	_resume_input_grace_sec = 0.08
+	start_playback()
+	if web_bridge != null:
+		web_bridge.notify_pause_requested(false)
+
+
+func _on_hud_toggle_crystal_requested() -> void:
+	set_training_crystal_enabled(not _training_crystal_enabled)
+
+
+func _emit_knight_judgment_feedback(judgment: Dictionary, custom_label: String) -> void:
+	if beat_guide_overlay == null or knight == null:
+		return
+	beat_guide_overlay.spawn_judgment_popup(
+		knight.position,
+		str(judgment.get("grade", RhythmJudge.GRADE_OFF_BEAT)),
+		str(judgment.get("timing_hint", "ON")),
+		float(judgment.get("delta_ms", 0.0)),
+		custom_label
+	)
+
+
+func _update_camera_shake(delta: float) -> void:
+	if arena_camera == null:
+		return
+	if _shake_strength <= 0.001:
+		_shake_strength = 0.0
+		arena_camera.offset = Vector2.ZERO
+		return
+
+	_shake_phase += maxf(delta, 0.016) * 58.0
+	var mag: float = _shake_strength * MAX_SHAKE_PX
+	arena_camera.offset = Vector2(
+		sin(_shake_phase * 1.37) * mag,
+		cos(_shake_phase * 1.91) * mag * 0.78
+	)
+	_shake_strength = maxf(0.0, _shake_strength * exp(-SHAKE_DECAY_RATE * maxf(delta, 0.0)))
+	if _shake_strength < 0.005:
+		_shake_strength = 0.0
+		arena_camera.offset = Vector2.ZERO
+
+
+func _sync_visuals(delta: float) -> void:
+	var energy: Dictionary = rhythm_clock.current_energy
+	var bass: float = float(energy.get("bass", 0.4))
+	var mid: float = float(energy.get("mid", 0.3))
+	var high: float = float(energy.get("high", 0.25))
+	var section_intensity: float = rhythm_clock.current_section_intensity
+
+	var color_lerp_t: float = clampf(delta * 5.0, 0.0, 1.0)
+	if color_lerp_t <= 0.0:
+		_display_accent_color = _current_accent_color
+	else:
+		_display_accent_color = _display_accent_color.lerp(_current_accent_color, color_lerp_t)
+
+	var active_pulse: float = rhythm_clock.pulse_value
+	var active_time: float = rhythm_clock.song_time_sec
+	if not _is_track_running() and not rhythm_clock.manual_clock_enabled:
+		active_pulse = 0.09 + 0.06 * (0.5 + 0.5 * sin(_standby_time_sec * 1.8))
+		active_time = _standby_time_sec
+
+	if backdrop_rosacea != null:
+		backdrop_rosacea.vitral_opacity = clampf(0.46 + 0.24 * section_intensity + 0.14 * active_pulse, 0.38, 0.86)
+		backdrop_rosacea.apply_beat_state(
+			active_pulse,
+			rhythm_clock.beat_phase,
+			bass,
+			mid,
+			high,
+			_display_accent_color,
+			active_time
+		)
+
+	if god_rays_rect != null and god_rays_rect.material is ShaderMaterial:
+		var ray_mat: ShaderMaterial = god_rays_rect.material as ShaderMaterial
+		ray_mat.set_shader_parameter("u_pulse", active_pulse)
+		ray_mat.set_shader_parameter("u_bass", clampf(bass, 0.0, 1.0))
+		ray_mat.set_shader_parameter("u_high", clampf(high, 0.0, 1.0))
+		ray_mat.set_shader_parameter("u_section_intensity", section_intensity)
+		ray_mat.set_shader_parameter("u_time", active_time)
+		ray_mat.set_shader_parameter("u_accent_color", _display_accent_color)
+
+	if arena_floor != null:
+		arena_floor.apply_beat_state(
+			active_pulse,
+			rhythm_clock.beat_phase,
+			bass,
+			mid,
+			high,
+			section_intensity,
+			_display_accent_color,
+			active_time,
+			geometry.logical_to_uv(_player_focus_logical),
+			_player_glow_strength
+		)
+
+	if parallax_layer != null:
+		parallax_layer.apply_atmosphere(
+			active_pulse,
+			high,
+			_display_accent_color,
+			active_time,
+			delta
+		)
+
+	if beat_guide_overlay != null:
+		beat_guide_overlay.update_state(
+			rhythm_clock.beat_phase,
+			active_pulse,
+			_display_accent_color,
+			geometry.logical_to_screen(_player_focus_logical),
+			geometry.y_scale,
+			delta
+		)
+
+	if arena_hud != null:
+		arena_hud.update_hud(get_telemetry_snapshot())
+
+
+func _color_for_section(section_type: String) -> Color:
+	match section_type:
+		"BUILDUP":
+			return COLOR_BUILDUP
+		"DROP":
+			return COLOR_DROP
+		"COOLDOWN":
+			return COLOR_COOLDOWN
+		_:
+			return COLOR_CALM

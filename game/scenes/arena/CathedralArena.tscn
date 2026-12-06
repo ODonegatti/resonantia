@@ -1,0 +1,124 @@
+[gd_scene load_steps=18 format=3]
+
+[ext_resource type="Script" path="res://scripts/core/cathedral_arena.gd" id="1_arena"]
+[ext_resource type="Script" path="res://scripts/effects/vitral_polygon.gd" id="2_rosacea"]
+[ext_resource type="Shader" path="res://shaders/stained_glass_vitral.gdshader" id="3_vitral_shader"]
+[ext_resource type="Shader" path="res://shaders/god_rays.gdshader" id="4_god_rays"]
+[ext_resource type="Script" path="res://scripts/arena/arena_floor.gd" id="5_floor"]
+[ext_resource type="Shader" path="res://shaders/arena_floor_vitral.gdshader" id="6_floor_shader"]
+[ext_resource type="Script" path="res://scripts/arena/gothic_parallax_layer.gd" id="7_parallax"]
+[ext_resource type="AudioStream" path="res://assets/audio/metronome_120bpm.wav" id="8_audio"]
+[ext_resource type="Script" path="res://scripts/audio/rhythm_clock.gd" id="9_clock"]
+[ext_resource type="Script" path="res://scripts/core/web_bridge.gd" id="10_bridge"]
+[ext_resource type="Script" path="res://scripts/combat/rhythm_judge.gd" id="11_judge"]
+[ext_resource type="Script" path="res://scripts/effects/beat_guide_overlay.gd" id="12_guide"]
+[ext_resource type="PackedScene" path="res://scenes/player/PrismaticKnight.tscn" id="13_knight"]
+[ext_resource type="Script" path="res://scripts/combat/training_crystal.gd" id="14_crystal"]
+[ext_resource type="Script" path="res://scripts/ui/arena_hud.gd" id="15_hud"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_rosacea"]
+shader = ExtResource("3_vitral_shader")
+shader_parameter/u_pulse = 0.0
+shader_parameter/u_beat_phase = 0.0
+shader_parameter/u_bass = 0.4
+shader_parameter/u_mid = 0.3
+shader_parameter/u_high = 0.25
+shader_parameter/u_time = 0.0
+shader_parameter/u_opacity = 0.58
+shader_parameter/u_accent_color = Color(0.659, 0.333, 0.969, 1)
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_godrays"]
+shader = ExtResource("4_god_rays")
+shader_parameter/u_origin = Vector2(0.5, 0.25)
+shader_parameter/u_pulse = 0.0
+shader_parameter/u_bass = 0.4
+shader_parameter/u_high = 0.25
+shader_parameter/u_section_intensity = 0.35
+shader_parameter/u_time = 0.0
+shader_parameter/u_accent_color = Color(0.659, 0.333, 0.969, 1)
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_floor"]
+shader = ExtResource("6_floor_shader")
+shader_parameter/u_pulse = 0.0
+shader_parameter/u_beat_phase = 0.0
+shader_parameter/u_bass = 0.4
+shader_parameter/u_mid = 0.3
+shader_parameter/u_high = 0.25
+shader_parameter/u_section_intensity = 0.35
+shader_parameter/u_time = 0.0
+shader_parameter/u_accent_color = Color(0.659, 0.333, 0.969, 1)
+shader_parameter/u_player_uv = Vector2(0.5, 0.5)
+shader_parameter/u_player_glow = 0.55
+
+[node name="CathedralArena" type="Node2D"]
+script = ExtResource("1_arena")
+
+[node name="Background" type="ColorRect" parent="."]
+z_index = -30
+offset_right = 1280.0
+offset_bottom = 720.0
+mouse_filter = 2
+color = Color(0.0235294, 0.0235294, 0.0431373, 1)
+
+[node name="BackdropRosacea" type="Polygon2D" parent="."]
+z_index = -24
+position = Vector2(640, 206)
+material = SubResource("ShaderMaterial_rosacea")
+script = ExtResource("2_rosacea")
+sides = 24
+base_radius = 248.0
+max_pulse_scale_delta = 0.07
+rotation_speed_rad = 0.08
+vitral_opacity = 0.58
+show_outer_shockwave = false
+
+[node name="GodRays" type="ColorRect" parent="."]
+z_index = -18
+material = SubResource("ShaderMaterial_godrays")
+offset_right = 1280.0
+offset_bottom = 720.0
+mouse_filter = 2
+
+[node name="ArenaFloor" type="Node2D" parent="."]
+z_index = -10
+position = Vector2(640, 412)
+script = ExtResource("5_floor")
+
+[node name="FloorPolygon" type="Polygon2D" parent="ArenaFloor"]
+material = SubResource("ShaderMaterial_floor")
+
+[node name="CombatLayer" type="Node2D" parent="."]
+y_sort_enabled = true
+z_index = 0
+
+[node name="TrainingCrystal" type="Node2D" parent="CombatLayer"]
+script = ExtResource("14_crystal")
+
+[node name="PrismaticKnight" parent="CombatLayer" instance=ExtResource("13_knight")]
+
+[node name="GothicParallaxLayer" type="Node2D" parent="."]
+z_index = 20
+script = ExtResource("7_parallax")
+
+[node name="BeatGuideOverlay" type="Node2D" parent="."]
+z_index = 25
+script = ExtResource("12_guide")
+
+[node name="ArenaCamera" type="Camera2D" parent="."]
+position = Vector2(640, 360)
+
+[node name="MusicPlayer" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("8_audio")
+
+[node name="RhythmClock" type="Node" parent="."]
+script = ExtResource("9_clock")
+audio_player_path = NodePath("../MusicPlayer")
+
+[node name="RhythmJudge" type="Node" parent="."]
+script = ExtResource("11_judge")
+
+[node name="WebBridge" type="Node" parent="."]
+script = ExtResource("10_bridge")
+
+[node name="ArenaHud" type="CanvasLayer" parent="."]
+script = ExtResource("15_hud")

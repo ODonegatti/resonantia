@@ -304,6 +304,37 @@ body {
     0 0 24px rgba(0, 229, 255, 0.22);
 }
 
+.gothic-btn-secondary {
+  border-color: rgba(217, 164, 65, 0.62);
+  color: var(--text-primary);
+  background: linear-gradient(180deg, rgba(24, 24, 38, 0.94), rgba(11, 12, 20, 0.97));
+  box-shadow:
+    inset 0 0 0 3px var(--bg-abyss),
+    inset 0 0 0 4px rgba(0, 229, 255, 0.16);
+}
+
+.gothic-btn-secondary .btn-diamond {
+  border-color: var(--brass);
+  background: rgba(0, 229, 255, 0.45);
+}
+
+.gothic-btn-secondary:hover:not(:disabled),
+.gothic-btn-secondary:focus-visible:not(:disabled) {
+  outline: none;
+  border-color: var(--cyan);
+  color: #FFFDF7;
+  background: linear-gradient(180deg, rgba(26, 33, 50, 0.96), rgba(12, 15, 26, 0.98));
+  box-shadow:
+    inset 0 0 0 3px var(--bg-abyss),
+    inset 0 0 0 4px rgba(0, 229, 255, 0.48),
+    0 0 22px rgba(0, 229, 255, 0.22);
+}
+
+.gothic-btn-secondary:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}
+
 .gothic-btn-muted:disabled {
   opacity: 0.48;
   cursor: not-allowed;
@@ -610,6 +641,12 @@ body {
   color: rgba(217, 164, 65, 0.35);
 }
 
+.telemetry-offset {
+  color: var(--brass-bright);
+  white-space: nowrap;
+  font-size: 0.74rem;
+}
+
 .telemetry-bridge {
   text-transform: uppercase;
   color: var(--text-secondary);
@@ -626,6 +663,319 @@ body {
 
 .telemetry-bridge[data-state="error"] {
   color: var(--ruby);
+}
+
+/* ==========================================================================
+   Modal Interativo CALIBRATE AUDIO (Sprint 5 / Card #7)
+   ========================================================================== */
+
+.calib-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+  background: rgba(4, 4, 9, 0.86);
+  backdrop-filter: blur(6px);
+  transition: opacity 180ms ease, visibility 180ms ease;
+}
+
+.calib-modal-backdrop.is-hidden {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.calib-modal-card {
+  width: min(560px, 100%);
+  max-height: 94vh;
+  overflow-y: auto;
+  padding: 24px 26px;
+  border: 1px solid var(--brass-line);
+  background: linear-gradient(180deg, rgba(16, 16, 28, 0.98), rgba(8, 8, 15, 0.99));
+  box-shadow:
+    inset 0 0 0 3px rgba(6, 6, 11, 0.95),
+    inset 0 0 0 4px rgba(217, 164, 65, 0.2),
+    0 24px 70px rgba(0, 0, 0, 0.85),
+    0 0 32px rgba(0, 229, 255, 0.12);
+}
+
+.calib-modal-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.calib-kicker {
+  margin: 0 0 2px;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.14em;
+  color: var(--cyan-soft);
+}
+
+.calib-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.4rem;
+  letter-spacing: 0.1em;
+  color: var(--brass-bright);
+}
+
+.calib-close-btn {
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--brass-dim);
+  background: rgba(12, 12, 20, 0.9);
+  color: var(--text-secondary);
+  font-size: 1.4rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.calib-close-btn:hover {
+  border-color: var(--cyan);
+  color: var(--cyan);
+}
+
+.calib-desc {
+  margin: 0 0 12px;
+  font-size: 0.86rem;
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+
+.calib-gamepad-badge {
+  padding: 7px 12px;
+  margin-bottom: 16px;
+  border: 1px solid rgba(217, 164, 65, 0.28);
+  background: rgba(10, 11, 18, 0.9);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.06em;
+  text-align: center;
+  color: var(--text-secondary);
+}
+
+.calib-gamepad-badge[data-connected="true"] {
+  border-color: rgba(0, 229, 255, 0.58);
+  color: var(--cyan);
+  box-shadow: 0 0 14px rgba(0, 229, 255, 0.16);
+}
+
+.calib-pad-zone {
+  position: relative;
+  height: 146px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 10px;
+}
+
+.calib-pulse-ring {
+  position: absolute;
+  width: 118px;
+  height: 118px;
+  border-radius: 50%;
+  border: 2px solid var(--cyan);
+  box-shadow: 0 0 18px rgba(0, 229, 255, 0.45);
+  pointer-events: none;
+  opacity: 0.28;
+}
+
+.calib-tap-pad {
+  position: relative;
+  z-index: 2;
+  width: 114px;
+  height: 114px;
+  border-radius: 50%;
+  border: 2px solid var(--brass);
+  background: radial-gradient(circle at center, rgba(24, 28, 46, 0.96), rgba(10, 10, 18, 0.98));
+  color: var(--text-primary);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  cursor: pointer;
+  transition: transform 80ms ease, border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.calib-tap-pad.is-live {
+  border-color: var(--cyan);
+  box-shadow: 0 0 24px rgba(0, 229, 255, 0.26);
+}
+
+.calib-tap-pad.is-flash {
+  transform: scale(0.94);
+  border-color: #FFFFFF;
+  box-shadow: 0 0 32px rgba(0, 229, 255, 0.65);
+}
+
+.calib-tap-pad:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.calib-tap-label {
+  font-family: var(--font-display);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+}
+
+.calib-tap-counter {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--cyan-soft);
+}
+
+.calib-tap-gems {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.calib-gem {
+  width: 12px;
+  height: 12px;
+  transform: rotate(45deg);
+  border: 1px solid rgba(217, 164, 65, 0.45);
+  background: rgba(14, 15, 24, 0.9);
+  transition: background 140ms ease, box-shadow 140ms ease, border-color 140ms ease;
+}
+
+.calib-gem.is-perfect {
+  border-color: #E0FCFF;
+  background: var(--cyan);
+  box-shadow: 0 0 10px rgba(0, 229, 255, 0.8);
+}
+
+.calib-gem.is-great {
+  border-color: #D1FAE5;
+  background: var(--emerald);
+  box-shadow: 0 0 10px rgba(16, 185, 129, 0.75);
+}
+
+.calib-gem.is-off {
+  border-color: #FFE4E6;
+  background: var(--ruby);
+  box-shadow: 0 0 10px rgba(244, 63, 94, 0.75);
+}
+
+.calib-tap-feedback {
+  margin: 0 0 12px;
+  min-height: 1.2rem;
+  text-align: center;
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  color: var(--text-secondary);
+}
+
+.calib-tap-feedback[data-tone="ok"] {
+  color: var(--cyan);
+}
+
+.calib-tap-feedback[data-tone="warn"] {
+  color: var(--emerald);
+}
+
+.calib-tap-feedback[data-tone="err"] {
+  color: var(--ruby);
+}
+
+.calib-test-actions {
+  margin-bottom: 16px;
+}
+
+.calib-inline-btn {
+  min-height: 44px;
+  font-size: 0.88rem;
+}
+
+.calib-slider-box {
+  padding: 14px 16px;
+  border: 1px solid rgba(217, 164, 65, 0.28);
+  background: rgba(10, 10, 18, 0.88);
+  margin-bottom: 18px;
+}
+
+.calib-slider-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 10px;
+}
+
+.calib-slider-label {
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  letter-spacing: 0.06em;
+  color: var(--text-secondary);
+}
+
+.calib-offset-value {
+  font-family: var(--font-mono);
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--cyan);
+}
+
+.calib-slider {
+  width: 100%;
+  accent-color: var(--cyan);
+  cursor: pointer;
+}
+
+.calib-slider-ticks {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 4px;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  color: var(--text-muted);
+}
+
+.calib-summary {
+  margin: 10px 0 0;
+  font-family: var(--font-mono);
+  font-size: 0.73rem;
+  line-height: 1.4;
+  color: var(--brass-bright);
+}
+
+.calib-modal-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.calib-ghost-btn {
+  padding: 11px 16px;
+  border: 1px solid rgba(217, 164, 65, 0.35);
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+}
+
+.calib-ghost-btn:hover {
+  border-color: var(--brass);
+  color: var(--text-primary);
+}
+
+.calib-apply-btn {
+  flex: 1;
+  min-height: 46px;
+  font-size: 0.9rem;
 }
 
 /* ==========================================================================
