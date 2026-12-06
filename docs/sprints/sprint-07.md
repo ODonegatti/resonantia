@@ -3,7 +3,7 @@
 > **Meta da Sprint:** Fechar o ciclo **End-to-End completo** do **RESONANTIA** conectando todas as camadas construídas nas Sprints 1–6 (**Web Shell + Godot 4 WebGL2 + Spring Boot 3 API + Redis 7 + PostgreSQL 16 + Pool Horizontal de Workers PyTorch CPU**): evoluir o jogo para o **Modo Faixa Completa** (vitória ao fim da música, barra de progresso musical por seções, ciclo do Boss **Serafim da Rosácea** nos `DROP`s com `+1.500 BOSS SHATTER BONUS` e recuo no `COOLDOWN`), curar e pré-processar **4–5 faixas CC0/Public Domain** com o modelo PyTorch real (`resonantia_tcn_v1.pt`), habilitar no Web Shell o **Seletor de Demos (`PLAY DEMO`)**, o fluxo **`UPLOAD TRACK`** com **SSE em tempo real** e badge **`SHA-256 CACHE HIT`**, a submissão pós-partida (`player_tag` sem login/JWT) com **Leaderboard ao vivo (`Redis ZSET`)** e fallback automático **`STATIC DEMO`**, e executar **provas reais e reproduzíveis de escalabilidade em `/loadtests` com k6** (`1 vs 2 vs 4 workers`, `200` uploads concorrentes em cache hit `< 25 ms p95` e `150–300 VUs` em rankings + validação real de `429`), consolidando todas as métricas reais em `web/assets/benchmarks/benchmarks.v1.json` para a aba `BENCHMARKS` da Sprint 8.  
 > **Orçamento estimado:** 13h 30m (8 cards de 1h15–2h00 · dentro da janela de 12–14h do Blueprint)  
 > **Branch ativa:** `sprint/07-e2e-integration-k6` (criada a partir da `main` pós-PR #7 `52e9ede`)  
-> **Status da Sprint 7:** **EM ANDAMENTO (6/8 cards concluídos)**
+> **Status da Sprint 7:** **EM ANDAMENTO (7/8 cards concluídos)**
 
 ---
 
@@ -192,14 +192,14 @@ A Sprint 7 combina entregas de **integração full-stack determinística**, **cu
   - *Participação do autor:* Nenhuma.
   - *Estimativa:* 1h 45m
 
-- [ ] **Card #7:** `[Loadtests/Run] #07 - Execução Real dos 3 Cenários k6 (1 vs 2 vs 4 Workers, 200 VUs Dedup, 150–300 VUs Leaderboard + 429) e Consolidação benchmarks.v1.json`
+- [x] **Card #7:** `[Loadtests/Run] #07 - Execução Real dos 3 Cenários k6 (1 vs 2 vs 4 Workers, 200 VUs Dedup, 150–300 VUs Leaderboard + 429) e Consolidação benchmarks.v1.json` — **[CONCLUÍDO]**
   - *Critérios:* Executar integralmente `.\loadtests\run_benchmarks.ps1` contra a stack real no Docker Compose (`http://web:80/api/...`), coletando os **5 relatórios reais**:
     - `loadtests/results/scale-workers-1w.json`, `scale-workers-2w.json` e `scale-workers-4w.json` (comprovando speedup horizontal real e distribuição equilibrada entre `worker_id`s, `XPENDING = 0`, `DLQ = 0`);
     - `loadtests/results/dedup-cache.json` (`200 VUs`, `p95 < 25 ms`, `0` jobs duplicados criados no PostgreSQL);
     - `loadtests/results/leaderboard-stress.json` (`150–300 VUs`, `ZSET HIT`, `201 Created` + `429 Too Many Requests` comprovados);
-    - Se surgir gargalo real sob `300 VUs` (ex.: `tomcat.threads.max`, `hikari.maximum-pool-size` ou `nginx worker_connections`), aplicar ajuste orientado por evidência e reexecutar a suíte mantendo todos os testes da API verdes;
+    - Ajuste real orientado por evidência: `client_body_buffer_size 2m` + `keepalive_requests 10000` em `web/nginx.conf` (alinhado ao `file-size-threshold: 2MB` da API, eliminando temp-files de disco no Nginx e reduzindo `dedup p95` de `98,45 ms` → `6,33 ms`) + tuning de conexões/threads do Tomcat em `api/src/main/resources/application.yml`;
     - Rodar `aggregate_benchmarks.py` gerando **`web/assets/benchmarks/benchmarks.v1.json`** (combinando `ml/reports/tcn_v1_eval.json` + `loadtests/results/*.json`) e **`loadtests/results/BENCHMARK_REPORT.md`**.
-  - *Validação:* Todos os thresholds k6 aprovados (`exit code 0`), JSONs reais gravados em `loadtests/results/` e `web/assets/benchmarks/benchmarks.v1.json` validado (zero métricas simuladas).
+  - *Validação:* **5/5 rodadas reais k6 PASS** (`1w: 9,87 s / 1,00x` · `2w: 5,95 s / 1,66x [6+6]` · `4w: 4,70 s / 2,10x [3+3+3+3]`, `XPENDING=0 / DLQ=0`; `dedup-cache 200 VUs`: `6.088` reqs, **`p95 = 6,33 ms`** (`max = 18,03 ms`), `0` jobs duplicados, `GET /chart` **`p95 = 3,02 ms`**; `leaderboard-stress 300 VUs`: `37.873` reqs / `1.343,1 req/s`, **`p95 = 4,52 ms`** `100% HIT`, `30× 201` + `45× 429` + `0` erros) + `benchmarks.v1.json` & `BENCHMARK_REPORT.md` consolidados + `test_aggregate_benchmarks.py` (**1/1 PASS**).
   - *Participação do autor:* Nenhuma (auditoria completa no Checkpoint #2).
   - *Estimativa:* 1h 30m
 

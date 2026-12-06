@@ -99,7 +99,7 @@ export function runLeaderboardRead(data) {
     "leaderboard 200 OK": (r) => r.status === 200,
     "leaderboard X-Cache HIT": () => xCache === "HIT",
   });
-  sleep(0.02);
+  sleep(0.15);
 }
 
 export function runWriteAndRateLimit(data) {

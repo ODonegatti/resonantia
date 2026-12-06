@@ -23,18 +23,47 @@ def _sample_ml_eval() -> dict:
         },
         "evaluation": {
             "test": {
-                "dataset_macro": {
-                    "beat": {"f1": 0.9078},
-                    "downbeat": {"f1": 0.7369},
-                    "onset": {"f1": 0.9990},
-                }
+                "dataset_macro_f1_by_head": {
+                    "beat": 0.9078,
+                    "downbeat": 0.7369,
+                    "onset": 0.9990,
+                },
+                "by_dataset": {
+                    "ballroom": {
+                        "beat": {"macro_f1": 0.9159, "mean_abs_error_ms": 9.77, "num_tracks": 69},
+                    }
+                },
             }
         },
-        "cpu_benchmark": {
-            "benchmarks": [
-                {"num_threads": 1, "end_to_end_ms": {"mean": 1071.1}},
-                {"num_threads": 2, "end_to_end_ms": {"mean": 662.9}},
-                {"num_threads": 4, "end_to_end_ms": {"mean": 472.1}},
+        "cpu_latency_benchmark": {
+            "results_by_threads": [
+                {
+                    "num_threads": 1,
+                    "log_mel": {"mean_ms": 191.9},
+                    "inference": {"mean_ms": 822.2},
+                    "postprocess": {"mean_ms": 57.0},
+                    "end_to_end": {"mean_ms": 1071.1, "p95_ms": 1083.4},
+                    "realtime_factor": 168.05,
+                    "speedup_vs_1t_end_to_end": 1.0,
+                },
+                {
+                    "num_threads": 2,
+                    "log_mel": {"mean_ms": 119.6},
+                    "inference": {"mean_ms": 483.8},
+                    "postprocess": {"mean_ms": 59.6},
+                    "end_to_end": {"mean_ms": 662.9, "p95_ms": 681.2},
+                    "realtime_factor": 271.52,
+                    "speedup_vs_1t_end_to_end": 1.62,
+                },
+                {
+                    "num_threads": 4,
+                    "log_mel": {"mean_ms": 91.3},
+                    "inference": {"mean_ms": 322.8},
+                    "postprocess": {"mean_ms": 58.0},
+                    "end_to_end": {"mean_ms": 472.1, "p95_ms": 491.5},
+                    "realtime_factor": 381.31,
+                    "speedup_vs_1t_end_to_end": 2.27,
+                },
             ]
         },
     }

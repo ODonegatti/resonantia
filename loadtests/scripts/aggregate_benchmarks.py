@@ -39,15 +39,42 @@ def build_consolidated_benchmarks(
     """Constrói o contrato oficial `web/assets/benchmarks/benchmarks.v1.json`."""
     ts = generated_at_utc or datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
 
-    # 1. Métricas reais da TCN PyTorch (Sprint 2)
+    # 1. Métricas reais da TCN PyTorch (Sprint 2 — schema exato de ml/reports/tcn_v1_eval.json)
     model_info = ml_eval["model"]
     arch = model_info["architecture"]
-    test_macro = ml_eval["evaluation"]["test"]["dataset_macro"]
-    bench_entries = ml_eval["cpu_benchmark"]["benchmarks"]
+    test_eval = ml_eval["evaluation"]["test"]
+    test_macro = test_eval["dataset_macro_f1_by_head"]
+    by_dataset_raw = test_eval.get("by_dataset", {})
+    by_dataset_summary: dict[str, dict[str, Any]] = {}
+    for ds_name, ds_heads in by_dataset_raw.items():
+        by_dataset_summary[ds_name] = {
+            head: {
+                "macro_f1": round(float(hdata["macro_f1"]), 4),
+                "mean_abs_error_ms": round(float(hdata["mean_abs_error_ms"]), 2),
+                "num_tracks": int(hdata["num_tracks"]),
+            }
+            for head, hdata in ds_heads.items()
+        }
+
+    bench_entries = ml_eval["cpu_latency_benchmark"]["results_by_threads"]
     lat_by_threads: dict[str, float] = {}
+    lat_detail: list[dict[str, Any]] = []
     for b in bench_entries:
         t_count = int(b["num_threads"])
-        lat_by_threads[f"threads_{t_count}"] = round(float(b["end_to_end_ms"]["mean"]), 2)
+        e2e_mean = round(float(b["end_to_end"]["mean_ms"]), 2)
+        lat_by_threads[f"threads_{t_count}"] = e2e_mean
+        lat_detail.append(
+            {
+                "num_threads": t_count,
+                "log_mel_mean_ms": round(float(b["log_mel"]["mean_ms"]), 2),
+                "inference_mean_ms": round(float(b["inference"]["mean_ms"]), 2),
+                "postprocess_mean_ms": round(float(b["postprocess"]["mean_ms"]), 2),
+                "end_to_end_mean_ms": e2e_mean,
+                "end_to_end_p95_ms": round(float(b["end_to_end"]["p95_ms"]), 2),
+                "realtime_factor": round(float(b["realtime_factor"]), 2),
+                "speedup_vs_1t": round(float(b["speedup_vs_1t_end_to_end"]), 2),
+            }
+        )
 
     ml_summary = {
         "model_version": model_info["model_version"],
@@ -57,11 +84,13 @@ def build_consolidated_benchmarks(
         "total_parameters": int(arch["total_parameters"]),
         "receptive_field_sec": round(float(arch["receptive_field_seconds"]), 2),
         "dataset_macro_f1": {
-            "beat": round(float(test_macro["beat"]["f1"]), 4),
-            "downbeat": round(float(test_macro["downbeat"]["f1"]), 4),
-            "onset": round(float(test_macro["onset"]["f1"]), 4),
+            "beat": round(float(test_macro["beat"]), 4),
+            "downbeat": round(float(test_macro["downbeat"]), 4),
+            "onset": round(float(test_macro["onset"]), 4),
         },
+        "by_dataset": by_dataset_summary,
         "cpu_latency_3min_ms": lat_by_threads,
+        "cpu_latency_detail": lat_detail,
     }
 
     # 2. Cenário #1: scale-workers (1 vs 2 vs 4)
@@ -107,10 +136,12 @@ def build_consolidated_benchmarks(
     # 3. Cenário #2: dedup-cache (200 VUs)
     dm = dedup_raw["metrics"]
     dedup_meta = scale_meta_by_workers.get("dedup_meta", {})
+    dedup_passes = _metric_int(dm, "dedup_cache_hit_rate", "passes")
+    dedup_fails = _metric_int(dm, "dedup_cache_hit_rate", "fails")
+    total_dedup_uploads = (dedup_passes + dedup_fails) or _metric_int(dm, "dedup_upload_ms", "count")
     dedup_out = {
         "vus": int(dedup_raw.get("dedup_vus", 200)),
-        "total_dedup_uploads": _metric_int(dm, "dedup_upload_ms", "count")
-        or int(dedup_raw.get("dedup_vus", 200)) * int(dedup_raw.get("dedup_iterations_per_vu", 1)),
+        "total_dedup_uploads": total_dedup_uploads,
         "upload_p50_ms": _metric_val(dm, "dedup_upload_ms", "med"),
         "upload_p95_ms": _metric_val(dm, "dedup_upload_ms", "p(95)"),
         "upload_max_ms": _metric_val(dm, "dedup_upload_ms", "max"),
@@ -239,15 +270,15 @@ def main() -> int:
     args = parser.parse_args()
 
     results_dir = Path(args.results_dir)
-    ml_eval = json.loads(Path(args.ml_eval).read_text(encoding="utf-8"))
+    ml_eval = json.loads(Path(args.ml_eval).read_text(encoding="utf-8-sig"))
     scale_runs = [
-        json.loads((results_dir / f"scale-workers-{w}w.json").read_text(encoding="utf-8"))
+        json.loads((results_dir / f"scale-workers-{w}w.json").read_text(encoding="utf-8-sig"))
         for w in (1, 2, 4)
     ]
     meta_path = results_dir / "runner-metadata.json"
-    runner_meta = json.loads(meta_path.read_text(encoding="utf-8")) if meta_path.is_file() else {}
-    dedup_raw = json.loads((results_dir / "dedup-cache.json").read_text(encoding="utf-8"))
-    lb_raw = json.loads((results_dir / "leaderboard-stress.json").read_text(encoding="utf-8"))
+    runner_meta = json.loads(meta_path.read_text(encoding="utf-8-sig")) if meta_path.is_file() else {}
+    dedup_raw = json.loads((results_dir / "dedup-cache.json").read_text(encoding="utf-8-sig"))
+    lb_raw = json.loads((results_dir / "leaderboard-stress.json").read_text(encoding="utf-8-sig"))
 
     consolidated = build_consolidated_benchmarks(
         ml_eval=ml_eval,

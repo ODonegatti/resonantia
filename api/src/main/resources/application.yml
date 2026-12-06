@@ -1,5 +1,12 @@
 server:
   port: ${SERVER_PORT:8080}
+  tomcat:
+    threads:
+      max: 250
+      min-spare: 32
+    accept-count: 300
+    max-connections: 8192
+    max-keep-alive-requests: 10000
 
 spring:
   application:

@@ -1,0 +1,44 @@
+﻿{
+    "environment":  {
+                        "scale_track_duration_sec":  120,
+                        "host_logical_cpus":  12,
+                        "k6_image":  "grafana/k6:latest",
+                        "torch_num_threads":  2,
+                        "host_os":  "Microsoft Windows NT 10.0.26300.0",
+                        "target_proxy":  "http://web:80/api"
+                    },
+    "scale_meta":  {
+                       "2":  {
+                                 "dlq_after":  0,
+                                 "xpending_after":  0,
+                                 "worker_distribution":  {
+                                                             "worker-1f2f76356d36":  6,
+                                                             "worker-a68543ea02be":  6
+                                                         },
+                                 "wall_clock_ms":  5950
+                             },
+                       "4":  {
+                                 "dlq_after":  0,
+                                 "xpending_after":  0,
+                                 "worker_distribution":  {
+                                                             "worker-8ef6e2422742":  3,
+                                                             "worker-acabb990e55b":  3,
+                                                             "worker-e405a1e3763e":  3,
+                                                             "worker-b7380045a834":  3
+                                                         },
+                                 "wall_clock_ms":  4697
+                             },
+                       "dedup_meta":  {
+                                          "duplicate_jobs_created":  0,
+                                          "total_jobs_in_db":  1
+                                      },
+                       "1":  {
+                                 "dlq_after":  0,
+                                 "xpending_after":  0,
+                                 "worker_distribution":  {
+                                                             "worker-8b90e6e210d3":  12
+                                                         },
+                                 "wall_clock_ms":  9871
+                             }
+                   }
+}

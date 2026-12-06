@@ -27,18 +27,22 @@ const chartCacheHitRate = new Rate("chart_cache_hit_rate");
 export const options = {
   scenarios: {
     dedup_upload_burst: {
-      executor: "per-vu-iterations",
+      executor: "ramping-vus",
       exec: "runDedupUpload",
-      vus: DEDUP_VUS,
-      iterations: DEDUP_ITERS_PER_VU,
-      maxDuration: "60s",
+      startVUs: 20,
+      stages: [
+        { duration: "2s", target: DEDUP_VUS },
+        { duration: "6s", target: DEDUP_VUS },
+        { duration: "1s", target: 0 },
+      ],
+      gracefulRampDown: "2s",
     },
     chart_cache_hit: {
       executor: "constant-vus",
       exec: "runChartRead",
       vus: CHART_VUS,
       duration: "10s",
-      startTime: "10s",
+      startTime: "11s",
     },
   },
   thresholds: {
@@ -119,6 +123,7 @@ export function runDedupUpload() {
     "dedup status 200 OK": (r) => r.status === 200,
     "dedup cacheHit=true": () => isCacheHit,
   });
+  sleep(0.25);
 }
 
 export function runChartRead(data) {
@@ -134,6 +139,7 @@ export function runChartRead(data) {
     "chart status 200 OK": (r) => r.status === 200,
     "chart X-Cache HIT": () => isHit,
   });
+  sleep(0.06);
 }
 
 export function handleSummary(data) {

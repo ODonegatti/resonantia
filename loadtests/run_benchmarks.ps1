@@ -201,7 +201,8 @@ FROM generate_series(1, 50) AS g;
         }
         scale_meta = $scaleMeta
     }
-    $runnerMeta | ConvertTo-Json -Depth 6 | Set-Content -Path (Join-Path $resultsDir "runner-metadata.json") -Encoding UTF8
+    $runnerMetaJson = $runnerMeta | ConvertTo-Json -Depth 6
+    [System.IO.File]::WriteAllText((Join-Path $resultsDir "runner-metadata.json"), $runnerMetaJson, [System.Text.UTF8Encoding]::new($false))
 
     Invoke-Checked "Consolidando web/assets/benchmarks/benchmarks.v1.json e BENCHMARK_REPORT.md" {
         docker run --rm -v "${repoRoot}:/repo" resonantia-worker:test python /repo/loadtests/scripts/aggregate_benchmarks.py `
