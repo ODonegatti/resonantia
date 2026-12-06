@@ -23,6 +23,10 @@ var _meta_label: Label = null
 var _hp_label: Label = null
 var _hp_bar: ProgressBar = null
 var _hp_fill_style: StyleBoxFlat = null
+var _top_center_vbox: VBoxContainer = null
+var _track_progress_panel: PanelContainer = null
+var _track_progress_label: Label = null
+var _track_progress_bar: TrackProgressBar = null
 var _boss_panel: PanelContainer = null
 var _boss_title_label: Label = null
 var _boss_hp_bar: ProgressBar = null
@@ -65,6 +69,8 @@ var _prev_boss_mode: int = -1
 var _prev_boss_title: String = ""
 var _prev_boss_hp: int = -1
 var _prev_boss_max: int = -1
+var _prev_track_bar_visible: int = -1
+var _prev_track_progress_label: String = ""
 var _prev_combo_text: String = ""
 var _prev_combo_state: int = -1
 var _prev_counts_text: String = ""
@@ -81,6 +87,15 @@ func _ready() -> void:
 	_build_run_summary_overlay()
 	set_pause_visible(false)
 	hide_run_summary()
+
+
+func set_track_sections(sections_raw: Array, duration_sec: float) -> void:
+	if _track_progress_bar != null:
+		_track_progress_bar.set_sections(sections_raw, duration_sec)
+
+
+func is_track_progress_visible() -> bool:
+	return _track_progress_panel != null and _track_progress_panel.visible
 
 
 func update_hud(snapshot: Dictionary) -> void:
@@ -111,6 +126,12 @@ func update_hud(snapshot: Dictionary) -> void:
 	var boss_eta_sec: float = float(snapshot.get("boss_eta_sec", -1.0))
 	var boss_total_sec: float = maxf(1.0, float(snapshot.get("boss_arrival_total_sec", 8.0)))
 	var victory_pending: bool = bool(snapshot.get("victory_pending", false))
+	var track_mode: String = str(snapshot.get("track_mode", "SPIKE_LOOP"))
+	var is_full_track: bool = track_mode == "FULL_TRACK"
+	var song_time_sec: float = maxf(0.0, float(snapshot.get("song_time_sec", 0.0)))
+	var track_duration_sec: float = maxf(0.1, float(snapshot.get("track_duration_sec", 16.0)))
+	var track_progress_norm: float = clampf(float(snapshot.get("track_progress_norm", song_time_sec / track_duration_sec)), 0.0, 1.0)
+	var boss_shatter_banner: bool = bool(snapshot.get("boss_shatter_banner_active", false))
 
 	var next_score: String = "%06d" % score_val
 	if next_score != _prev_score_text:
@@ -145,9 +166,30 @@ func update_hud(snapshot: Dictionary) -> void:
 				_prev_hp_band = hp_band
 				_hp_fill_style.bg_color = COLOR_RUBY if hp_band == 0 else (COLOR_AMBER if hp_band == 1 else COLOR_CYAN)
 
+	if _track_progress_panel != null:
+		var track_vis_code: int = 1 if is_full_track else 0
+		if track_vis_code != _prev_track_bar_visible:
+			_prev_track_bar_visible = track_vis_code
+			_track_progress_panel.visible = is_full_track
+		if is_full_track:
+			var cur_fmt: String = _format_mm_ss(song_time_sec)
+			var dur_fmt: String = _format_mm_ss(track_duration_sec)
+			var next_prog_lbl: String = "%s / %s   •   %s   •   SOBREVIVA ATE O FIM" % [cur_fmt, dur_fmt, section_val]
+			if next_prog_lbl != _prev_track_progress_label:
+				_prev_track_progress_label = next_prog_lbl
+				_track_progress_label.text = next_prog_lbl
+			if _track_progress_bar != null:
+				_track_progress_bar.set_progress(track_progress_norm)
+
 	if _boss_panel != null:
-		# Modo 2 = Boss ativo, Modo 3 = Celebracao de Vitoria, Modo 1 = Objetivo antes do Boss chegar, Modo 0 = Oculto
-		var obj_mode: int = 2 if boss_active else (3 if victory_pending else (1 if boss_eta_sec >= 0.0 else 0))
+		# Modo 2 = Boss ativo, Modo 4 = Bonus de Estilhaco do Boss em FULL_TRACK, Modo 3 = Celebracao Vitoria (SPIKE_LOOP), Modo 1 = ETA (SPIKE_LOOP), Modo 0 = Oculto
+		var obj_mode: int = 0
+		if boss_active:
+			obj_mode = 2
+		elif is_full_track:
+			obj_mode = 4 if boss_shatter_banner else 0
+		else:
+			obj_mode = 3 if victory_pending else (1 if boss_eta_sec >= 0.0 else 0)
 		var panel_vis: int = 1 if obj_mode > 0 else 0
 		if panel_vis != _prev_boss_visible:
 			_prev_boss_visible = panel_vis
@@ -156,8 +198,8 @@ func update_hud(snapshot: Dictionary) -> void:
 			if obj_mode != _prev_boss_mode:
 				_prev_boss_mode = obj_mode
 				if _boss_fill_style != null:
-					_boss_fill_style.bg_color = COLOR_RUBY if obj_mode == 2 else (COLOR_CYAN if obj_mode == 3 else COLOR_BRASS)
-				_boss_title_label.add_theme_color_override("font_color", COLOR_AMBER if obj_mode == 2 else (COLOR_CYAN if obj_mode == 3 else COLOR_TEXT))
+					_boss_fill_style.bg_color = COLOR_RUBY if obj_mode == 2 else (COLOR_CYAN if (obj_mode == 3 or obj_mode == 4) else COLOR_BRASS)
+				_boss_title_label.add_theme_color_override("font_color", COLOR_AMBER if obj_mode == 2 else (COLOR_CYAN if (obj_mode == 3 or obj_mode == 4) else COLOR_TEXT))
 			if obj_mode == 2:
 				if boss_max_hp != _prev_boss_max:
 					_prev_boss_max = boss_max_hp
@@ -165,10 +207,22 @@ func update_hud(snapshot: Dictionary) -> void:
 				if boss_hp != _prev_boss_hp:
 					_prev_boss_hp = boss_hp
 					_boss_hp_bar.value = float(boss_hp)
-				var next_boss_title: String = "OBJETIVO: DERROTE O SERAFIM  //  %s  (%d / %d)" % [boss_phase_txt, boss_hp, boss_max_hp]
+				var boss_prefix: String = "SERAFIM DA ROSACEA" if is_full_track else "OBJETIVO: DERROTE O SERAFIM"
+				var next_boss_title: String = "%s  //  %s  (%d / %d)" % [boss_prefix, boss_phase_txt, boss_hp, boss_max_hp]
 				if next_boss_title != _prev_boss_title:
 					_prev_boss_title = next_boss_title
 					_boss_title_label.text = next_boss_title
+			elif obj_mode == 4:
+				if _prev_boss_max != 100:
+					_prev_boss_max = 100
+					_boss_hp_bar.max_value = 100.0
+				if _prev_boss_hp != 100:
+					_prev_boss_hp = 100
+					_boss_hp_bar.value = 100.0
+				var bonus_title: String = "SERAFIM ESTILHACADO!  //  +%d BOSS SHATTER BONUS!" % RhythmJudge.BOSS_SHATTER_BONUS
+				if bonus_title != _prev_boss_title:
+					_prev_boss_title = bonus_title
+					_boss_title_label.text = bonus_title
 			elif obj_mode == 3:
 				if _prev_boss_max != 100:
 					_prev_boss_max = 100
@@ -267,6 +321,7 @@ func show_run_summary(summary: Dictionary, defeated: bool = false) -> void:
 	var shards_k: int = int(tel.get("shardsDefeated", 0))
 	var prismas_k: int = int(tel.get("prismasDefeated", 0))
 	var seraph_k: int = int(tel.get("seraphDefeated", 0))
+	var boss_bonus: int = int(tel.get("bossShatterBonus", 0))
 	var parries_val: int = int(tel.get("perfectParries", 0))
 	var reflects_val: int = int(tel.get("projectilesReflected", 0))
 	var rem_hp: int = int(tel.get("remainingHp", 0 if defeated else PrismaticKnight.MAX_HP))
@@ -291,9 +346,10 @@ func show_run_summary(summary: Dictionary, defeated: bool = false) -> void:
 
 	_summary_score_label.text = "SCORE %06d   |   ACCURACY %.1f%%   |   MAX COMBO %d" % [score_val, acc_val, max_combo_val]
 	_summary_rhythm_label.text = "PERFECT %d   •   GREAT %d   •   OFF-BEAT %d   •   OFFSET %+.1fms" % [perf_val, great_val, off_val, mean_ms]
+	var bonus_suffix: String = ("   •   BOSS BONUS +%d" % boss_bonus) if boss_bonus > 0 else ""
 	_summary_combat_label.text = (
-		"ESTILHACADOS: %d  (Shard %d / Prisma %d / Serafim %d)   •   PARRIES: %d   •   REFLECTS: %d   •   HP: %d/%d"
-	) % [kills_total, shards_k, prismas_k, seraph_k, parries_val, reflects_val, rem_hp, PrismaticKnight.MAX_HP]
+		"ESTILHACADOS: %d  (Shard %d / Prisma %d / Serafim %d)%s   •   PARRIES: %d   •   REFLECTS: %d   •   HP: %d/%d"
+	) % [kills_total, shards_k, prismas_k, seraph_k, bonus_suffix, parries_val, reflects_val, rem_hp, PrismaticKnight.MAX_HP]
 
 	_btn_summary_restart.text = "[ENTER]  TENTAR NOVAMENTE" if defeated else "[ENTER]  JOGAR NOVAMENTE"
 	_btn_summary_menu.text = "[ESC]  PAUSA / OPCOES"
@@ -352,13 +408,34 @@ func _build_hud_ui() -> void:
 	left_box.add_child(_hp_label)
 	left_box.add_child(_hp_bar)
 
-	# Painel Superior Central (oculto ate o Boss Serafim da Rosacea entrar na arena)
+	# Coluna Superior Central: Barra de Progresso Musical (FULL_TRACK) + Painel Monumental do Boss Serafim
+	_top_center_vbox = VBoxContainer.new()
+	_top_center_vbox.position = Vector2(410.0, 18.0)
+	_top_center_vbox.custom_minimum_size = Vector2(460.0, 0.0)
+	_top_center_vbox.add_theme_constant_override("separation", 6)
+	_top_center_vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root_ctrl.add_child(_top_center_vbox)
+
+	_track_progress_panel = _make_card_panel(5, 16)
+	_track_progress_panel.custom_minimum_size = Vector2(460.0, 0.0)
+	_track_progress_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_track_progress_panel.visible = false
+	_top_center_vbox.add_child(_track_progress_panel)
+
+	var prog_box: VBoxContainer = VBoxContainer.new()
+	prog_box.add_theme_constant_override("separation", 4)
+	_track_progress_panel.add_child(prog_box)
+	_track_progress_label = _make_label("00:00 / 00:00   •   CALM   •   SOBREVIVA ATE O FIM", 11, COLOR_TEXT)
+	_track_progress_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_track_progress_bar = TrackProgressBar.new()
+	prog_box.add_child(_track_progress_label)
+	prog_box.add_child(_track_progress_bar)
+
 	_boss_panel = _make_card_panel(6, 16)
-	_boss_panel.position = Vector2(410.0, 18.0)
 	_boss_panel.custom_minimum_size = Vector2(460.0, 0.0)
 	_boss_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_boss_panel.visible = false
-	root_ctrl.add_child(_boss_panel)
+	_top_center_vbox.add_child(_boss_panel)
 
 	var boss_box: VBoxContainer = VBoxContainer.new()
 	boss_box.add_theme_constant_override("separation", 4)
@@ -652,3 +729,10 @@ func _make_button(text_val: String) -> Button:
 	btn.add_theme_stylebox_override("focus", focused)
 	btn.add_theme_stylebox_override("pressed", focused)
 	return btn
+
+
+static func _format_mm_ss(sec_val: float) -> String:
+	var total_sec: int = maxi(0, int(floor(sec_val)))
+	var mins: int = total_sec / 60
+	var secs: int = total_sec % 60
+	return "%02d:%02d" % [mins, secs]

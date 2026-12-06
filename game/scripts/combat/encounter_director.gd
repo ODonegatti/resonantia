@@ -32,6 +32,7 @@ const PULSE_SPEED_PX_SEC: float = 210.0
 const PULSE_MAX_RADIUS: float = 420.0
 const PULSE_RING_HALF_THICKNESS: float = 13.0
 const PULSE_DAMAGE: int = 8
+const MAX_TELEGRAPH_LOOKAHEAD_SEC: float = 10.5
 
 var geometry: ArenaGeometry = ArenaGeometry.new()
 var chart: EncounterChart = null
@@ -43,6 +44,7 @@ var onsets_fired_count: int = 0
 
 var _telegraphed_ids: Dictionary = {}
 var _triggered_ids: Dictionary = {}
+var _event_scan_idx: int = 0
 var _next_onset_idx: int = 0
 var _spawn_seals: Array[Dictionary] = []
 var _pending_strong_pulses: Array[Dictionary] = []
@@ -66,6 +68,7 @@ func set_chart(p_chart: EncounterChart) -> void:
 func reset_director() -> void:
 	_telegraphed_ids.clear()
 	_triggered_ids.clear()
+	_event_scan_idx = 0
 	_next_onset_idx = 0
 	_spawn_seals.clear()
 	_pending_strong_pulses.clear()
@@ -80,6 +83,7 @@ func on_loop_wrapped(_loop_count: int) -> void:
 	# Novo loop da faixa: limpa controles por-ciclo preservando ondas ja em voo
 	_telegraphed_ids.clear()
 	_triggered_ids.clear()
+	_event_scan_idx = 0
 	_next_onset_idx = 0
 	_spawn_seals.clear()
 	_pending_strong_pulses.clear()
@@ -165,11 +169,27 @@ func step_director(song_time_sec: float, delta: float, knight: PrismaticKnight) 
 		queue_redraw()
 
 
+func get_event_scan_cursor() -> int:
+	return _event_scan_idx
+
+
 func _process_chart_events(song_time_sec: float) -> void:
-	for idx: int in range(chart.events.size()):
+	var total_events: int = chart.events.size()
+	while _event_scan_idx < total_events:
+		var head_evt: Dictionary = chart.events[_event_scan_idx]
+		var head_id: String = str(head_evt.get("id", "evt_%d" % _event_scan_idx))
+		if _triggered_ids.has(head_id):
+			_event_scan_idx += 1
+		else:
+			break
+
+	var lookahead_limit_sec: float = song_time_sec + MAX_TELEGRAPH_LOOKAHEAD_SEC
+	for idx: int in range(_event_scan_idx, total_events):
 		var evt: Dictionary = chart.events[idx]
 		var evt_id: String = str(evt.get("id", "evt_%d" % idx))
 		var evt_time: float = float(evt.get("time_sec", 0.0))
+		if evt_time > lookahead_limit_sec:
+			break
 		var tele_sec: float = maxf(0.0, float(evt.get("telegraph_sec", 0.5)))
 		var tele_start: float = maxf(0.0, evt_time - tele_sec)
 
@@ -191,6 +211,14 @@ func _process_chart_events(song_time_sec: float) -> void:
 			_remove_seal(evt_id)
 			_dispatch_event(evt)
 			event_triggered.emit(evt)
+
+	while _event_scan_idx < total_events:
+		var tail_evt: Dictionary = chart.events[_event_scan_idx]
+		var tail_id: String = str(tail_evt.get("id", "evt_%d" % _event_scan_idx))
+		if _triggered_ids.has(tail_id):
+			_event_scan_idx += 1
+		else:
+			break
 
 
 func _process_chart_onsets(song_time_sec: float) -> void:

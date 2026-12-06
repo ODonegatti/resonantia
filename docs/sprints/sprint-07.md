@@ -3,7 +3,7 @@
 > **Meta da Sprint:** Fechar o ciclo **End-to-End completo** do **RESONANTIA** conectando todas as camadas construídas nas Sprints 1–6 (**Web Shell + Godot 4 WebGL2 + Spring Boot 3 API + Redis 7 + PostgreSQL 16 + Pool Horizontal de Workers PyTorch CPU**): evoluir o jogo para o **Modo Faixa Completa** (vitória ao fim da música, barra de progresso musical por seções, ciclo do Boss **Serafim da Rosácea** nos `DROP`s com `+1.500 BOSS SHATTER BONUS` e recuo no `COOLDOWN`), curar e pré-processar **4–5 faixas CC0/Public Domain** com o modelo PyTorch real (`resonantia_tcn_v1.pt`), habilitar no Web Shell o **Seletor de Demos (`PLAY DEMO`)**, o fluxo **`UPLOAD TRACK`** com **SSE em tempo real** e badge **`SHA-256 CACHE HIT`**, a submissão pós-partida (`player_tag` sem login/JWT) com **Leaderboard ao vivo (`Redis ZSET`)** e fallback automático **`STATIC DEMO`**, e executar **provas reais e reproduzíveis de escalabilidade em `/loadtests` com k6** (`1 vs 2 vs 4 workers`, `200` uploads concorrentes em cache hit `< 25 ms p95` e `150–300 VUs` em rankings + validação real de `429`), consolidando todas as métricas reais em `web/assets/benchmarks/benchmarks.v1.json` para a aba `BENCHMARKS` da Sprint 8.  
 > **Orçamento estimado:** 13h 30m (8 cards de 1h15–2h00 · dentro da janela de 12–14h do Blueprint)  
 > **Branch ativa:** `sprint/07-e2e-integration-k6` (criada a partir da `main` pós-PR #7 `52e9ede`)  
-> **Status da Sprint 7:** **EM ANDAMENTO (0/8 cards concluídos)**
+> **Status da Sprint 7:** **EM ANDAMENTO (1/8 cards concluídos)**
 
 ---
 
@@ -136,7 +136,7 @@ A Sprint 7 combina entregas de **integração full-stack determinística**, **cu
 
 ## Backlog Detalhado da Sprint 7
 
-- [ ] **Card #1:** `[Game/FullTrack] #01 - Modo Faixa Completa (loop=false), Barra de Progresso Musical, Ciclo do Serafim nos DROPs (+1.500 Bonus), Otimização O(1) do EncounterDirector & WebBridge v2.1`
+- [x] **Card #1:** `[Game/FullTrack] #01 - Modo Faixa Completa (loop=false), Barra de Progresso Musical, Ciclo do Serafim nos DROPs (+1.500 Bonus), Otimização O(1) do EncounterDirector & WebBridge v2.1` — **[CONCLUÍDO]**
   - *Critérios:* Evoluir `game/scripts/core/cathedral_arena.gd`, `game/scripts/audio/rhythm_clock.gd`, `game/scripts/combat/rhythm_judge.gd`, `game/scripts/boss/seraph_boss.gd`, `game/scripts/ui/arena_hud.gd`, `game/scripts/combat/encounter_director.gd` e `game/scripts/core/web_bridge.gd`:
     1. Suportar modo `FULL_TRACK` (`loop_enabled = false`) e `SPIKE_LOOP` (`loop_enabled = true`), preservando 100% da regressão da Sprint 6;
     2. Em `FULL_TRACK`, vitória ocorre ao chegar ao fim da música vivo (`track_finished` / `WebBridge.notifyAudioEnded()`);
@@ -144,7 +144,7 @@ A Sprint 7 combina entregas de **integração full-stack determinística**, **cu
     4. Adicionar no topo central do `ArenaHud` a **Barra de Progresso Musical** (`MM:SS / MM:SS`, segmentada pelas cores das seções `CALM/BUILDUP/DROP/COOLDOWN` + playhead), coexistindo com a barra de HP do Serafim sem regressão de FPS no WebGL2;
     5. Otimizar `EncounterDirector._process_chart_events` com cursor monotônico `O(1)` para faixas de 2–3 min com 400+ eventos;
     6. Expor `setLoopEnabled` e `notifyAudioEnded` na `WebBridge` v2.1, criar `game/tests/test_s7_full_track_mode.gd` integrado ao `run_all_tests.gd` e re-exportar o bundle Web Single-Thread (`.\game\export_web.ps1 -Mode release`, mantendo `resonantia.pck < 2 MB`).
-  - *Validação:* `godot_console --headless --audio-driver Dummy --path game --script res://tests/test_spike_arena.gd` (**6/6 PASS**) + `run_all_tests.gd` (100% PASS, 0 leaks `ObjectDB`) + `resonantia.pck < 2 MB`.
+  - *Validação:* `test_spike_arena.gd` (**6/6 PASS**) + `run_all_tests.gd` (**36/36 PASS**, 0 leaks `ObjectDB`, incluindo `s7_card01_full_track_boss_cycle_bonus_retreat_and_victory` e `s7_card01_director_o1_cursor_on_180s_chart`) + export Web Single-Thread release (`resonantia.pck = 1,090 MB / 1.143.436 bytes < 2 MB`).
   - *Participação do autor:* Nenhuma (validado no Checkpoint #1).
   - *Estimativa:* 2h 00m
 

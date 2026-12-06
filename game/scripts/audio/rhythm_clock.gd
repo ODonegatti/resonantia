@@ -76,6 +76,22 @@ func set_chart(new_chart: EncounterChart) -> void:
 	reset_clock()
 
 
+func set_loop_enabled(enabled: bool) -> void:
+	loop_enabled = enabled
+
+
+func force_track_finished() -> void:
+	if has_finished:
+		return
+	if chart != null and chart.is_valid() and chart.duration_sec > 0.0:
+		if not loop_enabled:
+			update_clock(chart.duration_sec, 0.0)
+	_external_playing = false
+	if not has_finished:
+		has_finished = true
+		track_finished.emit()
+
+
 func set_calibration_offset_ms(offset_ms: float) -> float:
 	var clamped_ms: float = clampf(offset_ms, MIN_CALIBRATION_OFFSET_MS, MAX_CALIBRATION_OFFSET_MS)
 	calibration_offset_sec = clamped_ms / 1000.0

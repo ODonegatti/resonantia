@@ -31,6 +31,7 @@ const BASE_SCORE_PERFECT: int = 100
 const BASE_SCORE_GREAT: int = 60
 const PARRY_BONUS_PERFECT: int = 150
 const PARRY_BONUS_GREAT: int = 50
+const BOSS_SHATTER_BONUS: int = 1500
 const MAX_CONSUMED_HISTORY: int = 64
 
 var score: int = 0
@@ -48,6 +49,8 @@ var enemies_defeated: int = 0
 var shards_defeated: int = 0
 var prismas_defeated: int = 0
 var seraph_defeated: int = 0
+var boss_shatter_count: int = 0
+var boss_shatter_bonus_total: int = 0
 var projectiles_reflected: int = 0
 var damage_taken: int = 0
 var hits_taken: int = 0
@@ -82,6 +85,8 @@ func reset_stats() -> void:
 	shards_defeated = 0
 	prismas_defeated = 0
 	seraph_defeated = 0
+	boss_shatter_count = 0
+	boss_shatter_bonus_total = 0
 	projectiles_reflected = 0
 	damage_taken = 0
 	hits_taken = 0
@@ -244,6 +249,14 @@ func register_enemy_defeated(enemy_type: String, base_points: int = 200) -> int:
 	return awarded
 
 
+func register_boss_shatter_bonus(bonus_points: int = BOSS_SHATTER_BONUS) -> int:
+	var awarded: int = maxi(0, bonus_points)
+	boss_shatter_count += 1
+	boss_shatter_bonus_total += awarded
+	score += awarded
+	return awarded
+
+
 func register_projectile_reflected(base_points: int = 120) -> int:
 	projectiles_reflected += 1
 	var awarded: int = maxi(0, base_points) * get_multiplier()
@@ -272,7 +285,8 @@ static func compute_rank(accuracy_pct: float, defeated: bool = false) -> String:
 func build_run_summary(
 	input_mode: String = InputBindings.MODE_KEYBOARD_MOUSE,
 	remaining_hp: int = PrismaticKnight.MAX_HP,
-	defeated: bool = false
+	defeated: bool = false,
+	track_mode: String = "SPIKE_LOOP"
 ) -> Dictionary:
 	var sha256: String = ""
 	var bpm_val: float = 0.0
@@ -295,6 +309,7 @@ func build_run_summary(
 		"telemetryJson": {
 			"rank": rank_str,
 			"outcome": "DEFEATED" if defeated else "VICTORY",
+			"trackMode": track_mode,
 			"remainingHp": clampi(remaining_hp, 0, PrismaticKnight.MAX_HP),
 			"meanOffsetMs": get_mean_offset_ms(),
 			"earlyCount": early_count,
@@ -306,6 +321,8 @@ func build_run_summary(
 			"shardsDefeated": shards_defeated,
 			"prismasDefeated": prismas_defeated,
 			"seraphDefeated": seraph_defeated,
+			"bossShatterCount": boss_shatter_count,
+			"bossShatterBonus": boss_shatter_bonus_total,
 			"projectilesReflected": projectiles_reflected,
 			"damageTaken": damage_taken,
 			"hitsTaken": hits_taken,

@@ -7,7 +7,7 @@ extends Node
 ## para permitir testes automatizados sem depender do runtime de navegador.
 
 const BRIDGE_GLOBAL_NAME: String = "ResonantiaBridge"
-const BRIDGE_VERSION: String = "2.0"
+const BRIDGE_VERSION: String = "2.1"
 
 var _arena: Node = null
 var _is_web_runtime: bool = false
@@ -48,7 +48,7 @@ func get_last_run_summary_json() -> String:
 	return _last_run_summary_json
 
 
-func handle_load_chart(json_text: String, auto_start: bool) -> Dictionary:
+func handle_load_chart(json_text: String, auto_start: bool, loop_override: Variant = null) -> Dictionary:
 	if _arena == null or not _arena.has_method("load_chart_from_bridge"):
 		return _finalize_result({
 			"ok": false,
@@ -56,7 +56,55 @@ func handle_load_chart(json_text: String, auto_start: bool) -> Dictionary:
 			"error": "Arena nao inicializada.",
 		})
 
-	var result: Dictionary = _arena.call("load_chart_from_bridge", json_text, auto_start) as Dictionary
+	var result: Dictionary = {}
+	if _arena is CathedralArena:
+		result = (_arena as CathedralArena).load_chart_from_bridge(json_text, auto_start, loop_override)
+	else:
+		result = _arena.call("load_chart_from_bridge", json_text, auto_start) as Dictionary
+	_finalize_result(result)
+	push_telemetry(true)
+	return result
+
+
+func handle_set_loop_enabled(enabled: bool) -> Dictionary:
+	if _arena == null:
+		return _finalize_result({
+			"ok": false,
+			"action": "setLoopEnabled",
+			"error": "Arena nao inicializada.",
+		})
+	var applied: bool = enabled
+	if _arena.has_method("set_loop_enabled"):
+		applied = bool(_arena.call("set_loop_enabled", enabled))
+	elif _arena.get("rhythm_clock") is RhythmClock:
+		(_arena.get("rhythm_clock") as RhythmClock).set_loop_enabled(enabled)
+	var result: Dictionary = {
+		"ok": true,
+		"action": "setLoopEnabled",
+		"loop_enabled": applied,
+		"telemetry": _read_arena_telemetry(),
+	}
+	_finalize_result(result)
+	push_telemetry(true)
+	return result
+
+
+func handle_notify_audio_ended() -> Dictionary:
+	if _arena == null:
+		return _finalize_result({
+			"ok": false,
+			"action": "notifyAudioEnded",
+			"error": "Arena nao inicializada.",
+		})
+	if _arena.has_method("notify_audio_ended"):
+		_arena.call("notify_audio_ended")
+	elif _arena.get("rhythm_clock") is RhythmClock:
+		(_arena.get("rhythm_clock") as RhythmClock).force_track_finished()
+	var result: Dictionary = {
+		"ok": true,
+		"action": "notifyAudioEnded",
+		"telemetry": _read_arena_telemetry(),
+	}
 	_finalize_result(result)
 	push_telemetry(true)
 	return result
@@ -283,6 +331,8 @@ func _register_web_interface() -> void:
 	var cb_set_ext_mode: JavaScriptObject = JavaScriptBridge.create_callback(_js_set_external_clock_mode)
 	var cb_sync_ext: JavaScriptObject = JavaScriptBridge.create_callback(_js_sync_external_clock)
 	var cb_set_crystal: JavaScriptObject = JavaScriptBridge.create_callback(_js_set_training_crystal_enabled)
+	var cb_set_loop: JavaScriptObject = JavaScriptBridge.create_callback(_js_set_loop_enabled)
+	var cb_audio_ended: JavaScriptObject = JavaScriptBridge.create_callback(_js_notify_audio_ended)
 
 	# Retem referencias na instancia para impedir coleta de lixo (GC) dos callbacks JS.
 	_js_callbacks.append_array([
@@ -298,6 +348,8 @@ func _register_web_interface() -> void:
 		cb_set_ext_mode,
 		cb_sync_ext,
 		cb_set_crystal,
+		cb_set_loop,
+		cb_audio_ended,
 	])
 
 	bridge_obj.set("version", BRIDGE_VERSION)
@@ -318,6 +370,8 @@ func _register_web_interface() -> void:
 	bridge_obj.set("setExternalClockMode", cb_set_ext_mode)
 	bridge_obj.set("syncExternalClock", cb_sync_ext)
 	bridge_obj.set("setTrainingCrystalEnabled", cb_set_crystal)
+	bridge_obj.set("setLoopEnabled", cb_set_loop)
+	bridge_obj.set("notifyAudioEnded", cb_audio_ended)
 
 	window_obj.set(BRIDGE_GLOBAL_NAME, bridge_obj)
 	_window_js_object = window_obj
@@ -338,12 +392,14 @@ func _finalize_result(result: Dictionary) -> Dictionary:
 
 func _js_load_chart(args: Array) -> void:
 	var json_text: String = str(args[0]) if not args.is_empty() else ""
-	handle_load_chart(json_text, false)
+	var loop_override: Variant = bool(args[1]) if args.size() >= 2 and args[1] != null else null
+	handle_load_chart(json_text, false, loop_override)
 
 
 func _js_load_chart_and_start(args: Array) -> void:
 	var json_text: String = str(args[0]) if not args.is_empty() else ""
-	handle_load_chart(json_text, true)
+	var loop_override: Variant = bool(args[1]) if args.size() >= 2 and args[1] != null else null
+	handle_load_chart(json_text, true, loop_override)
 
 
 func _js_start_playback(_args: Array) -> void:
@@ -390,3 +446,12 @@ func _js_sync_external_clock(args: Array) -> void:
 func _js_set_training_crystal_enabled(args: Array) -> void:
 	var enabled: bool = bool(args[0]) if not args.is_empty() else true
 	handle_set_training_crystal_enabled(enabled)
+
+
+func _js_set_loop_enabled(args: Array) -> void:
+	var enabled: bool = bool(args[0]) if not args.is_empty() else false
+	handle_set_loop_enabled(enabled)
+
+
+func _js_notify_audio_ended(_args: Array) -> void:
+	handle_notify_audio_ended()

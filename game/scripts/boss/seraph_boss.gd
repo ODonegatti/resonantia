@@ -16,12 +16,14 @@ signal boss_pulse_requested(boss: SeraphBoss, origin_logical: Vector2, intensity
 signal boss_beam_hit_player(boss: SeraphBoss, outcome: String)
 signal boss_damaged(boss: SeraphBoss, damage: int, grade: String, is_counter: bool)
 signal boss_shattered(boss: SeraphBoss, enemy_type: String, screen_pos: Vector2, score_value: int, killed_by_counter: bool)
+signal boss_retreated(boss: SeraphBoss)
 
 enum BossState {
 	ENTERING,
 	ACTIVE,
 	TELEGRAPH,
 	ATTACK_FLARE,
+	RETREATING,
 	DEFEATED,
 }
 
@@ -55,6 +57,7 @@ var logical_pos: Vector2 = HOME_LOGICAL_POS
 var boss_state: BossState = BossState.ENTERING
 var current_hp: int = MAX_HP
 var is_dead: bool = false
+var is_retreating: bool = false
 var current_section_type: String = "DROP"
 
 var _elapsed_sec: float = 0.0
@@ -62,6 +65,7 @@ var _beat_interval_sec: float = 0.50
 var _state_timer: float = 0.0
 var _telegraph_duration: float = 0.50
 var _enter_progress: float = 0.0
+var _retreat_progress: float = 0.0
 var _beats_since_attack: int = 0
 var _telegraph_beats_left: int = 0
 var _armed_pattern: int = -1
@@ -100,8 +104,11 @@ func setup(
 	logical_pos = HOME_LOGICAL_POS
 	current_hp = MAX_HP
 	is_dead = false
+	is_retreating = false
 	boss_state = BossState.ENTERING
 	_enter_progress = 0.0
+	_retreat_progress = 0.0
+	modulate = Color.WHITE
 	_state_timer = 0.0
 	_beats_since_attack = 0
 	_telegraph_beats_left = 0
@@ -124,8 +131,20 @@ func set_music_section(section_type: String) -> void:
 		visual_rig.set_phase(_phase_for_section(section_type))
 
 
+func request_retreat() -> void:
+	if is_dead or boss_state == BossState.RETREATING:
+		return
+	boss_state = BossState.RETREATING
+	is_retreating = true
+	_retreat_progress = 0.0
+	_armed_pattern = -1
+	_telegraph_beats_left = 0
+	if visual_rig != null:
+		visual_rig.set_phase(SeraphVisualRig.Phase.CALM)
+
+
 func on_beat(beat_in_bar: int, strength: float, beat_interval_sec: float = 0.50, target_logical: Vector2 = Vector2.ZERO, knight: PrismaticKnight = null) -> void:
-	if is_dead:
+	if is_dead or boss_state == BossState.RETREATING:
 		return
 	_beat_interval_sec = clampf(beat_interval_sec, 0.32, 0.75)
 	if visual_rig != null:
@@ -152,7 +171,7 @@ func on_beat(beat_in_bar: int, strength: float, beat_interval_sec: float = 0.50,
 
 
 func request_pattern_attack(_target_logical: Vector2, forced_pattern: int = -1) -> bool:
-	if is_dead or (boss_state != BossState.ACTIVE and boss_state != BossState.ENTERING):
+	if is_dead or boss_state == BossState.RETREATING or (boss_state != BossState.ACTIVE and boss_state != BossState.ENTERING):
 		return false
 	if boss_state == BossState.ENTERING and _enter_progress < 0.75:
 		return false
@@ -231,6 +250,12 @@ func step_boss(delta: float, knight: PrismaticKnight) -> void:
 				_state_timer = 0.0
 				if visual_rig != null:
 					visual_rig.set_phase(_phase_for_section(current_section_type))
+		BossState.RETREATING:
+			_retreat_progress = clampf(_retreat_progress + safe_delta / 0.70, 0.0, 1.0)
+			modulate.a = clampf(1.0 - _retreat_progress, 0.0, 1.0)
+			if _retreat_progress >= 1.0:
+				is_dead = true
+				boss_retreated.emit(self)
 
 	_sync_screen_position()
 	if visual_rig != null:
@@ -245,7 +270,7 @@ func try_receive_attack(
 	half_arc_rad: float,
 	judgment: Dictionary
 ) -> Dictionary:
-	if is_dead:
+	if is_dead or boss_state == BossState.RETREATING:
 		return {"hit": false}
 
 	var to_boss: Vector2 = logical_pos - origin_logical
@@ -274,7 +299,7 @@ func try_receive_attack(
 
 
 func apply_damage(damage: int, grade: String, is_counter: bool) -> bool:
-	if is_dead:
+	if is_dead or boss_state == BossState.RETREATING:
 		return false
 	var applied: int = maxi(0, damage)
 	current_hp = maxi(0, current_hp - applied)
@@ -386,7 +411,8 @@ func _ensure_visual_rig() -> void:
 func _sync_screen_position() -> void:
 	var target_screen: Vector2 = geometry.logical_to_screen(logical_pos)
 	var enter_offset_y: float = lerpf(-135.0, 0.0, ease(_enter_progress, -2.0))
-	position = target_screen + Vector2(0.0, enter_offset_y)
+	var retreat_offset_y: float = lerpf(0.0, -165.0, ease(_retreat_progress, 2.0)) if is_retreating else 0.0
+	position = target_screen + Vector2(0.0, enter_offset_y + retreat_offset_y)
 
 
 func _draw() -> void:
