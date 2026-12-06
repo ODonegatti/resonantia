@@ -1028,3 +1028,159 @@ body {
     justify-content: center;
   }
 }
+
+/* ==========================================================================
+   Sprint 7 — Seletor de Demos CC0, Badges de Cache e Modais E2E
+   ========================================================================== */
+
+.modal-card-wide {
+  width: min(680px, 100%);
+}
+
+.telemetry-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.telemetry-cache-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border: 1px solid rgba(0, 229, 255, 0.52);
+  background: rgba(0, 229, 255, 0.12);
+  color: var(--cyan);
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+}
+
+.telemetry-cache-badge.is-hidden {
+  display: none;
+}
+
+.telemetry-cache-badge[data-tone="emerald"] {
+  border-color: rgba(16, 185, 129, 0.62);
+  background: rgba(16, 185, 129, 0.14);
+  color: #34D399;
+}
+
+.demo-catalog-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 60vh;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.demo-track-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 13px 16px;
+  border: 1px solid rgba(217, 164, 65, 0.30);
+  background: linear-gradient(135deg, rgba(16, 16, 28, 0.94), rgba(9, 9, 16, 0.98));
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.demo-track-card:hover,
+.demo-track-card.is-selected {
+  border-color: rgba(0, 229, 255, 0.58);
+  box-shadow: 0 0 18px rgba(0, 229, 255, 0.12);
+}
+
+.demo-track-main {
+  min-width: 0;
+  flex: 1;
+}
+
+.demo-track-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 3px;
+}
+
+.demo-track-index {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--brass);
+}
+
+.demo-track-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 0.96rem;
+  letter-spacing: 0.06em;
+  color: var(--text-primary);
+}
+
+.demo-diff-pill {
+  padding: 2px 7px;
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  letter-spacing: 0.08em;
+  border: 1px solid var(--brass-dim);
+  color: var(--brass-bright);
+}
+
+.demo-diff-pill[data-diff="HARD"] {
+  border-color: rgba(244, 63, 94, 0.62);
+  color: #FB7185;
+  background: rgba(244, 63, 94, 0.12);
+}
+
+.demo-diff-pill[data-diff="MEDIUM"] {
+  border-color: rgba(16, 185, 129, 0.55);
+  color: #34D399;
+  background: rgba(16, 185, 129, 0.10);
+}
+
+.demo-track-artist {
+  margin: 0 0 6px;
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+}
+
+.demo-track-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-mono);
+  font-size: 0.70rem;
+  color: var(--cyan-soft);
+}
+
+.demo-cc0-badge {
+  padding: 1px 5px;
+  border: 1px solid rgba(217, 164, 65, 0.36);
+  color: var(--brass);
+  font-size: 0.64rem;
+}
+
+.demo-track-best {
+  margin: 6px 0 0;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  color: var(--text-muted);
+}
+
+.demo-track-actions {
+  flex-shrink: 0;
+}
+
+.demo-play-btn {
+  min-width: 112px;
+  padding: 9px 14px;
+  font-size: 0.76rem;
+}
+
+#demo-catalog-mode-note[data-online="true"] {
+  border-color: rgba(16, 185, 129, 0.58);
+  color: #34D399;
+}

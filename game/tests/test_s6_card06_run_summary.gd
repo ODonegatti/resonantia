@@ -29,7 +29,7 @@ static func _test_ranks_and_contract(h: TestHarness) -> void:
 	var main_js_path: String = ProjectSettings.globalize_path("res://../web/js/main.js")
 	var main_js: String = FileAccess.get_file_as_string(main_js_path)
 	h.expect(main_js.find("onResonantiaRestartRequested") != -1, "web/js/main.js deve registrar onResonantiaRestartRequested")
-	h.expect(main_js.find("audioEngine.play({ loop: true, offsetSec: 0 })") != -1, "onResonantiaRestartRequested deve reiniciar via audioEngine.play")
+	h.expect(main_js.find("audioEngine.play({") != -1, "onResonantiaRestartRequested deve reiniciar via audioEngine.play")
 	h.expect(main_js.find("audioEngine.start(") == -1, "web/js/main.js nao deve chamar metodo inexistente audioEngine.start")
 	h.expect(main_js.find("__resonantiaLastRunSummary") != -1, "web/js/main.js deve expor window.__resonantiaLastRunSummary")
 

@@ -1,16 +1,17 @@
 /**
- * RESONANTIA — Web Shell Controller (Sprint 5 / Cards #6-#7)
+ * RESONANTIA — Web Shell Controller (Sprint 7 — E2E Full Stack & Static Demo)
  * Responsabilidades:
  * 1. Detectar automaticamente modo API ONLINE vs STATIC DEMO via GET /api/health.
- * 2. Carregar o EncounterChart JSON v1 demo e o audio WAV normalizado via Web Audio API.
- * 3. Inicializar o runtime Single-Thread WebGL2 da Godot 4 no <canvas id="godot-canvas">.
- * 4. Orquestrar comunicacao bidirecional v2 via window.ResonantiaBridge:
- *    - Relogio externo de alta precisao (AudioContext.currentTime -> syncExternalClock em rAF)
- *    - Sincronia bidirecional de pausa (Esc / P / PS5 Options <-> AudioEngine)
- *    - Persistencia e aplicacao imediata do offset de calibracao (localStorage)
- *    - Tecla Espaco 100% liberada para o Dash Ritmico na Godot (sem rolar a pagina).
+ * 2. Carregar catálogo CC0 pré-processado pela ResonantiaTCN (5 faixas) e gerir troca limpa de faixas.
+ * 3. Inicializar runtime Single-Thread WebGL2 da Godot 4 no <canvas id="godot-canvas">.
+ * 4. Orquestrar ponte bidirecional v2.1 via window.ResonantiaBridge:
+ *    - Relogio externo de alta precisao (AudioContext.currentTime -> syncExternalClock ~25Hz)
+ *    - Modo faixa completa (loop=false) com notifyAudioEnded() -> Vitoria deterministica
+ *    - Sincronia bidirecional de pausa/restart e calibracao persistida em localStorage
+ *    - Gestor central de foco de modais (inputs HTML nunca vazam para a Godot).
  */
 
+import { createApiClient } from "./api-client.js";
 import { ResonantiaAudioEngine } from "./audio-engine.js";
 import {
   clampOffsetMs,
@@ -19,12 +20,16 @@ import {
   saveOffsetMs,
 } from "./calibration-core.js";
 import { initCalibrationModal } from "./calibration-modal.js";
+import {
+  fetchDemoCatalog,
+  initDemoCatalogModal,
+  saveLocalBest,
+} from "./demo-catalog.js";
 
-const DEMO_CHART_URL = "./assets/demos/spike-120bpm.chart.json";
-const DEMO_AUDIO_URL = "./assets/demos/spike-120bpm.wav";
+const FALLBACK_CHART_URL = "./assets/demos/spike-120bpm.chart.json";
+const FALLBACK_AUDIO_URL = "./assets/demos/spike-120bpm.wav";
 const GODOT_EXECUTABLE_BASE = "./game-export/resonantia";
 const GODOT_LOADER_SCRIPT = `${GODOT_EXECUTABLE_BASE}.js`;
-const API_HEALTH_URL = "/api/health";
 const API_HEALTH_TIMEOUT_MS = 2000;
 
 const dom = {
@@ -37,7 +42,9 @@ const dom = {
   progressLabel: document.getElementById("progress-label"),
   btnPlayDemo: document.getElementById("btn-play-demo"),
   btnPlayDemoLabel: document.querySelector("#btn-play-demo .btn-label"),
+  btnUploadTrack: document.getElementById("btn-upload-track"),
   btnCalibrateAudio: document.getElementById("btn-calibrate-audio"),
+  btnBenchmarks: document.getElementById("btn-benchmarks"),
   btnTogglePlayback: document.getElementById("btn-toggle-playback"),
   playbackIcon: document.getElementById("playback-icon"),
   playbackLabel: document.getElementById("playback-label"),
@@ -45,6 +52,7 @@ const dom = {
   modePill: document.getElementById("mode-pill"),
   modePillText: document.getElementById("mode-pill-text"),
   telemetryTrack: document.getElementById("telemetry-track"),
+  telemetryCacheBadge: document.getElementById("telemetry-cache-badge"),
   telemetryOffset: document.getElementById("telemetry-offset"),
   sectionPill: document.getElementById("section-pill"),
   telemetryBarBeat: document.getElementById("telemetry-bar-beat"),
@@ -52,6 +60,7 @@ const dom = {
   telemetryBridge: document.getElementById("telemetry-bridge"),
 };
 
+const apiClient = createApiClient({ baseUrl: "/api" });
 const audioEngine = new ResonantiaAudioEngine();
 
 const state = {
@@ -61,12 +70,21 @@ const state = {
   playing: false,
   paused: false,
   bpm: 120,
+  demoTracks: [],
+  activeTrack: null,
+  activeTrackLoop: false,
+  uploadedFileMap: new Map(),
   chartRawJson: "",
   chartMeta: null,
   calibrationOffsetMs: loadSavedOffsetMs(),
-  calibrationModalOpen: false,
+  activeModalCount: 0,
+  wasPlayingBeforeModal: false,
   syncRafId: null,
   calibrationController: null,
+  demoCatalogController: null,
+  uploadController: null,
+  leaderboardController: null,
+  lastRunSummary: null,
 };
 
 function setBridgeBadge(label, statusKey) {
@@ -80,6 +98,20 @@ function setEngineHint(message, variant = "") {
   if (variant) {
     dom.engineHint.classList.add(variant);
   }
+}
+
+function setCacheBadge(text = "", tone = "cyan") {
+  if (!dom.telemetryCacheBadge) {
+    return;
+  }
+  if (!text) {
+    dom.telemetryCacheBadge.classList.add("is-hidden");
+    dom.telemetryCacheBadge.textContent = "";
+    return;
+  }
+  dom.telemetryCacheBadge.textContent = text;
+  dom.telemetryCacheBadge.dataset.tone = tone;
+  dom.telemetryCacheBadge.classList.remove("is-hidden");
 }
 
 function updateOffsetBadge() {
@@ -134,6 +166,32 @@ function updatePlaybackButton(isPlaying, isPaused = false) {
   }
 }
 
+async function onModalOpened() {
+  if (state.activeModalCount === 0) {
+    state.wasPlayingBeforeModal = audioEngine.isPlaying();
+    if (state.wasPlayingBeforeModal) {
+      await pauseArenaSession();
+    }
+    if (document.activeElement === dom.canvas) {
+      dom.canvas.blur();
+    }
+  }
+  state.activeModalCount += 1;
+}
+
+async function onModalClosed({ resumeIfWasPlaying = true } = {}) {
+  state.activeModalCount = Math.max(0, state.activeModalCount - 1);
+  if (state.activeModalCount === 0) {
+    const shouldResume = resumeIfWasPlaying && state.wasPlayingBeforeModal && state.demoStarted;
+    state.wasPlayingBeforeModal = false;
+    if (shouldResume) {
+      await resumeArenaSession();
+    } else if (state.demoStarted) {
+      dom.canvas.focus();
+    }
+  }
+}
+
 function applyCalibrationOffsetToGodot(offsetMs, persist = false) {
   const clamped = persist ? saveOffsetMs(offsetMs) : clampOffsetMs(offsetMs);
   state.calibrationOffsetMs = clamped;
@@ -166,9 +224,7 @@ function startExternalClockSyncLoop() {
       typeof window.ResonantiaBridge.syncExternalClock === "function"
     ) {
       const playingNow = audioEngine.isPlaying();
-      // RhythmClock interpola com precisao de microssegundos entre syncs (ate 80ms);
-      // limitar JS->WASM para ~25 Hz (40ms) elimina 60-80% do overhead da ponte sem qualquer drift!
-      if (playingNow !== lastPlaying || (nowMs - lastSyncMs) >= 40) {
+      if (playingNow !== lastPlaying || nowMs - lastSyncMs >= 40) {
         lastSyncMs = nowMs;
         lastPlaying = playingNow;
         const timeSec = audioEngine.getPlaybackTimeSec();
@@ -260,51 +316,58 @@ function detectWebGL2Support() {
 }
 
 async function checkApiHealth() {
-  const controller = new AbortController();
-  const timerId = window.setTimeout(() => controller.abort(), API_HEALTH_TIMEOUT_MS);
-
-  try {
-    const response = await fetch(API_HEALTH_URL, {
-      method: "GET",
-      headers: { Accept: "application/json" },
-      cache: "no-store",
-      signal: controller.signal,
-    });
-    if (response.ok) {
-      const payload = await response.json();
-      state.apiOnline = payload && payload.status === "UP";
-    } else {
-      state.apiOnline = false;
-    }
-  } catch {
-    state.apiOnline = false;
-  } finally {
-    window.clearTimeout(timerId);
-    updateModePill();
+  const res = await apiClient.checkHealth({ timeoutMs: API_HEALTH_TIMEOUT_MS });
+  state.apiOnline = res.online;
+  updateModePill();
+  if (dom.btnUploadTrack && state.godotReady) {
+    dom.btnUploadTrack.disabled = false;
+  }
+  if (state.demoCatalogController) {
+    state.demoCatalogController.render();
   }
 }
 
-async function loadDemoChartFixture() {
-  const response = await fetch(DEMO_CHART_URL, { cache: "no-store" });
-  if (!response.ok) {
-    throw new Error(`Fixture ${DEMO_CHART_URL} retornou HTTP ${response.status}.`);
+async function loadInitialCatalog() {
+  try {
+    const catalog = await fetchDemoCatalog();
+    state.demoTracks = catalog.tracks;
+    const first = state.demoTracks[0];
+    state.activeTrack = { ...first, sourceType: "DEMO" };
+    state.bpm = first.bpm;
+    dom.telemetryTrack.textContent = String(first.title).toUpperCase();
+    updateModePill();
+    return;
+  } catch (err) {
+    console.warn("[RESONANTIA] Fallback para spike-120bpm:", err);
   }
 
+  const response = await fetch(FALLBACK_CHART_URL, { cache: "no-store" });
+  if (!response.ok) {
+    throw new Error(`Fixture ${FALLBACK_CHART_URL} retornou HTTP ${response.status}.`);
+  }
   const rawText = await response.text();
   const parsed = JSON.parse(rawText);
-  if (parsed.schema_version !== "1.0" || !Array.isArray(parsed.beats) || parsed.beats.length === 0) {
-    throw new Error("Fixture EncounterChart JSON v1 inválido.");
-  }
-
   state.chartRawJson = rawText;
   state.chartMeta = parsed;
-  if (parsed.track && parsed.track.title) {
-    dom.telemetryTrack.textContent = String(parsed.track.title).toUpperCase();
-  }
-  if (typeof parsed.bpm === "number") {
-    state.bpm = parsed.bpm;
-    updateModePill();
-  }
+  state.demoTracks = [
+    {
+      id: "spike-120bpm",
+      title: parsed.track?.title || "Spike Cathedral 120 BPM",
+      artist: parsed.track?.artist || "RESONANTIA",
+      license: "CC0-1.0",
+      sha256: parsed.track?.sha256 || "",
+      bpm: parsed.bpm || 120,
+      duration_sec: parsed.track?.duration_sec || 16,
+      difficulty: "EASY",
+      drop_count: 1,
+      audio_url: FALLBACK_AUDIO_URL,
+      chart_url: FALLBACK_CHART_URL,
+    },
+  ];
+  state.activeTrack = { ...state.demoTracks[0], sourceType: "DEMO" };
+  state.bpm = parsed.bpm || 120;
+  dom.telemetryTrack.textContent = String(state.activeTrack.title).toUpperCase();
+  updateModePill();
 }
 
 function loadScript(src) {
@@ -318,6 +381,128 @@ function loadScript(src) {
   });
 }
 
+async function launchTrackSession({
+  track,
+  chartRawJson,
+  audioUrl = "",
+  audioBlob = null,
+  loop = false,
+  cacheBadgeText = "",
+  cacheBadgeTone = "cyan",
+}) {
+  if (!state.godotReady || !window.ResonantiaBridge) {
+    setEngineHint("Aguardando inicialização da Godot...", "");
+    return false;
+  }
+
+  stopExternalClockSyncLoop();
+  audioEngine.stop();
+  dom.btnPlayDemo.disabled = true;
+  setEngineHint(`Preparando "${track.title}" via Web Audio API...`, "");
+
+  try {
+    await audioEngine.ensureContext();
+    if (audioBlob) {
+      await audioEngine.loadAudioBlob(audioBlob, track.sha256 || track.id);
+    } else {
+      await audioEngine.loadAudioUrl(audioUrl || track.audio_url);
+    }
+
+    const parsedChart = JSON.parse(chartRawJson);
+    if (parsedChart.schema_version !== "1.0" || !Array.isArray(parsedChart.beats) || parsedChart.beats.length === 0) {
+      throw new Error("EncounterChart JSON v1 inválido.");
+    }
+
+    state.chartRawJson = chartRawJson;
+    state.chartMeta = parsedChart;
+    state.activeTrack = {
+      ...track,
+      sha256: track.sha256 || parsedChart.track?.sha256 || "",
+      title: track.title || parsedChart.track?.title || "Track",
+      artist: track.artist || parsedChart.track?.artist || "Unknown",
+      bpm: Number(parsedChart.bpm || track.bpm || 120),
+      duration_sec: Number(parsedChart.track?.duration_sec || track.duration_sec || audioEngine.getDurationSec()),
+    };
+    state.activeTrackLoop = Boolean(loop);
+    state.bpm = state.activeTrack.bpm;
+    updateModePill();
+    setCacheBadge(cacheBadgeText, cacheBadgeTone);
+
+    if (typeof window.ResonantiaBridge.setExternalClockMode === "function") {
+      window.ResonantiaBridge.setExternalClockMode(true);
+    }
+    if (typeof window.ResonantiaBridge.setLoopEnabled === "function") {
+      window.ResonantiaBridge.setLoopEnabled(state.activeTrackLoop);
+    }
+    applyCalibrationOffsetToGodot(state.calibrationOffsetMs, false);
+
+    audioEngine.setOnEnded(() => {
+      if (!state.activeTrackLoop && state.godotReady && window.ResonantiaBridge) {
+        if (typeof window.ResonantiaBridge.syncExternalClock === "function") {
+          const dur = audioEngine.getDurationSec();
+          window.ResonantiaBridge.syncExternalClock(dur, false, dur);
+        }
+        if (typeof window.ResonantiaBridge.notifyAudioEnded === "function") {
+          window.ResonantiaBridge.notifyAudioEnded();
+        }
+      }
+    });
+
+    window.ResonantiaBridge.loadChartAndStart(chartRawJson, state.activeTrackLoop);
+    const syncResult = safeParseJson(window.ResonantiaBridge.lastResultJson);
+
+    if (syncResult && syncResult.ok) {
+      await audioEngine.play({ loop: state.activeTrackLoop, offsetSec: 0 });
+      state.demoStarted = true;
+      dom.btnPlayDemo.classList.add("is-active");
+      dom.btnPlayDemoLabel.textContent = "SELECT DEMO";
+      updatePlaybackButton(true, false);
+      startExternalClockSyncLoop();
+      dom.canvas.focus();
+      setEngineHint(
+        `${state.activeTrack.title} (${Math.round(state.bpm)} BPM · offset ${formatOffsetMs(state.calibrationOffsetMs)}).`,
+        "is-ready"
+      );
+      return true;
+    }
+
+    setBridgeBadge("ERR", "error");
+    setEngineHint(
+      `Falha ao carregar chart na Godot: ${syncResult?.error || "sem resposta da bridge"}`,
+      "is-error"
+    );
+    return false;
+  } catch (err) {
+    console.error("[RESONANTIA] Erro ao iniciar faixa:", err);
+    setEngineHint(
+      `Erro ao iniciar faixa: ${err instanceof Error ? err.message : String(err)}`,
+      "is-error"
+    );
+    return false;
+  } finally {
+    dom.btnPlayDemo.disabled = false;
+  }
+}
+
+async function selectAndPlayDemoTrack(track) {
+  setEngineHint(`Carregando partitura TCN de "${track.title}"...`, "");
+  const response = await fetch(track.chart_url, { cache: "no-store" });
+  if (!response.ok) {
+    setEngineHint(`Chart ${track.chart_url} retornou HTTP ${response.status}.`, "is-error");
+    return false;
+  }
+  const rawJson = await response.text();
+  const isLoop = Number(track.duration_sec || 0) <= 20.5;
+  return launchTrackSession({
+    track: { ...track, sourceType: "DEMO" },
+    chartRawJson: rawJson,
+    audioUrl: track.audio_url,
+    loop: isLoop,
+    cacheBadgeText: "CC0 • TCN v1",
+    cacheBadgeTone: "cyan",
+  });
+}
+
 function registerGlobalCallbacks() {
   window.onResonantiaGodotReady = () => {
     state.godotReady = true;
@@ -326,9 +511,12 @@ function registerGlobalCallbacks() {
     if (dom.btnCalibrateAudio) {
       dom.btnCalibrateAudio.disabled = false;
     }
+    if (dom.btnUploadTrack) {
+      dom.btnUploadTrack.disabled = false;
+    }
     setBridgeBadge("READY", "ready");
     setEngineHint(
-      `Clique em PLAY DEMO para iniciar (offset ${formatOffsetMs(state.calibrationOffsetMs)}).`,
+      `Pronto! Escolha uma das ${state.demoTracks.length} faixas CC0 em PLAY DEMO (offset ${formatOffsetMs(state.calibrationOffsetMs)}).`,
       "is-ready"
     );
 
@@ -360,17 +548,12 @@ function registerGlobalCallbacks() {
     }
     if (result.action === "loadChartAndStart" || result.action === "loadChart") {
       setBridgeBadge("OK", "ok");
-      setEngineHint(
-        `Web Audio ativo (${result.beats_count} beats · offset ${formatOffsetMs(state.calibrationOffsetMs)}).`,
-        "is-ready"
-      );
     }
     if (result.telemetry) {
       applyTelemetry(result.telemetry);
     }
   };
 
-  // Sincronia bidirecional de pausa iniciada dentro da Godot (Esc / P / PS5 Options / menu de pausa)
   window.onResonantiaPauseRequested = async (shouldPause) => {
     if (!state.demoStarted) {
       return;
@@ -390,7 +573,6 @@ function registerGlobalCallbacks() {
       return;
     }
     try {
-      // Zera o relogio imediatamente de forma sincrona para impedir que o rAF envie o tempo antigo da run anterior
       audioEngine.stop();
       if (
         state.godotReady &&
@@ -400,7 +582,7 @@ function registerGlobalCallbacks() {
         window.ResonantiaBridge.syncExternalClock(0, true, audioEngine.getDurationSec());
       }
       await audioEngine.ensureContext();
-      await audioEngine.play({ loop: true, offsetSec: 0 });
+      await audioEngine.play({ loop: state.activeTrackLoop, offsetSec: 0 });
       updatePlaybackButton(true, false);
       startExternalClockSyncLoop();
       dom.canvas.focus();
@@ -411,19 +593,32 @@ function registerGlobalCallbacks() {
 
   window.onResonantiaTrackFinished = (runSummaryJson) => {
     const summary = safeParseJson(runSummaryJson);
-    if (summary) {
-      window.__resonantiaLastRunSummary = summary;
-      audioEngine.pause();
-      updatePlaybackButton(false, true);
-      const tel = summary.telemetryJson || {};
-      const rank = tel.rank || "C";
-      const score = Number(summary.score || 0);
-      const acc = Number(summary.accuracy || 0).toFixed(1);
-      setEngineHint(
-        `Run finalizada · Rank ${rank} · Score ${score} · Acc ${acc}% (payload SubmitRunRequest pronto).`,
-        tel.outcome === "DEFEATED" ? "is-error" : "is-ready"
-      );
-      console.info("[RESONANTIA] Run finalizada (pronta para POST /runs):", summary);
+    if (!summary) {
+      return;
+    }
+    state.lastRunSummary = summary;
+    window.__resonantiaLastRunSummary = summary;
+    audioEngine.pause();
+    updatePlaybackButton(false, true);
+
+    const activeSha = state.activeTrack?.sha256 || summary.telemetryJson?.trackSha256 || "";
+    const localRes = activeSha ? saveLocalBest(activeSha, summary) : { personalBest: false };
+    const tel = summary.telemetryJson || {};
+    const rank = tel.rank || "C";
+    const score = Number(summary.score || 0);
+    const acc = Number(summary.accuracy || 0).toFixed(1);
+    const pbSuffix = localRes.personalBest ? " • NEW LOCAL BEST!" : "";
+    setEngineHint(
+      `Run finalizada · Rank ${rank} · Score ${score} · Acc ${acc}%${pbSuffix}`,
+      tel.outcome === "DEFEATED" ? "is-error" : "is-ready"
+    );
+
+    if (state.leaderboardController && typeof state.leaderboardController.openPostRun === "function") {
+      void state.leaderboardController.openPostRun({
+        track: state.activeTrack,
+        runSummary: summary,
+        localBestResult: localRes,
+      });
     }
   };
 }
@@ -433,49 +628,8 @@ async function handlePlayDemoClick() {
     setEngineHint("Aguardando inicialização da Godot...", "");
     return;
   }
-  if (!state.chartRawJson) {
-    setEngineHint("Chart demo indisponível.", "is-error");
-    return;
-  }
-
-  dom.btnPlayDemo.disabled = true;
-  setEngineHint("Carregando e normalizando trilha via Web Audio API...", "");
-
-  try {
-    await audioEngine.ensureContext();
-    await audioEngine.loadAudioUrl(DEMO_AUDIO_URL);
-
-    if (typeof window.ResonantiaBridge.setExternalClockMode === "function") {
-      window.ResonantiaBridge.setExternalClockMode(true);
-    }
-    applyCalibrationOffsetToGodot(state.calibrationOffsetMs, false);
-
-    window.ResonantiaBridge.loadChartAndStart(state.chartRawJson);
-    const syncResult = safeParseJson(window.ResonantiaBridge.lastResultJson);
-
-    if (syncResult && syncResult.ok) {
-      await audioEngine.play({ loop: true, offsetSec: 0 });
-      state.demoStarted = true;
-      dom.btnPlayDemo.classList.add("is-active");
-      dom.btnPlayDemoLabel.textContent = "RESTART DEMO";
-      updatePlaybackButton(true, false);
-      startExternalClockSyncLoop();
-      dom.canvas.focus();
-    } else {
-      setBridgeBadge("ERR", "error");
-      setEngineHint(
-        `Falha ao carregar chart na Godot: ${syncResult?.error || "sem resposta da bridge"}`,
-        "is-error"
-      );
-    }
-  } catch (err) {
-    console.error("[RESONANTIA] Erro ao iniciar Web Audio:", err);
-    setEngineHint(
-      `Erro no Web Audio: ${err instanceof Error ? err.message : String(err)}`,
-      "is-error"
-    );
-  } finally {
-    dom.btnPlayDemo.disabled = false;
+  if (state.demoCatalogController && state.demoTracks.length > 0) {
+    await state.demoCatalogController.open();
   }
 }
 
@@ -521,17 +675,16 @@ function wireControls() {
     void handleTogglePlaybackClick();
   });
 
-  // Garante que Espaco NUNCA role a pagina nem reative botoes HTML quando o jogo esta em curso,
-  // mantendo a tecla 100% livre para o Dash Ritmico da Godot (e para o tap no modal de calibracao).
+  // Garante que Espaco nunca role a pagina durante o jogo, mas sempre funcione dentro de modais/inputs HTML
   window.addEventListener("keydown", (event) => {
     if (event.code !== "Space") {
       return;
     }
-    if (state.calibrationModalOpen) {
+    if (state.activeModalCount > 0) {
       return;
     }
     const tag = document.activeElement?.tagName;
-    if (state.demoStarted && tag !== "INPUT" && tag !== "TEXTAREA") {
+    if (state.demoStarted && tag !== "INPUT" && tag !== "TEXTAREA" && tag !== "BUTTON") {
       event.preventDefault();
       if (document.activeElement !== dom.canvas) {
         dom.canvas.focus();
@@ -648,7 +801,6 @@ async function init() {
   registerGlobalCallbacks();
   wireControls();
 
-  let wasPlayingBeforeCalib = false;
   state.calibrationController = initCalibrationModal({
     audioEngine,
     getCurrentOffsetMs: () => state.calibrationOffsetMs,
@@ -657,31 +809,29 @@ async function init() {
       setEngineHint(`Calibração salva: ${formatOffsetMs(saved)}.`, "is-ready");
       return saved;
     },
-    onOpen: async () => {
-      state.calibrationModalOpen = true;
-      wasPlayingBeforeCalib = audioEngine.isPlaying();
-      if (wasPlayingBeforeCalib) {
-        await pauseArenaSession();
-      }
+    onOpen: () => onModalOpened(),
+    onClose: () => onModalClosed({ resumeIfWasPlaying: true }),
+  });
+
+  state.demoCatalogController = initDemoCatalogModal({
+    getTracks: () => state.demoTracks,
+    getActiveSha256: () => state.activeTrack?.sha256 || "",
+    isApiOnline: () => state.apiOnline,
+    onSelectTrack: async (track) => {
+      state.wasPlayingBeforeModal = false;
+      await selectAndPlayDemoTrack(track);
     },
-    onClose: async () => {
-      state.calibrationModalOpen = false;
-      if (wasPlayingBeforeCalib && state.demoStarted) {
-        wasPlayingBeforeCalib = false;
-        await resumeArenaSession();
-      } else if (state.demoStarted) {
-        dom.canvas.focus();
-      }
-    },
+    onOpen: () => onModalOpened(),
+    onClose: () => onModalClosed({ resumeIfWasPlaying: true }),
   });
 
   const healthPromise = checkApiHealth();
 
   try {
-    await loadDemoChartFixture();
+    await loadInitialCatalog();
   } catch (err) {
-    console.error("[RESONANTIA] Erro ao carregar fixture demo:", err);
-    showOverlayError("ERRO NO FIXTURE DEMO", err.message);
+    console.error("[RESONANTIA] Erro ao carregar catálogo CC0:", err);
+    showOverlayError("ERRO NO CATÁLOGO DEMO", err.message);
     return;
   }
 
@@ -705,11 +855,17 @@ window.addEventListener("beforeunload", () => {
 });
 
 export {
+  apiClient,
   audioEngine,
   state as shellState,
   applyCalibrationOffsetToGodot,
+  launchTrackSession,
+  onModalOpened,
+  onModalClosed,
   pauseArenaSession,
   resumeArenaSession,
+  selectAndPlayDemoTrack,
+  setCacheBadge,
   setEngineHint,
 };
 

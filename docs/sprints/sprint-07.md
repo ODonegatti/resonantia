@@ -3,7 +3,7 @@
 > **Meta da Sprint:** Fechar o ciclo **End-to-End completo** do **RESONANTIA** conectando todas as camadas construídas nas Sprints 1–6 (**Web Shell + Godot 4 WebGL2 + Spring Boot 3 API + Redis 7 + PostgreSQL 16 + Pool Horizontal de Workers PyTorch CPU**): evoluir o jogo para o **Modo Faixa Completa** (vitória ao fim da música, barra de progresso musical por seções, ciclo do Boss **Serafim da Rosácea** nos `DROP`s com `+1.500 BOSS SHATTER BONUS` e recuo no `COOLDOWN`), curar e pré-processar **4–5 faixas CC0/Public Domain** com o modelo PyTorch real (`resonantia_tcn_v1.pt`), habilitar no Web Shell o **Seletor de Demos (`PLAY DEMO`)**, o fluxo **`UPLOAD TRACK`** com **SSE em tempo real** e badge **`SHA-256 CACHE HIT`**, a submissão pós-partida (`player_tag` sem login/JWT) com **Leaderboard ao vivo (`Redis ZSET`)** e fallback automático **`STATIC DEMO`**, e executar **provas reais e reproduzíveis de escalabilidade em `/loadtests` com k6** (`1 vs 2 vs 4 workers`, `200` uploads concorrentes em cache hit `< 25 ms p95` e `150–300 VUs` em rankings + validação real de `429`), consolidando todas as métricas reais em `web/assets/benchmarks/benchmarks.v1.json` para a aba `BENCHMARKS` da Sprint 8.  
 > **Orçamento estimado:** 13h 30m (8 cards de 1h15–2h00 · dentro da janela de 12–14h do Blueprint)  
 > **Branch ativa:** `sprint/07-e2e-integration-k6` (criada a partir da `main` pós-PR #7 `52e9ede`)  
-> **Status da Sprint 7:** **EM ANDAMENTO (2/8 cards concluídos)**
+> **Status da Sprint 7:** **EM ANDAMENTO (3/8 cards concluídos)**
 
 ---
 
@@ -154,9 +154,9 @@ A Sprint 7 combina entregas de **integração full-stack determinística**, **cu
   - *Participação do autor:* **MÉDIA** — aprovar a curadoria das 4–5 faixas CC0 antes da geração dos charts.
   - *Estimativa:* 1h 45m
 
-- [ ] **Card #3:** `[Web/Catalog] #03 - Cliente API/SSE (api-client.js), Seletor de Demos CC0 (PLAY DEMO), Gestão de Foco & Suíte de Testes JS (node:test)`
+- [x] **Card #3:** `[Web/Catalog] #03 - Cliente API/SSE (api-client.js), Seletor de Demos CC0 (PLAY DEMO), Gestão de Foco & Suíte de Testes JS (node:test)` — **[CONCLUÍDO]**
   - *Critérios:* Criar `web/js/api-client.js` encapsulando todos os endpoints REST/SSE da Sprint 4 (`checkHealth`, `uploadTrack`, `getJob`, `subscribeJobStream`, `getTrackMetadata`, `getTrackChart`, `submitRun`, `getLeaderboard`), parser RFC 7807 `ProblemDetail`, leitura de headers `X-Cache` / `X-RateLimit-*` / `Retry-After` e validação de `playerTag`; criar `web/js/demo-catalog.js` + modal Vitral Gótico de seleção de faixas acionado por **`PLAY DEMO`** (listando as 4–5 faixas CC0 com BPM, duração, seções, licença `CC0` e melhor score local/online); evoluir `web/js/main.js` para troca limpa de faixas em modo `FULL_TRACK` (`loop: false`), `audioEngine.setOnEnded(() => ResonantiaBridge.notifyAudioEnded())` e gestor central de foco de modais (`activeModalCount`) protegendo inputs HTML contra captura da Godot; adicionar testes automatizados em `web/tests/` executados via Docker `node:22-alpine` (`node --test`) e bloquear `/tests/` em `web/nginx.conf` e `web/Dockerfile`.
-  - *Validação:* `docker run --rm -v "${PWD}/web:/web:ro" node:22-alpine node --test /web/tests/*.test.mjs` (100% PASS) + `docker compose up -d --build web` servindo catálogo e bloqueando `/tests/` com `404`.
+  - *Validação:* `node --test /web/tests/*.test.mjs` em `node:22-alpine` (**11/11 PASS**, `143 ms`) + `run_all_tests.gd` (**36/36 PASS**) + `nginx.conf`/`Dockerfile` bloqueando `/tests/` com `404`.
   - *Participação do autor:* Nenhuma (validado no Checkpoint #1).
   - *Estimativa:* 1h 45m
 

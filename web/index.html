@@ -59,9 +59,9 @@
             <button
               id="btn-upload-track"
               type="button"
-              class="gothic-btn gothic-btn-muted"
+              class="gothic-btn gothic-btn-secondary"
               disabled
-              title="Disponível na Sprint 7 (Upload MP3/WAV/OGG + Fila Redis E2E)"
+              title="Envie qualquer MP3, WAV ou OGG para análise PyTorch CPU + fila Redis"
             >
               <span class="btn-diamond btn-diamond-left" aria-hidden="true"></span>
               <span class="btn-label">UPLOAD TRACK</span>
@@ -136,7 +136,8 @@
 
           <section class="telemetry-bar" aria-label="Telemetria em tempo real da arena">
             <div class="telemetry-left">
-              <span id="telemetry-track" class="telemetry-track">SPIKE CATHEDRAL 120 BPM</span>
+              <span id="telemetry-track" class="telemetry-track">BATTLE THEME • CC0</span>
+              <span id="telemetry-cache-badge" class="telemetry-cache-badge is-hidden"></span>
             </div>
 
             <div class="telemetry-center">
@@ -169,6 +170,34 @@
           </section>
         </main>
       </div>
+    </div>
+  </div>
+
+  <!-- Modal Seletor de Demos CC0 (Sprint 7 / Card #3) -->
+  <div
+    id="demo-catalog-modal"
+    class="calib-modal-backdrop is-hidden"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="demo-catalog-title"
+    aria-hidden="true"
+  >
+    <div class="calib-modal-card modal-card-wide">
+      <header class="calib-modal-header">
+        <div>
+          <p class="calib-kicker">RESONANTIA TCN v1 // CC0 1.0 PUBLIC DOMAIN</p>
+          <h2 id="demo-catalog-title" class="calib-title">SELECT DEMO TRACK</h2>
+        </div>
+        <button id="btn-demo-close" type="button" class="calib-close-btn" aria-label="Fechar seletor de demos">
+          &times;
+        </button>
+      </header>
+
+      <div id="demo-catalog-mode-note" class="calib-gamepad-badge" data-online="false">
+        STATIC DEMO // 100% JOGÁVEL OFFLINE • 5 FAIXAS CC0 ANALISADAS PELA TCN
+      </div>
+
+      <div id="demo-catalog-list" class="demo-catalog-list" role="list"></div>
     </div>
   </div>
 
