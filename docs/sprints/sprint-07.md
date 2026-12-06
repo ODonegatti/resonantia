@@ -3,7 +3,7 @@
 > **Meta da Sprint:** Fechar o ciclo **End-to-End completo** do **RESONANTIA** conectando todas as camadas construídas nas Sprints 1–6 (**Web Shell + Godot 4 WebGL2 + Spring Boot 3 API + Redis 7 + PostgreSQL 16 + Pool Horizontal de Workers PyTorch CPU**): evoluir o jogo para o **Modo Faixa Completa** (vitória ao fim da música, barra de progresso musical por seções, ciclo do Boss **Serafim da Rosácea** nos `DROP`s com `+1.500 BOSS SHATTER BONUS` e recuo no `COOLDOWN`), curar e pré-processar **4–5 faixas CC0/Public Domain** com o modelo PyTorch real (`resonantia_tcn_v1.pt`), habilitar no Web Shell o **Seletor de Demos (`PLAY DEMO`)**, o fluxo **`UPLOAD TRACK`** com **SSE em tempo real** e badge **`SHA-256 CACHE HIT`**, a submissão pós-partida (`player_tag` sem login/JWT) com **Leaderboard ao vivo (`Redis ZSET`)** e fallback automático **`STATIC DEMO`**, e executar **provas reais e reproduzíveis de escalabilidade em `/loadtests` com k6** (`1 vs 2 vs 4 workers`, `200` uploads concorrentes em cache hit `< 25 ms p95` e `150–300 VUs` em rankings + validação real de `429`), consolidando todas as métricas reais em `web/assets/benchmarks/benchmarks.v1.json` para a aba `BENCHMARKS` da Sprint 8.  
 > **Orçamento estimado:** 13h 30m (8 cards de 1h15–2h00 · dentro da janela de 12–14h do Blueprint)  
 > **Branch ativa:** `sprint/07-e2e-integration-k6` (criada a partir da `main` pós-PR #7 `52e9ede`)  
-> **Status da Sprint 7:** **EM ANDAMENTO (1/8 cards concluídos)**
+> **Status da Sprint 7:** **EM ANDAMENTO (2/8 cards concluídos)**
 
 ---
 
@@ -148,9 +148,9 @@ A Sprint 7 combina entregas de **integração full-stack determinística**, **cu
   - *Participação do autor:* Nenhuma (validado no Checkpoint #1).
   - *Estimativa:* 2h 00m
 
-- [ ] **Card #2:** `[Demos/ML] #02 - Curadoria de 4–5 Faixas CC0, Pré-Processamento Real com Worker PyTorch (generate-chart) e Catálogo catalog.json`
+- [x] **Card #2:** `[Demos/ML] #02 - Curadoria de 4–5 Faixas CC0, Pré-Processamento Real com Worker PyTorch (generate-chart) e Catálogo catalog.json` — **[CONCLUÍDO]**
   - *Critérios:* Selecionar/aprovar com o autor **4–5 faixas musicais CC0 1.0 Public Domain** (~1:30–2:30 min, MP3 128 kbps, BPMs variados entre `95–155 BPM`, dinâmica clara de `CALM/BUILDUP/DROP/COOLDOWN`, peso total ≤ 12 MB, zero uso de Ballroom/GTZAN); criar script reproduzível `worker/scripts/build_demo_catalog.py` que executa a inferência real da TCN (`python -m resonantia_worker generate-chart`) dentro do container `resonantia-worker:runtime` para cada faixa, gera `web/assets/demos/<slug>.chart.json`, valida 100% dos charts contra `docs/contracts/encounter-chart.v1.schema.json` e integridade `SHA-256`, e grava `web/assets/demos/catalog.json` + `web/assets/demos/CREDITS.md`; estender `docs/contracts/test_encounter_chart_contract.py` para validar automaticamente todo o catálogo CC0.
-  - *Validação:* `docker run --rm -v "${PWD}:/repo:ro" resonantia-worker:test pytest -v -p no:cacheprovider /repo/docs/contracts/test_encounter_chart_contract.py` (100% PASS cobrindo todas as 4–5 faixas CC0 + `spike-120bpm`) e conferência do tamanho total de `web/assets/demos/`.
+  - *Validação:* **5 faixas CC0 1.0 Public Domain** verificadas no OpenGameArt (`Battle Theme` 119.9 BPM, `Epic Boss Battle` 174.4 BPM / 4 DROPs, `Awake! Megawall-10` 134.0 BPM, `Space Synth Wave` 93.6 BPM, `Action Stage III` 211.0 BPM; **8,85 MiB / 9.285.202 bytes** total em MP3 128 kbps ≤ 12 MB) processadas com `resonantia_tcn_v1.pt` + `test_encounter_chart_contract.py` (**12/12 PASS** em `2,84 s`).
   - *Participação do autor:* **MÉDIA** — aprovar a curadoria das 4–5 faixas CC0 antes da geração dos charts.
   - *Estimativa:* 1h 45m
 

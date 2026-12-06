@@ -219,3 +219,60 @@ def test_real_tcn_generated_chart_conforms_to_official_contract(
     validator = Draft202012Validator(schema, format_checker=jsonschema.FormatChecker())
     errors = sorted(validator.iter_errors(chart), key=lambda err: list(err.path))
     assert errors == [], f"Erros de contrato no chart real da TCN: {[e.message for e in errors]}"
+
+
+def test_cc0_demo_catalog_and_all_precomputed_charts_conform_to_contract(
+    schema: dict[str, Any],
+) -> None:
+    import hashlib
+
+    demos_dir = REPO_ROOT / "web" / "assets" / "demos"
+    catalog_path = demos_dir / "catalog.json"
+    assert catalog_path.is_file(), "web/assets/demos/catalog.json deve existir"
+
+    catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
+    assert catalog["schema_version"] == "1.0"
+    tracks = catalog.get("tracks", [])
+    assert 4 <= len(tracks) <= 5, f"Blueprint exige 4-5 faixas CC0 (obtido {len(tracks)})"
+
+    validator = Draft202012Validator(schema, format_checker=jsonschema.FormatChecker())
+    total_mp3_bytes = 0
+    seen_sha: set[str] = set()
+
+    for entry in tracks:
+        assert entry["license"] == "CC0-1.0"
+        audio_path = demos_dir / Path(entry["audio_url"]).name
+        chart_path = demos_dir / Path(entry["chart_url"]).name
+        assert audio_path.is_file(), f"Áudio CC0 ausente: {audio_path}"
+        assert chart_path.is_file(), f"Chart CC0 ausente: {chart_path}"
+
+        mp3_bytes = audio_path.read_bytes()
+        total_mp3_bytes += len(mp3_bytes)
+        actual_sha = hashlib.sha256(mp3_bytes).hexdigest()
+        assert actual_sha == entry["sha256"], f"SHA-256 divergente para {entry['id']}"
+        assert actual_sha not in seen_sha, f"Faixa duplicada no catálogo: {entry['id']}"
+        seen_sha.add(actual_sha)
+
+        chart = json.loads(chart_path.read_text(encoding="utf-8"))
+        errors = sorted(validator.iter_errors(chart), key=lambda err: list(err.path))
+        assert errors == [], f"Erros de schema em {chart_path.name}: {[e.message for e in errors]}"
+
+        assert chart["track"]["sha256"] == actual_sha
+        assert chart["analysis"]["seed"] == seed_from_sha256(actual_sha)
+        assert float(chart["track"]["duration_sec"]) > 20.5
+        assert len(chart["beats"]) >= 32
+        assert len(chart["sections"]) >= 1
+        assert len(chart["events"]) >= 10
+
+        sections = chart["sections"]
+        assert sections[0]["start_sec"] == pytest.approx(0.0)
+        assert sections[-1]["end_sec"] == pytest.approx(float(chart["track"]["duration_sec"]))
+        for prev, curr in zip(sections[:-1], sections[1:], strict=True):
+            assert prev["end_sec"] == pytest.approx(curr["start_sec"])
+
+        event_times = [float(evt["time_sec"]) for evt in chart["events"]]
+        assert event_times == sorted(event_times)
+        for evt in chart["events"]:
+            assert float(evt["time_sec"]) - float(evt["telegraph_sec"]) >= 0.0
+
+    assert total_mp3_bytes <= 12 * 1024 * 1024, f"Catálogo CC0 excedeu orçamento de 12 MB ({total_mp3_bytes} B)"
