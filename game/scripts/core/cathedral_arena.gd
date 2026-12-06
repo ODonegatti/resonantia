@@ -48,6 +48,7 @@ var geometry: ArenaGeometry = ArenaGeometry.new()
 var active_shards: Array[ShardEnemy] = []
 var active_prismas: Array[PrismaEnemy] = []
 var active_projectiles: Array[PrismProjectile] = []
+var active_boss: SeraphBoss = null
 
 var _current_accent_color: Color = COLOR_CALM
 var _display_accent_color: Color = COLOR_CALM
@@ -120,6 +121,8 @@ func _ready() -> void:
 			encounter_director.enemy_attack_requested.connect(_on_director_enemy_attack_requested)
 		if not encounter_director.onset_triggered.is_connected(_on_director_onset_triggered):
 			encounter_director.onset_triggered.connect(_on_director_onset_triggered)
+		if not encounter_director.boss_phase_requested.is_connected(_on_director_boss_phase_requested):
+			encounter_director.boss_phase_requested.connect(_on_director_boss_phase_requested)
 
 	if rhythm_judge != null:
 		rhythm_judge.bind_clock(rhythm_clock)
@@ -487,10 +490,10 @@ func get_telemetry_snapshot() -> Dictionary:
 		"enemies_defeated": rhythm_judge.enemies_defeated if rhythm_judge != null else 0,
 		"active_enemies": get_active_enemy_count(),
 		"director_triggered_events": encounter_director.triggered_count if encounter_director != null else 0,
-		"boss_active": false,
-		"boss_hp": 0,
-		"boss_max_hp": 1000,
-		"boss_phase": "CALM",
+		"boss_active": active_boss != null and is_instance_valid(active_boss) and not active_boss.is_dead,
+		"boss_hp": active_boss.current_hp if (active_boss != null and is_instance_valid(active_boss) and not active_boss.is_dead) else 0,
+		"boss_max_hp": SeraphBoss.MAX_HP,
+		"boss_phase": active_boss.get_phase_label() if (active_boss != null and is_instance_valid(active_boss) and not active_boss.is_dead) else "CALM",
 		"beats_received": _beats_received_count,
 		"beats_total": beats_total,
 		"sections_total": sections_total,
@@ -528,12 +531,16 @@ func _on_beat_triggered(
 	for prisma: PrismaEnemy in active_prismas:
 		if is_instance_valid(prisma) and not prisma.is_dead:
 			prisma.on_beat(beat_in_bar, strength, beat_interval, k_pos)
+	if active_boss != null and is_instance_valid(active_boss) and not active_boss.is_dead:
+		active_boss.on_beat(beat_in_bar, strength, beat_interval, k_pos)
 	if web_bridge != null:
 		web_bridge.push_telemetry()
 
 
 func _on_section_changed(section_type: String, _intensity: float) -> void:
 	_current_accent_color = _color_for_section(section_type)
+	if active_boss != null and is_instance_valid(active_boss) and not active_boss.is_dead:
+		active_boss.set_music_section(section_type)
 	if web_bridge != null:
 		web_bridge.push_telemetry()
 
@@ -560,7 +567,13 @@ func _on_director_event_triggered(evt: Dictionary) -> void:
 func _on_arena_pulse_resolved(outcome: String, _origin_logical: Vector2) -> void:
 	if beat_guide_overlay == null or knight == null:
 		return
-	if outcome == "DODGED":
+	if outcome == "PERFECT_PARRY":
+		if active_boss != null and is_instance_valid(active_boss) and not active_boss.is_dead:
+			if vitral_shatter_fx != null:
+				vitral_shatter_fx.spawn_parry_counter_beam(knight.position + Vector2(0.0, -26.0), active_boss.position + Vector2(0.0, -20.0), PrismaticKnight.COLOR_CYAN)
+			active_boss.apply_damage(SeraphBoss.PARRY_COUNTER_DAMAGE, RhythmJudge.GRADE_PERFECT, true)
+			beat_guide_overlay.spawn_judgment_popup(active_boss.position, RhythmJudge.GRADE_PERFECT, "ON", 0.0, "COUNTER +%d" % SeraphBoss.PARRY_COUNTER_DAMAGE)
+	elif outcome == "DODGED":
 		beat_guide_overlay.spawn_judgment_popup(knight.position, RhythmJudge.GRADE_PERFECT, "ON", 0.0, "PULSE DODGE!")
 	elif outcome == "HIT":
 		add_camera_shake(0.24)
@@ -850,6 +863,7 @@ func _sync_visuals(delta: float) -> void:
 					"color": COLOR_BUILDUP,
 					"bounce": 0.80 if prisma.ai_state == PrismaEnemy.AiState.CHARGE_ONSET else 0.52,
 				})
+		var boss_alive: bool = active_boss != null and is_instance_valid(active_boss) and not active_boss.is_dead
 		lighting_rig.apply_lighting_state({
 			"elapsed_sec": active_time,
 			"pulse": active_pulse,
@@ -861,7 +875,9 @@ func _sync_visuals(delta: float) -> void:
 			"crystal_pos": crystal_screen,
 			"crystal_energy": 0.85 if crystal_active else 0.06,
 			"crystal_color": CathedralLightingRig.COL_CRYSTAL_LIGHT.lerp(_display_accent_color, 0.35),
-			"feature_energy": 0.0,
+			"feature_pos": active_boss.position if boss_alive else ROSACEA_BASE_POS,
+			"feature_energy": (1.40 if rhythm_clock.current_section_type == "DROP" else 0.95) if boss_alive else 0.0,
+			"feature_color": active_boss.get_glow_color() if boss_alive else _display_accent_color,
 			"casters": casters,
 		})
 
@@ -957,6 +973,26 @@ func spawn_prism_projectile(
 	return proj
 
 
+func spawn_seraph_boss() -> SeraphBoss:
+	if combat_layer == null:
+		return null
+	if active_boss != null and is_instance_valid(active_boss) and not active_boss.is_dead:
+		active_boss.set_music_section(rhythm_clock.current_section_type if rhythm_clock != null else "DROP")
+		return active_boss
+	var boss: SeraphBoss = SeraphBoss.new()
+	boss.name = "SeraphBoss"
+	combat_layer.add_child(boss)
+	var beat_iv: float = rhythm_clock.chart.get_beat_interval_sec() if (rhythm_clock != null and rhythm_clock.chart != null) else 0.50
+	var sec_t: String = rhythm_clock.current_section_type if rhythm_clock != null else "DROP"
+	boss.setup(geometry, vitral_shatter_fx, lighting_rig, beat_iv, sec_t)
+	boss.boss_bolt_fired.connect(_on_boss_bolt_fired)
+	boss.boss_pulse_requested.connect(_on_boss_pulse_requested)
+	boss.boss_beam_hit_player.connect(_on_boss_beam_hit_player)
+	boss.boss_shattered.connect(_on_enemy_shattered)
+	active_boss = boss
+	return boss
+
+
 func clear_active_enemies() -> void:
 	for shard: ShardEnemy in active_shards:
 		if is_instance_valid(shard):
@@ -979,6 +1015,12 @@ func clear_active_enemies() -> void:
 			proj.free()
 	active_projectiles.clear()
 
+	if active_boss != null and is_instance_valid(active_boss):
+		if active_boss.get_parent() != null:
+			active_boss.get_parent().remove_child(active_boss)
+		active_boss.free()
+	active_boss = null
+
 
 func get_active_enemy_count() -> int:
 	var count: int = 0
@@ -988,6 +1030,8 @@ func get_active_enemy_count() -> int:
 	for prisma: PrismaEnemy in active_prismas:
 		if is_instance_valid(prisma) and not prisma.is_dead:
 			count += 1
+	if active_boss != null and is_instance_valid(active_boss) and not active_boss.is_dead:
+		count += 1
 	return count
 
 
@@ -1026,6 +1070,16 @@ func _step_active_enemies(delta: float) -> void:
 			prisma.step_enemy(delta, knight)
 		pidx -= 1
 
+	if active_boss != null:
+		if not is_instance_valid(active_boss) or active_boss.is_dead:
+			if is_instance_valid(active_boss):
+				if active_boss.get_parent() != null:
+					active_boss.get_parent().remove_child(active_boss)
+				active_boss.free()
+			active_boss = null
+		else:
+			active_boss.step_boss(delta, knight)
+
 	_step_active_projectiles(delta)
 
 
@@ -1055,6 +1109,16 @@ func _step_active_projectiles(delta: float) -> void:
 
 
 func _check_reflected_projectile_hits(proj: PrismProjectile) -> void:
+	if active_boss != null and is_instance_valid(active_boss) and not active_boss.is_dead:
+		if proj.logical_pos.distance_to(active_boss.logical_pos) <= PrismProjectile.HIT_RADIUS + SeraphBoss.HIT_RADIUS:
+			proj.is_expired = true
+			active_boss.apply_damage(proj.damage_on_reflect, RhythmJudge.GRADE_PERFECT, true)
+			if combat_vfx != null:
+				combat_vfx.spawn_impact_star(active_boss.position + Vector2(0.0, -24.0), RhythmJudge.COLOR_PERFECT, 38.0, false)
+			if beat_guide_overlay != null:
+				beat_guide_overlay.spawn_judgment_popup(active_boss.position, RhythmJudge.GRADE_PERFECT, "ON", 0.0, "REFLECT +%d" % proj.damage_on_reflect)
+			return
+
 	for prisma: PrismaEnemy in active_prismas:
 		if is_instance_valid(prisma) and not prisma.is_dead:
 			if proj.logical_pos.distance_to(prisma.logical_pos) <= PrismProjectile.HIT_RADIUS + PrismaEnemy.HIT_RADIUS:
@@ -1103,6 +1167,12 @@ func _apply_knight_attack_to_enemies(
 			hit_any = true
 			_reward_enemy_hit(prisma.position, grade, int(res_p.get("damage", 0)), int(res_p.get("bonus_score", 0)))
 
+	if active_boss != null and is_instance_valid(active_boss) and not active_boss.is_dead:
+		var res_b: Dictionary = active_boss.try_receive_attack(origin_logical, aim_dir, reach_px, half_arc_rad, judgment)
+		if bool(res_b.get("hit", false)):
+			hit_any = true
+			_reward_enemy_hit(active_boss.position, grade, int(res_b.get("damage", 0)), int(res_b.get("bonus_score", 0)))
+
 	if hit_any:
 		if knight != null and knight.combat_sfx != null:
 			knight.combat_sfx.play_crystal_hit(grade)
@@ -1148,6 +1218,34 @@ func _on_director_enemy_attack_requested(enemy_type: String, _logical_pos: Vecto
 		for prisma: PrismaEnemy in active_prismas:
 			if is_instance_valid(prisma) and not prisma.is_dead and prisma.request_onset_charge(knight.logical_pos):
 				break
+	elif enemy_type == SeraphBoss.ENEMY_TYPE:
+		if active_boss != null and is_instance_valid(active_boss) and not active_boss.is_dead:
+			active_boss.request_pattern_attack(knight.logical_pos)
+
+
+func _on_director_boss_phase_requested(_evt: Dictionary) -> void:
+	var boss: SeraphBoss = spawn_seraph_boss()
+	if boss != null and beat_guide_overlay != null:
+		beat_guide_overlay.spawn_judgment_popup(Vector2(640.0, 240.0), RhythmJudge.GRADE_OFF_BEAT, "ON", 0.0, "SERAFIM DA ROSACEA!")
+
+
+func _on_boss_bolt_fired(boss: SeraphBoss, start_logical: Vector2, dir_logical: Vector2) -> void:
+	spawn_prism_projectile(start_logical, dir_logical, SeraphBoss.BOLT_SPEED_PX, SeraphBoss.BOLT_DAMAGE, COLOR_DROP, SeraphBoss.ENEMY_TYPE, boss)
+
+
+func _on_boss_pulse_requested(_boss: SeraphBoss, origin_logical: Vector2, intensity: float) -> void:
+	if encounter_director != null:
+		encounter_director.spawn_arena_pulse(origin_logical, "BASS", intensity)
+	if knight != null and knight.combat_sfx != null:
+		knight.combat_sfx.play_arena_pulse()
+
+
+func _on_boss_beam_hit_player(_boss: SeraphBoss, outcome: String) -> void:
+	if beat_guide_overlay == null or knight == null:
+		return
+	if outcome == "HIT":
+		add_camera_shake(0.32)
+		beat_guide_overlay.spawn_judgment_popup(knight.position, RhythmJudge.GRADE_OFF_BEAT, "ON", 0.0, "SOLAR -%d HP" % SeraphBoss.BEAM_DAMAGE)
 
 
 func _on_director_onset_triggered(onset: Dictionary) -> void:
