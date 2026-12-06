@@ -12,14 +12,17 @@ const COLOR_DROP: Color = Color(0.957, 0.247, 0.369, 1.0)      # #F43F5E Rubi
 const COLOR_COOLDOWN: Color = Color(0.0, 0.898, 1.0, 1.0)      # #00E5FF Ciano
 
 const CAMERA_BASE_POS: Vector2 = Vector2(640.0, 360.0)
+const ROSACEA_BASE_POS: Vector2 = Vector2(640.0, 206.0)
 const MAX_SHAKE_PX: float = 16.0
 const SHAKE_DECAY_RATE: float = 14.0
 
 @export var auto_start_audio: bool = true
 
 @onready var background_rect: ColorRect = $Background as ColorRect
+@onready var backdrop_nave: CathedralBackdropLayer = $CathedralBackdropLayer as CathedralBackdropLayer
 @onready var backdrop_rosacea: VitralPolygon = $BackdropRosacea as VitralPolygon
 @onready var god_rays_rect: ColorRect = $GodRays as ColorRect
+@onready var abyss_mist_rect: ColorRect = $AbyssMist as ColorRect
 @onready var arena_floor: ArenaFloor = $ArenaFloor as ArenaFloor
 @onready var combat_layer: Node2D = $CombatLayer as Node2D
 @onready var training_crystal: TrainingCrystal = $CombatLayer/TrainingCrystal as TrainingCrystal
@@ -62,12 +65,14 @@ func _ready() -> void:
 		arena_floor.rebuild_geometry()
 
 	if backdrop_rosacea != null:
-		backdrop_rosacea.base_radius = 248.0
-		backdrop_rosacea.sides = 24
-		backdrop_rosacea.vitral_opacity = 0.58
+		backdrop_rosacea.position = ROSACEA_BASE_POS
+		backdrop_rosacea.base_radius = 252.0
+		backdrop_rosacea.sides = 32
+		backdrop_rosacea.vitral_opacity = 0.72
 		backdrop_rosacea.show_outer_shockwave = false
-		backdrop_rosacea.max_pulse_scale_delta = 0.07
-		backdrop_rosacea.rotation_speed_rad = 0.08
+		backdrop_rosacea.equalizer_mode = true
+		backdrop_rosacea.max_pulse_scale_delta = 0.015
+		backdrop_rosacea.rotation_speed_rad = 0.0
 		backdrop_rosacea.rebuild_geometry()
 
 	if arena_camera != null:
@@ -296,8 +301,11 @@ func set_training_crystal_enabled(enabled: bool) -> bool:
 func set_player_focus_logical(logical_pos: Vector2, glow_strength: float = 0.55) -> void:
 	_player_focus_logical = geometry.clamp_logical(logical_pos)
 	_player_glow_strength = clampf(glow_strength, 0.0, 1.5)
+	var focus_norm: Vector2 = geometry.logical_to_norm(_player_focus_logical)
+	if backdrop_nave != null:
+		backdrop_nave.set_focus_norm(focus_norm)
 	if parallax_layer != null:
-		parallax_layer.set_focus_norm(geometry.logical_to_norm(_player_focus_logical))
+		parallax_layer.set_focus_norm(focus_norm)
 
 
 func add_camera_shake(amount: float) -> void:
@@ -614,8 +622,18 @@ func _sync_visuals(delta: float) -> void:
 		active_pulse = 0.09 + 0.06 * (0.5 + 0.5 * sin(_standby_time_sec * 1.8))
 		active_time = _standby_time_sec
 
+	if backdrop_nave != null:
+		backdrop_nave.apply_state(
+			active_pulse,
+			section_intensity,
+			_display_accent_color,
+			delta
+		)
+
 	if backdrop_rosacea != null:
-		backdrop_rosacea.vitral_opacity = clampf(0.46 + 0.24 * section_intensity + 0.14 * active_pulse, 0.38, 0.86)
+		if backdrop_nave != null:
+			backdrop_rosacea.position = ROSACEA_BASE_POS + backdrop_nave.get_mid_parallax_offset()
+		backdrop_rosacea.vitral_opacity = clampf(0.58 + 0.22 * section_intensity + 0.14 * active_pulse, 0.48, 0.90)
 		backdrop_rosacea.apply_beat_state(
 			active_pulse,
 			rhythm_clock.beat_phase,
@@ -634,6 +652,13 @@ func _sync_visuals(delta: float) -> void:
 		ray_mat.set_shader_parameter("u_section_intensity", section_intensity)
 		ray_mat.set_shader_parameter("u_time", active_time)
 		ray_mat.set_shader_parameter("u_accent_color", _display_accent_color)
+
+	if abyss_mist_rect != null and abyss_mist_rect.material is ShaderMaterial:
+		var mist_mat: ShaderMaterial = abyss_mist_rect.material as ShaderMaterial
+		mist_mat.set_shader_parameter("u_time", active_time)
+		mist_mat.set_shader_parameter("u_pulse", active_pulse)
+		mist_mat.set_shader_parameter("u_section_intensity", section_intensity)
+		mist_mat.set_shader_parameter("u_accent_color", _display_accent_color)
 
 	if arena_floor != null:
 		arena_floor.apply_beat_state(

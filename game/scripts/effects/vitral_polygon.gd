@@ -9,6 +9,7 @@ extends Polygon2D
 @export var rotation_speed_rad: float = 0.16
 @export var vitral_opacity: float = 1.0
 @export var show_outer_shockwave: bool = true
+@export var equalizer_mode: bool = false
 
 var _current_pulse: float = 0.0
 var _current_beat_phase: float = 0.0
@@ -67,6 +68,7 @@ func apply_beat_state(
 		shader_mat.set_shader_parameter("u_accent_color", _current_accent)
 		shader_mat.set_shader_parameter("u_time", elapsed_sec)
 		shader_mat.set_shader_parameter("u_opacity", clampf(vitral_opacity, 0.0, 1.0))
+		shader_mat.set_shader_parameter("u_equalizer_mode", 1.0 if equalizer_mode else 0.0)
 
 	queue_redraw()
 

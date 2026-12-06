@@ -2,17 +2,24 @@ class_name ArenaFloor
 extends Node2D
 
 ## Piso circular de vitral gotico em perspectiva Hibrida Top-Down 3/4 (escala Y = 0.82).
-## Renderiza o pedestal cilindrico de pedra, o mosaico procedural de vitral (arena_floor_vitral.gdshader)
-## e o anel externo luminoso sincronizado ao RhythmClock.
+## Evolucao do Passe de Arte (Hades + Curse of the Dead Gods + Transistor):
+## - Pedestal cilindrico espesso com blocos individuais de cantaria chanfrada e tinta preta dura
+## - Nichos ogivais esculpidos na parede frontal do pedestal
+## - 8 marcos cardeais de latao (bussola / mostrador musical) gravados na borda da arena
+## - Shader arena_floor_vitral.gdshader com paineis individuais reativos sob o Orfeu.
 
-const COLOR_STONE_SIDE: Color = Color(0.068, 0.070, 0.105, 0.98)
-const COLOR_STONE_SHADOW: Color = Color(0.020, 0.020, 0.036, 0.88)
-const COLOR_LEAD: Color = Color(0.071, 0.071, 0.102, 0.96)
-const COLOR_BRASS: Color = Color(0.851, 0.643, 0.255, 0.72)
+const COLOR_INK: Color = Color(0.024, 0.024, 0.044, 0.99)
+const COLOR_STONE_DARK: Color = Color(0.062, 0.066, 0.102, 0.99)
+const COLOR_STONE_MID: Color = Color(0.105, 0.112, 0.165, 0.99)
+const COLOR_STONE_LIT: Color = Color(0.165, 0.178, 0.252, 0.98)
+const COLOR_STONE_SHADOW: Color = Color(0.012, 0.012, 0.026, 0.86)
+const COLOR_BRASS: Color = Color(0.851, 0.643, 0.255, 0.92)
+const COLOR_BRASS_HI: Color = Color(0.961, 0.824, 0.490, 0.95)
+const COLOR_CYAN: Color = Color(0.0, 0.898, 1.0, 1.0)
 
 @export var arena_radius: float = ArenaGeometry.DEFAULT_RADIUS
 @export var y_scale: float = ArenaGeometry.DEFAULT_Y_SCALE
-@export var pedestal_depth_px: float = 24.0
+@export var pedestal_depth_px: float = 34.0
 @export var segments: int = 64
 
 var _floor_polygon: Polygon2D = null
@@ -52,7 +59,7 @@ func rebuild_geometry() -> void:
 		uvs[i] = Vector2(0.5 + c * 0.5, 0.5 + s * 0.5)
 		_outer_points[i] = pt
 		_pedestal_points[i] = pt + Vector2(0.0, pedestal_depth_px)
-		_shadow_points[i] = Vector2(c * (arena_radius + 18.0), s * (arena_radius + 18.0) * y_scale) + Vector2(0.0, pedestal_depth_px + 10.0)
+		_shadow_points[i] = Vector2(c * (arena_radius + 26.0), s * (arena_radius + 26.0) * y_scale) + Vector2(0.0, pedestal_depth_px + 14.0)
 	_outer_points[count] = _outer_points[0]
 
 	_floor_polygon.polygon = vertices
@@ -101,53 +108,117 @@ func get_floor_polygon() -> Polygon2D:
 	return _floor_polygon
 
 
+func get_cardinal_marker_count() -> int:
+	return 8
+
+
 func _draw() -> void:
 	if _outer_points.size() < 3:
 		return
 
-	# Sombra projetada da plataforma na nevoa abissal
+	# 1. Sombra abissal projetada pela plataforma suspensa
 	draw_colored_polygon(_shadow_points, COLOR_STONE_SHADOW)
 
-	# Aura prismatica sutil abaixo da borda da arena
-	var aura_color: Color = Color(
-		_current_accent.r,
-		_current_accent.g,
-		_current_accent.b,
-		0.08 + 0.13 * _current_pulse + 0.05 * _current_section_intensity
-	)
-	draw_colored_polygon(_pedestal_points, COLOR_STONE_SIDE)
-
-	# Lateral esculpida do pedestal (faixa frontal de pedra em 3/4)
+	# 2. Pedestal de cantaria esculpida 3/4 (parede frontal segmentada em blocos chanfrados)
 	var half_count: int = int(segments / 2)
-	var skirt_pts: PackedVector2Array = PackedVector2Array()
-	for i: int in range(0, half_count + 1):
-		skirt_pts.append(_outer_points[i])
-	for i: int in range(half_count, -1, -1):
-		skirt_pts.append(_pedestal_points[i % segments])
-	if skirt_pts.size() >= 4:
-		draw_colored_polygon(skirt_pts, COLOR_STONE_SIDE)
+	var block_stride: int = 2
+	for i: int in range(0, half_count, block_stride):
+		var next_i: int = mini(i + block_stride, half_count)
+		var tl: Vector2 = _outer_points[i]
+		var tr: Vector2 = _outer_points[next_i]
+		var br: Vector2 = _pedestal_points[next_i % segments]
+		var bl: Vector2 = _pedestal_points[i % segments]
 
-	# Frisos verticais sutis de pedra no pedestal frontal
-	for i: int in range(2, half_count, 3):
-		var top_p: Vector2 = _outer_points[i]
-		var bot_p: Vector2 = _pedestal_points[i]
-		draw_line(top_p, bot_p, COLOR_LEAD, 2.0, true)
+		# Iluminacao 3D dura ao longo do cilindro (frente mais iluminada, laterais em sombra)
+		var norm_angle: float = float(i) / float(maxi(1, half_count))
+		var front_lit: float = sin(norm_angle * PI)
+		var block_col: Color = COLOR_STONE_DARK
+		if front_lit > 0.72:
+			block_col = COLOR_STONE_LIT if ((i / block_stride) % 2 == 0) else COLOR_STONE_MID
+		elif front_lit > 0.32:
+			block_col = COLOR_STONE_MID if ((i / block_stride) % 2 == 0) else COLOR_STONE_DARK
 
-	# Borda inferior do pedestal em chumbo e brilho sutil da secao
+		var quad: PackedVector2Array = PackedVector2Array([tl, tr, br, bl])
+		draw_colored_polygon(quad, block_col)
+
+		# Faixa de sombra sob a cornija superior
+		var cornice_shadow: PackedVector2Array = PackedVector2Array([
+			tl, tr, tr + Vector2(0.0, 7.0), tl + Vector2(0.0, 7.0)
+		])
+		draw_colored_polygon(cornice_shadow, COLOR_INK)
+
+		# Nicho ogival gotico esculpido a cada 2 blocos frontais
+		if front_lit > 0.22 and ((i / block_stride) % 2 == 1):
+			var mid_top: Vector2 = tl.lerp(tr, 0.5) + Vector2(0.0, 10.0)
+			var mid_bot: Vector2 = bl.lerp(br, 0.5) + Vector2(0.0, -4.0)
+			var niche_w: float = tl.distance_to(tr) * 0.28
+			var niche: PackedVector2Array = PackedVector2Array([
+				mid_top,
+				mid_top + Vector2(niche_w, 6.0),
+				mid_bot + Vector2(niche_w, 0.0),
+				mid_bot + Vector2(-niche_w, 0.0),
+				mid_top + Vector2(-niche_w, 6.0),
+			])
+			draw_colored_polygon(niche, COLOR_INK)
+			# Micro-brilho da secao no fundo do nicho
+			draw_line(
+				mid_top + Vector2(0.0, 5.0),
+				mid_bot + Vector2(0.0, -3.0),
+				Color(_current_accent.r, _current_accent.g, _current_accent.b, 0.25 + 0.35 * _current_pulse),
+				1.6,
+				true
+			)
+
+		# Junta dura de tinta preta entre blocos
+		draw_line(tl, bl, COLOR_INK, 2.2, true)
+		draw_line(tr, br, COLOR_INK, 2.2, true)
+
+	# 3. Cornija inferior + friso de latao + aura contida sob o pedestal
 	var bot_arc: PackedVector2Array = PackedVector2Array()
 	for i: int in range(0, half_count + 1):
 		bot_arc.append(_pedestal_points[i % segments])
-	draw_polyline(bot_arc, COLOR_LEAD, 3.5, true)
-	draw_polyline(bot_arc, aura_color, 5.0, true)
+	var aura_col: Color = Color(
+		_current_accent.r,
+		_current_accent.g,
+		_current_accent.b,
+		0.14 + 0.18 * _current_pulse + 0.08 * _current_section_intensity
+	)
+	draw_polyline(bot_arc, aura_col, 7.0, true)
+	draw_polyline(bot_arc, COLOR_INK, 4.0, true)
+	draw_polyline(bot_arc, Color(COLOR_BRASS.r, COLOR_BRASS.g, COLOR_BRASS.b, 0.45 + 0.28 * _current_pulse), 1.5, true)
 
-	# Contorno externo de chumbo + latao na borda do piso
-	draw_polyline(_outer_points, COLOR_LEAD, 6.0, true)
-	var rim_brass: Color = Color(COLOR_BRASS.r, COLOR_BRASS.g, COLOR_BRASS.b, 0.45 + 0.35 * _current_pulse)
+	# 4. Contorno externo de tinta dura + filete de latao na borda do piso
+	draw_polyline(_outer_points, COLOR_INK, 6.5, true)
+	var rim_brass: Color = Color(COLOR_BRASS_HI.r, COLOR_BRASS_HI.g, COLOR_BRASS_HI.b, 0.55 + 0.38 * _current_pulse)
 	draw_polyline(_outer_points, rim_brass, 1.8, true)
 
-	# Onda de choque externa sutil no tempo da batida
-	if _current_pulse > 0.04:
-		var expand: float = lerpf(4.0, 26.0, _current_beat_phase)
+	# 5. 8 marcos cardeais de latao (mostrador musical / bussola de combate na borda da arena)
+	for m: int in range(8):
+		var ang: float = (TAU * float(m)) / 8.0
+		var is_major: bool = (m % 2 == 0)
+		var dir_v: Vector2 = Vector2(cos(ang), sin(ang) * y_scale)
+		var tan_v: Vector2 = Vector2(-sin(ang), cos(ang) * y_scale).normalized()
+		var center_m: Vector2 = dir_v * (arena_radius * 0.935)
+		var len_m: float = 9.5 if is_major else 6.5
+		var wid_m: float = 5.2 if is_major else 3.6
+		var diamond: PackedVector2Array = PackedVector2Array([
+			center_m + dir_v.normalized() * len_m,
+			center_m + tan_v * wid_m,
+			center_m - dir_v.normalized() * len_m,
+			center_m - tan_v * wid_m,
+		])
+		draw_colored_polygon(diamond, COLOR_BRASS_HI if is_major else COLOR_BRASS)
+		var closed_d: PackedVector2Array = diamond.duplicate()
+		closed_d.append(diamond[0])
+		draw_polyline(closed_d, COLOR_INK, 1.5, true)
+		if is_major:
+			var dot_col: Color = COLOR_CYAN.lerp(_current_accent, 0.45)
+			dot_col.a = 0.55 + 0.45 * _current_pulse
+			draw_circle(center_m, 2.2, dot_col)
+
+	# 6. Onda externa cortante hard-edge no tempo da batida
+	if _current_pulse > 0.05:
+		var expand: float = lerpf(4.0, 22.0, _current_beat_phase)
 		var wave_pts: PackedVector2Array = PackedVector2Array()
 		wave_pts.resize(segments + 1)
 		for i: int in range(segments + 1):
@@ -156,9 +227,9 @@ func _draw() -> void:
 				cos(angle) * (arena_radius + expand),
 				sin(angle) * (arena_radius + expand) * y_scale
 			)
-		var wave_alpha: float = (1.0 - _current_beat_phase) * _current_pulse * 0.48
+		var wave_alpha: float = (1.0 - _current_beat_phase) * _current_pulse * 0.52
 		var wave_col: Color = Color(_current_accent.r, _current_accent.g, _current_accent.b, wave_alpha)
-		draw_polyline(wave_pts, wave_col, 2.2, true)
+		draw_polyline(wave_pts, wave_col, 2.0, true)
 
 
 func _ensure_floor_polygon() -> void:
