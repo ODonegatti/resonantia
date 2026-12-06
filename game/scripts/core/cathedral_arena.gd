@@ -22,6 +22,7 @@ const MAX_ACTIVE_GRACE_CROSSES: int = 1
 const GRACE_SPAWN_CADENCE_BARS: int = 4
 const GRACE_MERCY_CADENCE_BARS: int = 2
 const GRACE_MERCY_HP_THRESHOLD: int = 45
+const VICTORY_CELEBRATION_SEC: float = 1.0
 
 @export var auto_start_audio: bool = true
 
@@ -75,6 +76,10 @@ var _input_mode: String = InputBindings.MODE_KEYBOARD_MOUSE
 var _training_crystal_enabled: bool = true
 var _is_web_runtime: bool = false
 var _web_hud_acc: float = 0.0
+var _victory_pending: bool = false
+var _victory_delay_sec: float = 0.0
+var _victory_triggered: bool = false
+var _boss_spawn_time_sec: float = -1.0
 
 
 func _ready() -> void:
@@ -187,6 +192,7 @@ func _ready() -> void:
 	_current_accent_color = _color_for_section(rhythm_clock.current_section_type)
 	_display_accent_color = _current_accent_color
 	_reseed_grace_rng()
+	_refresh_boss_spawn_time()
 
 	if web_bridge != null:
 		web_bridge.bind_arena(self)
@@ -269,6 +275,7 @@ func _process(delta: float) -> void:
 	if combat_vfx != null and not rhythm_clock.is_paused:
 		combat_vfx.step_vfx(safe_delta)
 
+	_step_victory_timer(safe_delta)
 	_update_camera_shake(safe_delta)
 	_sync_visuals(safe_delta)
 
@@ -292,7 +299,11 @@ func start_playback() -> void:
 	clear_active_enemies()
 	_bars_since_grace_spawn = 0
 	_grace_spawn_serial = 0
+	_victory_pending = false
+	_victory_delay_sec = 0.0
+	_victory_triggered = false
 	_reseed_grace_rng()
+	_refresh_boss_spawn_time()
 	if vitral_shatter_fx != null:
 		vitral_shatter_fx.reset_fx()
 	if combat_vfx != null:
@@ -435,7 +446,11 @@ func load_encounter_chart_json(json_text: String) -> bool:
 	clear_active_enemies()
 	_bars_since_grace_spawn = 0
 	_grace_spawn_serial = 0
+	_victory_pending = false
+	_victory_delay_sec = 0.0
+	_victory_triggered = false
 	_reseed_grace_rng()
+	_refresh_boss_spawn_time()
 	_beats_received_count = 0
 	_current_accent_color = _color_for_section(rhythm_clock.current_section_type)
 	_display_accent_color = _current_accent_color
@@ -488,6 +503,7 @@ func step_manual_clock(raw_song_time_sec: float, delta: float) -> void:
 		vitral_shatter_fx.step_shatter(delta)
 	if combat_vfx != null and not rhythm_clock.is_paused:
 		combat_vfx.step_vfx(delta)
+	_step_victory_timer(safe_delta)
 	_update_camera_shake(delta)
 	_sync_visuals(delta)
 
@@ -536,6 +552,9 @@ func get_telemetry_snapshot() -> Dictionary:
 		"boss_hp": active_boss.current_hp if (active_boss != null and is_instance_valid(active_boss) and not active_boss.is_dead) else 0,
 		"boss_max_hp": SeraphBoss.MAX_HP,
 		"boss_phase": active_boss.get_phase_label() if (active_boss != null and is_instance_valid(active_boss) and not active_boss.is_dead) else "CALM",
+		"boss_eta_sec": _get_boss_arrival_eta_sec(),
+		"boss_arrival_total_sec": _boss_spawn_time_sec,
+		"victory_pending": _victory_pending,
 		"beats_received": _beats_received_count,
 		"beats_total": beats_total,
 		"sections_total": sections_total,
@@ -658,8 +677,25 @@ func _on_knight_defeated() -> void:
 
 
 func _on_track_finished() -> void:
+	_trigger_victory_summary()
+
+
+func _step_victory_timer(delta: float) -> void:
+	if not _victory_pending or _victory_triggered:
+		return
+	_victory_delay_sec = maxf(0.0, _victory_delay_sec - maxf(delta, 0.0))
+	if _victory_delay_sec <= 0.0:
+		_victory_pending = false
+		_trigger_victory_summary()
+
+
+func _trigger_victory_summary() -> void:
+	if _victory_triggered:
+		return
 	if knight != null and knight.is_defeated:
 		return
+	_victory_triggered = true
+	_victory_pending = false
 	if rhythm_clock != null and not rhythm_clock.is_paused:
 		rhythm_clock.set_paused(true)
 	if music_player != null:
@@ -672,7 +708,30 @@ func _on_track_finished() -> void:
 	if arena_hud != null:
 		arena_hud.show_run_summary(summary, false)
 	if web_bridge != null:
+		web_bridge.notify_pause_requested(true)
 		web_bridge.notify_track_finished(summary)
+
+
+func _refresh_boss_spawn_time() -> void:
+	_boss_spawn_time_sec = -1.0
+	if rhythm_clock == null or rhythm_clock.chart == null:
+		return
+	for evt: Dictionary in rhythm_clock.chart.events:
+		if str(evt.get("type", "")) == "BOSS_PHASE":
+			var t_val: float = float(evt.get("time_sec", -1.0))
+			if t_val >= 0.0 and (_boss_spawn_time_sec < 0.0 or t_val < _boss_spawn_time_sec):
+				_boss_spawn_time_sec = t_val
+
+
+func _get_boss_arrival_eta_sec() -> float:
+	if _boss_spawn_time_sec < 0.0 or _victory_pending or _victory_triggered:
+		return -1.0
+	if active_boss != null and is_instance_valid(active_boss) and not active_boss.is_dead:
+		return -1.0
+	if rhythm_judge != null and rhythm_judge.seraph_defeated > 0:
+		return -1.0
+	var now_t: float = rhythm_clock.song_time_sec if rhythm_clock != null else 0.0
+	return maxf(0.0, _boss_spawn_time_sec - now_t)
 
 
 func _on_knight_attack_performed(
@@ -1409,6 +1468,8 @@ func _reward_enemy_hit(screen_pos: Vector2, grade: String, dmg: int, bonus: int)
 
 
 func _on_director_spawn_requested(enemy_type: String, logical_pos: Vector2, _evt: Dictionary) -> void:
+	if _victory_pending or _victory_triggered:
+		return
 	if enemy_type == ShardEnemy.ENEMY_TYPE:
 		spawn_shard(logical_pos)
 	elif enemy_type == PrismaEnemy.ENEMY_TYPE:
@@ -1416,7 +1477,7 @@ func _on_director_spawn_requested(enemy_type: String, logical_pos: Vector2, _evt
 
 
 func _on_director_enemy_attack_requested(enemy_type: String, _logical_pos: Vector2, _evt: Dictionary) -> void:
-	if knight == null:
+	if knight == null or _victory_pending or _victory_triggered:
 		return
 	if enemy_type == ShardEnemy.ENEMY_TYPE:
 		var best: ShardEnemy = null
@@ -1439,6 +1500,8 @@ func _on_director_enemy_attack_requested(enemy_type: String, _logical_pos: Vecto
 
 
 func _on_director_boss_phase_requested(_evt: Dictionary) -> void:
+	if _victory_pending or _victory_triggered:
+		return
 	var boss: SeraphBoss = spawn_seraph_boss()
 	if boss != null and beat_guide_overlay != null:
 		beat_guide_overlay.spawn_judgment_popup(Vector2(640.0, 240.0), RhythmJudge.GRADE_OFF_BEAT, "ON", 0.0, "SERAFIM DA ROSACEA!")
@@ -1520,6 +1583,36 @@ func _on_enemy_shattered(
 	if beat_guide_overlay != null:
 		var tag: String = "PARRY SHATTER +%d" % awarded if killed_by_special else "SHATTER +%d" % awarded
 		beat_guide_overlay.spawn_judgment_popup(screen_pos, RhythmJudge.GRADE_PERFECT, "ON", 0.0, tag)
+
+	# Derrotar o Boss Serafim da Rosacea encerra a batalha com VITORIA apos 1s de celebracao!
+	if enemy_type == SeraphBoss.ENEMY_TYPE and not _victory_pending and not _victory_triggered:
+		_victory_pending = true
+		_victory_delay_sec = VICTORY_CELEBRATION_SEC
+		_clear_minions_and_hazards_on_victory()
+		if knight != null and knight.combat_sfx != null:
+			knight.combat_sfx.play_heal_chime()
+		if beat_guide_overlay != null:
+			beat_guide_overlay.spawn_judgment_popup(Vector2(640.0, 260.0), RhythmJudge.GRADE_PERFECT, "ON", 0.0, "SERAFIM ESTILHACADO! VITORIA!")
+		if arena_hud != null:
+			arena_hud.update_hud(get_telemetry_snapshot())
+
+
+func _clear_minions_and_hazards_on_victory() -> void:
+	for proj: PrismProjectile in active_projectiles:
+		if is_instance_valid(proj):
+			proj.is_expired = true
+	for shard: ShardEnemy in active_shards:
+		if is_instance_valid(shard) and not shard.is_dead:
+			if vitral_shatter_fx != null:
+				vitral_shatter_fx.spawn_shatter(shard.position + Vector2(0.0, -24.0), ShardVisualRig.get_shatter_palette(), 8, 0.9, 28.0)
+			shard.is_dead = true
+	for prisma: PrismaEnemy in active_prismas:
+		if is_instance_valid(prisma) and not prisma.is_dead:
+			if vitral_shatter_fx != null:
+				vitral_shatter_fx.spawn_shatter(prisma.position + Vector2(0.0, -28.0), PrismaVisualRig.get_shatter_palette(), 8, 0.9, 28.0)
+			prisma.is_dead = true
+	if encounter_director != null:
+		encounter_director.reset_director()
 
 
 func _on_shard_lunge_resolved(_enemy: ShardEnemy, outcome: String) -> void:

@@ -103,10 +103,24 @@ static func _test_seraph_boss_encounter(tree: SceneTree, h: TestHarness) -> void
 	h.expect(arena.rhythm_judge.seraph_defeated == 1, "RhythmJudge deve contabilizar seraph_defeated == 1")
 	h.expect(arena.vitral_shatter_fx.get_active_shard_count() >= 30, "Morte do Serafim deve gerar >= 30 cacos 2.5D prismaticos")
 
-	# Passo seguinte libera no morto e oculta barra de boss
+	# Passo seguinte libera no morto, oculta barra de boss e apos 1.0s de celebracao abre Tela de Vitoria!
 	arena.step_manual_clock(10.050, 0.02)
 	var snap_after: Dictionary = arena.get_telemetry_snapshot()
 	h.expect(not bool(snap_after.get("boss_active", true)), "Apos morte do Boss, boss_active deve voltar para false")
+	h.expect(bool(snap_after.get("victory_pending", false)), "Morte do Serafim deve iniciar contagem de celebracao de vitoria")
+	for _v: int in range(6):
+		arena.step_manual_clock(10.050 + float(_v + 1) * 0.20, 0.20)
+	h.expect(arena.arena_hud.is_run_summary_visible(), "Apos celebracao da derrota do Serafim, RunSummaryOverlay de Vitoria deve abrir automaticamente")
+	var v_raw: String = arena.web_bridge.get_last_run_summary_json()
+	var v_parsed: Variant = JSON.parse_string(v_raw)
+	if v_parsed is Dictionary:
+		var v_tel: Dictionary = (v_parsed as Dictionary).get("telemetryJson", {}) as Dictionary
+		h.expect(str(v_tel.get("outcome", "")) == "VICTORY", "Derrotar o Serafim deve registrar outcome=VICTORY")
+
+	# Valida que NENHUMA shockwave de dano tem tom azul/ciano (r sempre dominante sobre b e g!)
+	for b_name: String in ["BASS", "MID", "HIGH", "OTHER"]:
+		var sc: Color = arena.encounter_director._color_for_band(b_name)
+		h.expect(sc.r > 0.85 and sc.b < 0.35, "Shockwave de banda %s deve usar tom quente de perigo sem azul (obtido %s)" % [b_name, str(sc)])
 
 	tree.root.remove_child(arena)
 	arena.free()

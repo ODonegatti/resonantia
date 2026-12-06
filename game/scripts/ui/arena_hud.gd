@@ -26,6 +26,7 @@ var _hp_fill_style: StyleBoxFlat = null
 var _boss_panel: PanelContainer = null
 var _boss_title_label: Label = null
 var _boss_hp_bar: ProgressBar = null
+var _boss_fill_style: StyleBoxFlat = null
 var _combo_label: Label = null
 var _counts_label: Label = null
 var _device_label: Label = null
@@ -60,6 +61,7 @@ var _prev_hp_max: int = -1
 var _prev_hp_dead: int = -1
 var _prev_hp_band: int = -1
 var _prev_boss_visible: int = -1
+var _prev_boss_mode: int = -1
 var _prev_boss_title: String = ""
 var _prev_boss_hp: int = -1
 var _prev_boss_max: int = -1
@@ -106,6 +108,9 @@ func update_hud(snapshot: Dictionary) -> void:
 	var boss_hp: int = int(snapshot.get("boss_hp", 0))
 	var boss_max_hp: int = maxi(1, int(snapshot.get("boss_max_hp", 1000)))
 	var boss_phase_txt: String = str(snapshot.get("boss_phase", "CALM"))
+	var boss_eta_sec: float = float(snapshot.get("boss_eta_sec", -1.0))
+	var boss_total_sec: float = maxf(1.0, float(snapshot.get("boss_arrival_total_sec", 8.0)))
+	var victory_pending: bool = bool(snapshot.get("victory_pending", false))
 
 	var next_score: String = "%06d" % score_val
 	if next_score != _prev_score_text:
@@ -141,21 +146,53 @@ func update_hud(snapshot: Dictionary) -> void:
 				_hp_fill_style.bg_color = COLOR_RUBY if hp_band == 0 else (COLOR_AMBER if hp_band == 1 else COLOR_CYAN)
 
 	if _boss_panel != null:
-		var boss_vis_code: int = 1 if boss_active else 0
-		if boss_vis_code != _prev_boss_visible:
-			_prev_boss_visible = boss_vis_code
-			_boss_panel.visible = boss_active
-		if boss_active and _boss_hp_bar != null and _boss_title_label != null:
-			if boss_max_hp != _prev_boss_max:
-				_prev_boss_max = boss_max_hp
-				_boss_hp_bar.max_value = float(boss_max_hp)
-			if boss_hp != _prev_boss_hp:
-				_prev_boss_hp = boss_hp
-				_boss_hp_bar.value = float(boss_hp)
-			var next_boss_title: String = "SERAFIM DA ROSACEA  //  %s  (%d / %d)" % [boss_phase_txt, boss_hp, boss_max_hp]
-			if next_boss_title != _prev_boss_title:
-				_prev_boss_title = next_boss_title
-				_boss_title_label.text = next_boss_title
+		# Modo 2 = Boss ativo, Modo 3 = Celebracao de Vitoria, Modo 1 = Objetivo antes do Boss chegar, Modo 0 = Oculto
+		var obj_mode: int = 2 if boss_active else (3 if victory_pending else (1 if boss_eta_sec >= 0.0 else 0))
+		var panel_vis: int = 1 if obj_mode > 0 else 0
+		if panel_vis != _prev_boss_visible:
+			_prev_boss_visible = panel_vis
+			_boss_panel.visible = obj_mode > 0
+		if obj_mode > 0 and _boss_hp_bar != null and _boss_title_label != null:
+			if obj_mode != _prev_boss_mode:
+				_prev_boss_mode = obj_mode
+				if _boss_fill_style != null:
+					_boss_fill_style.bg_color = COLOR_RUBY if obj_mode == 2 else (COLOR_CYAN if obj_mode == 3 else COLOR_BRASS)
+				_boss_title_label.add_theme_color_override("font_color", COLOR_AMBER if obj_mode == 2 else (COLOR_CYAN if obj_mode == 3 else COLOR_TEXT))
+			if obj_mode == 2:
+				if boss_max_hp != _prev_boss_max:
+					_prev_boss_max = boss_max_hp
+					_boss_hp_bar.max_value = float(boss_max_hp)
+				if boss_hp != _prev_boss_hp:
+					_prev_boss_hp = boss_hp
+					_boss_hp_bar.value = float(boss_hp)
+				var next_boss_title: String = "OBJETIVO: DERROTE O SERAFIM  //  %s  (%d / %d)" % [boss_phase_txt, boss_hp, boss_max_hp]
+				if next_boss_title != _prev_boss_title:
+					_prev_boss_title = next_boss_title
+					_boss_title_label.text = next_boss_title
+			elif obj_mode == 3:
+				if _prev_boss_max != 100:
+					_prev_boss_max = 100
+					_boss_hp_bar.max_value = 100.0
+				if _prev_boss_hp != 100:
+					_prev_boss_hp = 100
+					_boss_hp_bar.value = 100.0
+				var win_title: String = "SERAFIM ESTILHACADO!  //  VITORIA!"
+				if win_title != _prev_boss_title:
+					_prev_boss_title = win_title
+					_boss_title_label.text = win_title
+			else:
+				var eta_ceil: int = int(ceil(boss_eta_sec))
+				var prog_pct: int = clampi(int(round(((boss_total_sec - boss_eta_sec) / boss_total_sec) * 100.0)), 0, 100)
+				if _prev_boss_max != 100:
+					_prev_boss_max = 100
+					_boss_hp_bar.max_value = 100.0
+				if prog_pct != _prev_boss_hp:
+					_prev_boss_hp = prog_pct
+					_boss_hp_bar.value = float(prog_pct)
+				var eta_title: String = "OBJETIVO: DERROTE O SERAFIM  •  CHEGA EM %ds" % eta_ceil if eta_ceil > 0 else "OBJETIVO: DERROTE O SERAFIM DA ROSACEA!"
+				if eta_title != _prev_boss_title:
+					_prev_boss_title = eta_title
+					_boss_title_label.text = eta_title
 
 	var next_combo_text: String = ("%d COMBO  (x%d)" % [combo_val, mult_val]) if combo_val > 0 else "READY  (x1)"
 	if next_combo_text != _prev_combo_text:
@@ -334,11 +371,11 @@ func _build_hud_ui() -> void:
 	_boss_hp_bar.value = 1000.0
 	_boss_hp_bar.show_percentage = false
 	var boss_bg: StyleBoxFlat = hp_bg.duplicate() as StyleBoxFlat
-	var boss_fill: StyleBoxFlat = StyleBoxFlat.new()
-	boss_fill.bg_color = COLOR_RUBY
-	boss_fill.set_corner_radius_all(1)
+	_boss_fill_style = StyleBoxFlat.new()
+	_boss_fill_style.bg_color = COLOR_RUBY
+	_boss_fill_style.set_corner_radius_all(1)
 	_boss_hp_bar.add_theme_stylebox_override("background", boss_bg)
-	_boss_hp_bar.add_theme_stylebox_override("fill", boss_fill)
+	_boss_hp_bar.add_theme_stylebox_override("fill", _boss_fill_style)
 	boss_box.add_child(_boss_title_label)
 	boss_box.add_child(_boss_hp_bar)
 

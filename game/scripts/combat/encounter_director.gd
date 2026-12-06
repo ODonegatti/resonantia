@@ -17,10 +17,14 @@ signal onset_triggered(onset: Dictionary)
 signal arena_pulse_resolved(outcome: String, origin_logical: Vector2)
 
 const COL_INK: Color = Color(0.024, 0.024, 0.044, 0.92)
-const COL_SHARD: Color = Color(0.957, 0.247, 0.369, 1.0)
+const COL_SHARD: Color = Color(0.957, 0.165, 0.275, 1.0)
 const COL_PRISMA: Color = Color(0.063, 0.725, 0.506, 1.0)
 const COL_SERAPH: Color = Color(0.961, 0.620, 0.043, 1.0)
-const COL_PULSE: Color = Color(0.659, 0.333, 0.969, 1.0)
+const COL_PULSE_BASS: Color = Color(0.957, 0.145, 0.255, 1.0)
+const COL_PULSE_MID: Color = Color(0.985, 0.320, 0.125, 1.0)
+const COL_PULSE_HIGH: Color = Color(0.975, 0.460, 0.105, 1.0)
+const COL_PULSE_CORE: Color = Color(1.0, 0.80, 0.48, 1.0)
+const COL_PULSE: Color = Color(0.957, 0.220, 0.200, 1.0)
 const COL_CYAN: Color = Color(0.0, 0.898, 1.0, 1.0)
 const COL_WHITE: Color = Color(0.965, 0.992, 1.0, 1.0)
 
@@ -303,13 +307,15 @@ func _color_for_event(evt_type: String, enemy_type: String, band: String) -> Col
 
 
 func _color_for_band(band: String) -> Color:
+	# Shockwaves de dano usam exclusivamente tons quentes de perigo (Carmesim / Escarlate / Brasa),
+	# nunca azul/ciano/verde, para diferenciar 100% de cura e parry!
 	match band:
 		"BASS":
-			return COL_SHARD
-		"HIGH":
-			return COL_CYAN
+			return COL_PULSE_BASS
 		"MID":
-			return COL_PRISMA
+			return COL_PULSE_MID
+		"HIGH":
+			return COL_PULSE_HIGH
 		_:
 			return COL_PULSE
 
@@ -344,16 +350,18 @@ func _draw() -> void:
 		_stroke_closed(wait_pts, COL_INK, 4.0)
 		_stroke_closed(wait_pts, Color(col_w.r, col_w.g, col_w.b, 0.85), 2.2)
 
-	# 2. Ondas expansivas facetadas ARENA_PULSE (16 lados em perspectiva 3/4)
+	# 2. Ondas expansivas facetadas ARENA_PULSE (16 lados em perspectiva 3/4, paleta quente de perigo)
 	for pulse: Dictionary in _arena_pulses:
 		var pos_p: Vector2 = geometry.logical_to_screen(pulse.get("origin", Vector2.ZERO) as Vector2)
 		var r: float = float(pulse.get("radius", 24.0))
 		var alpha: float = float(pulse.get("alpha", 1.0))
-		var col_p: Color = pulse.get("color", COL_SHARD) as Color
+		var col_p: Color = pulse.get("color", COL_PULSE_BASS) as Color
+		var is_parried_ring: bool = col_p == COL_CYAN
+		var core_col: Color = COL_WHITE if is_parried_ring else COL_PULSE_CORE
 		var ring_pts: PackedVector2Array = _build_ellipse_poly(pos_p, r, r * geometry.y_scale, 24, _elapsed_sec * 0.4)
-		_stroke_closed(ring_pts, Color(COL_INK.r, COL_INK.g, COL_INK.b, alpha * 0.88), 7.0)
-		_stroke_closed(ring_pts, Color(col_p.r, col_p.g, col_p.b, alpha * 0.95), 3.6)
-		_stroke_closed(ring_pts, Color(COL_WHITE.r, COL_WHITE.g, COL_WHITE.b, alpha * 0.75), 1.4)
+		_stroke_closed(ring_pts, Color(COL_INK.r, COL_INK.g, COL_INK.b, alpha * 0.88), 7.2)
+		_stroke_closed(ring_pts, Color(col_p.r, col_p.g, col_p.b, alpha * 0.96), 3.8)
+		_stroke_closed(ring_pts, Color(core_col.r, core_col.g, core_col.b, alpha * 0.78), 1.5)
 
 
 func _build_ellipse_poly(center_pt: Vector2, rx: float, ry: float, segs: int, rot: float) -> PackedVector2Array:
