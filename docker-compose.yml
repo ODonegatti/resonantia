@@ -67,6 +67,10 @@ services:
       RATE_LIMIT_RUNS_PER_MIN: ${RATE_LIMIT_RUNS_PER_MIN:-30}
       RATE_LIMIT_WINDOW_SEC: ${RATE_LIMIT_WINDOW_SEC:-60}
       RATE_LIMIT_TRUST_FORWARDED_FOR: ${RATE_LIMIT_TRUST_FORWARDED_FOR:-true}
+      TIKTOK_IMPORT_ENABLED: ${TIKTOK_IMPORT_ENABLED:-true}
+      TIKTOK_EXTRACTOR_URL: ${TIKTOK_EXTRACTOR_URL:-http://media-extractor:8090}
+      TIKTOK_IMPORT_TIMEOUT_MS: ${TIKTOK_IMPORT_TIMEOUT_MS:-55000}
+      TIKTOK_MAX_DURATION_SEC: ${TIKTOK_MAX_DURATION_SEC:-600}
     ports:
       - "${API_PORT:-8080}:8080"
     volumes:
@@ -85,10 +89,33 @@ services:
       retries: 10
       start_period: 25s
 
+  media-extractor:
+    build:
+      context: ./worker
+      dockerfile: Dockerfile
+      target: media-extractor
+    restart: unless-stopped
+    environment:
+      EXTRACTOR_HOST: 0.0.0.0
+      EXTRACTOR_PORT: 8090
+      MAX_UPLOAD_SIZE_MB: ${MAX_UPLOAD_SIZE_MB:-20}
+      TIKTOK_MAX_DURATION_SEC: ${TIKTOK_MAX_DURATION_SEC:-600}
+      TIKTOK_SUBPROCESS_TIMEOUT_SEC: ${TIKTOK_SUBPROCESS_TIMEOUT_SEC:-45}
+      EXTRACTOR_LOG_LEVEL: ${WORKER_LOG_LEVEL:-INFO}
+    networks:
+      - resonantia-net
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8090/health', timeout=2)\""]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
   worker:
     build:
       context: ./worker
       dockerfile: Dockerfile
+      target: runtime
     restart: unless-stopped
     environment:
       POSTGRES_HOST: ${POSTGRES_HOST:-postgres}
