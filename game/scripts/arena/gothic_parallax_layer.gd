@@ -21,6 +21,33 @@ var _pulse: float = 0.0
 var _high_energy: float = 0.25
 var _accent_color: Color = Color(0.659, 0.333, 0.969, 1.0)
 var _elapsed_sec: float = 0.0
+var _is_web_runtime: bool = false
+var _redraw_acc: float = 0.0
+var _static_arches: Node2D = null
+
+
+class _StaticGothicArches extends Node2D:
+	var owner_layer: GothicParallaxLayer = null
+
+	func _draw() -> void:
+		if owner_layer != null:
+			owner_layer._draw_static_arches_onto(self)
+
+
+func _ready() -> void:
+	_is_web_runtime = OS.has_feature("web")
+	_ensure_static_arches()
+
+
+func _ensure_static_arches() -> void:
+	if _static_arches != null:
+		return
+	var frame: _StaticGothicArches = _StaticGothicArches.new()
+	frame.name = "StaticGothicArches"
+	frame.owner_layer = self
+	add_child(frame)
+	_static_arches = frame
+	_static_arches.queue_redraw()
 
 
 func set_focus_norm(norm_pos: Vector2) -> void:
@@ -48,7 +75,17 @@ func apply_atmosphere(
 		_current_offset = desired_offset
 	else:
 		_current_offset = _current_offset.lerp(desired_offset, t)
-	queue_redraw()
+
+	if _static_arches != null:
+		_static_arches.position = _current_offset
+
+	if not _is_web_runtime:
+		queue_redraw()
+	else:
+		_redraw_acc += maxf(delta, 0.0)
+		if _redraw_acc >= 0.042 or delta <= 0.0:
+			_redraw_acc = 0.0
+			queue_redraw()
 
 
 func get_current_parallax_offset() -> Vector2:
@@ -60,13 +97,15 @@ func _draw() -> void:
 	_draw_hanging_chain(Vector2(228.0, -10.0) + _current_offset * 0.72, 175.0, 0.0)
 	_draw_hanging_chain(Vector2(1052.0, -10.0) + _current_offset * 0.72, 165.0, 1.8)
 
-	# 2. Silhuetas de arcos goticos e grades de ferro forjado nas laterais (1.0x)
-	_draw_gothic_arch_side(true, _current_offset)
-	_draw_gothic_arch_side(false, _current_offset)
+	# 2. Silhuetas de arcos goticos agora ficam cacheadas em _StaticGothicArches (desenhadas 1 unica vez!)
+	if _static_arches == null:
+		_draw_gothic_arch_side(self, true, _current_offset)
+		_draw_gothic_arch_side(self, false, _current_offset)
 
-	# 3. Motes atmosfericos em losangos prismáticos nítidos (sem bolinhas borradas)
+	# 3. Motes atmosfericos em losangos prismáticos nítidos (10 na Web, 20 no Desktop)
 	var mote_shift: Vector2 = _current_offset * 0.48
-	for i: int in range(20):
+	var mote_count: int = 10 if _is_web_runtime else 20
+	for i: int in range(mote_count):
 		var seed_f: float = float(i) * 1.6180339
 		var base_x: float = fmod(145.0 + float(i) * 51.3, 990.0) + 145.0
 		var drift_x: float = sin(_elapsed_sec * (0.42 + fmod(seed_f, 0.35)) + seed_f * 5.0) * 14.0
@@ -115,7 +154,12 @@ func _draw_hanging_chain(anchor: Vector2, total_len: float, phase_offset: float)
 	draw_circle(prev + Vector2(0.0, 6.0), 2.0, Color(_accent_color.r, _accent_color.g, _accent_color.b, 0.45 + 0.45 * _pulse))
 
 
-func _draw_gothic_arch_side(is_left: bool, offset: Vector2) -> void:
+func _draw_static_arches_onto(target: CanvasItem) -> void:
+	_draw_gothic_arch_side(target, true, Vector2.ZERO)
+	_draw_gothic_arch_side(target, false, Vector2.ZERO)
+
+
+func _draw_gothic_arch_side(target: CanvasItem, is_left: bool, offset: Vector2) -> void:
 	var pillar_x: float = (122.0 if is_left else 1158.0) + offset.x
 	var edge_x: float = (-38.0 if is_left else 1318.0) + offset.x
 	var dir: float = 1.0 if is_left else -1.0
@@ -124,13 +168,13 @@ func _draw_gothic_arch_side(is_left: bool, offset: Vector2) -> void:
 	# Recuo lateral sombrio
 	var alcove_left: float = minf(edge_x, pillar_x)
 	var alcove_width: float = absf(pillar_x - edge_x)
-	draw_rect(Rect2(alcove_left, -36.0 + oy, alcove_width, 792.0), COLOR_SILHOUETTE, true)
+	target.draw_rect(Rect2(alcove_left, -36.0 + oy, alcove_width, 792.0), COLOR_SILHOUETTE, true)
 
 	# Gradeado de ferro forjado com pontas de lanca goticas
 	for idx: int in range(1, 5):
 		var bar_x: float = lerpf(edge_x, pillar_x, float(idx) / 5.0)
-		draw_line(Vector2(bar_x, 128.0 + oy), Vector2(bar_x, 756.0 + oy), COLOR_LEAD, 3.4)
-		draw_line(Vector2(bar_x, 128.0 + oy), Vector2(bar_x, 756.0 + oy), COLOR_BRASS_FAINT, 1.0)
+		target.draw_line(Vector2(bar_x, 128.0 + oy), Vector2(bar_x, 756.0 + oy), COLOR_LEAD, 3.4)
+		target.draw_line(Vector2(bar_x, 128.0 + oy), Vector2(bar_x, 756.0 + oy), COLOR_BRASS_FAINT, 1.0)
 		# Ponta de lanca na travessa intermediaria (y=360)
 		var spear: PackedVector2Array = PackedVector2Array([
 			Vector2(bar_x, 344.0 + oy),
@@ -138,21 +182,21 @@ func _draw_gothic_arch_side(is_left: bool, offset: Vector2) -> void:
 			Vector2(bar_x, 366.0 + oy),
 			Vector2(bar_x - 4.5, 358.0 + oy),
 		])
-		draw_colored_polygon(spear, COLOR_LEAD)
-		draw_polyline(PackedVector2Array([spear[0], spear[1], spear[2], spear[3], spear[0]]), COLOR_BRASS_FAINT, 1.0, true)
+		target.draw_colored_polygon(spear, COLOR_LEAD)
+		target.draw_polyline(PackedVector2Array([spear[0], spear[1], spear[2], spear[3], spear[0]]), COLOR_BRASS_FAINT, 1.0, true)
 
 	# Dupla travessa + traceria gotica trilobada (trevo de 3 oculos) dentro da grade lateral
 	var rose_x: float = lerpf(edge_x, pillar_x, 0.54)
 	var rose_y: float = 248.0 + oy
-	draw_line(Vector2(edge_x, 360.0 + oy), Vector2(pillar_x, 360.0 + oy), COLOR_LEAD, 7.0)
-	draw_line(Vector2(edge_x, 360.0 + oy), Vector2(pillar_x, 360.0 + oy), COLOR_BRASS, 1.1)
-	draw_arc(Vector2(rose_x, rose_y), 27.0, 0.0, TAU, 24, COLOR_LEAD, 5.0, true)
-	draw_arc(Vector2(rose_x, rose_y), 27.0, 0.0, TAU, 24, COLOR_BRASS, 1.2, true)
+	target.draw_line(Vector2(edge_x, 360.0 + oy), Vector2(pillar_x, 360.0 + oy), COLOR_LEAD, 7.0)
+	target.draw_line(Vector2(edge_x, 360.0 + oy), Vector2(pillar_x, 360.0 + oy), COLOR_BRASS, 1.1)
+	target.draw_arc(Vector2(rose_x, rose_y), 27.0, 0.0, TAU, 24, COLOR_LEAD, 5.0, true)
+	target.draw_arc(Vector2(rose_x, rose_y), 27.0, 0.0, TAU, 24, COLOR_BRASS, 1.2, true)
 	for lobe: int in range(3):
 		var lang: float = (TAU * float(lobe) / 3.0) - (PI * 0.5)
 		var lpos: Vector2 = Vector2(rose_x, rose_y) + Vector2(cos(lang) * 11.5, sin(lang) * 11.5)
-		draw_arc(lpos, 9.5, 0.0, TAU, 16, COLOR_LEAD, 3.0, true)
-		draw_arc(lpos, 9.5, 0.0, TAU, 16, COLOR_BRASS_FAINT, 1.0, true)
+		target.draw_arc(lpos, 9.5, 0.0, TAU, 16, COLOR_LEAD, 3.0, true)
+		target.draw_arc(lpos, 9.5, 0.0, TAU, 16, COLOR_BRASS_FAINT, 1.0, true)
 
 	# Grande arco ogival superior com intradorso duplo e filete de latao
 	var arch_points: PackedVector2Array = PackedVector2Array()
@@ -164,22 +208,22 @@ func _draw_gothic_arch_side(is_left: bool, offset: Vector2) -> void:
 		var y: float = (242.0 * pow(1.0 - t, 1.82)) - 16.0 + oy
 		arch_points.append(Vector2(x, y))
 		inner_arch.append(Vector2(x + dir * 10.0, y + 18.0))
-	draw_polyline(arch_points, COLOR_SILHOUETTE, 26.0, true)
-	draw_polyline(arch_points, COLOR_LEAD, 14.0, true)
-	draw_polyline(inner_arch, COLOR_SILHOUETTE, 8.0, true)
-	var brass_rim: Color = Color(COLOR_BRASS.r, COLOR_BRASS.g, COLOR_BRASS.b, 0.28 + 0.24 * _pulse)
-	draw_polyline(arch_points, brass_rim, 1.5, true)
-	draw_polyline(inner_arch, COLOR_BRASS_FAINT, 1.0, true)
+	target.draw_polyline(arch_points, COLOR_SILHOUETTE, 26.0, true)
+	target.draw_polyline(arch_points, COLOR_LEAD, 14.0, true)
+	target.draw_polyline(inner_arch, COLOR_SILHOUETTE, 8.0, true)
+	var brass_rim: Color = Color(COLOR_BRASS.r, COLOR_BRASS.g, COLOR_BRASS.b, 0.34)
+	target.draw_polyline(arch_points, brass_rim, 1.5, true)
+	target.draw_polyline(inner_arch, COLOR_BRASS_FAINT, 1.0, true)
 
 	# Pilar chanfrado com nervuras, capitel esculpido e pedestal
-	draw_rect(Rect2(pillar_x - 26.0, -36.0 + oy, 52.0, 792.0), COLOR_SILHOUETTE, true)
-	draw_rect(Rect2(pillar_x - 16.0, -36.0 + oy, 14.0, 792.0), COLOR_LEAD, true)
-	draw_rect(Rect2(pillar_x - 36.0, 174.0 + oy, 72.0, 20.0), COLOR_LEAD, true)
-	draw_rect(Rect2(pillar_x - 32.0, 194.0 + oy, 64.0, 10.0), COLOR_SILHOUETTE, true)
-	draw_rect(Rect2(pillar_x - 38.0, 664.0 + oy, 76.0, 68.0), COLOR_LEAD, true)
+	target.draw_rect(Rect2(pillar_x - 26.0, -36.0 + oy, 52.0, 792.0), COLOR_SILHOUETTE, true)
+	target.draw_rect(Rect2(pillar_x - 16.0, -36.0 + oy, 14.0, 792.0), COLOR_LEAD, true)
+	target.draw_rect(Rect2(pillar_x - 36.0, 174.0 + oy, 72.0, 20.0), COLOR_LEAD, true)
+	target.draw_rect(Rect2(pillar_x - 32.0, 194.0 + oy, 64.0, 10.0), COLOR_SILHOUETTE, true)
+	target.draw_rect(Rect2(pillar_x - 38.0, 664.0 + oy, 76.0, 68.0), COLOR_LEAD, true)
 
-	draw_line(Vector2(pillar_x - 26.0, -36.0 + oy), Vector2(pillar_x - 26.0, 756.0 + oy), COLOR_BRASS, 1.2)
-	draw_line(Vector2(pillar_x + 26.0, -36.0 + oy), Vector2(pillar_x + 26.0, 756.0 + oy), COLOR_BRASS, 1.2)
-	draw_line(Vector2(pillar_x, 204.0 + oy), Vector2(pillar_x, 664.0 + oy), COLOR_BRASS_FAINT, 1.0)
-	draw_rect(Rect2(pillar_x - 36.0, 174.0 + oy, 72.0, 20.0), COLOR_BRASS, false, 1.2)
-	draw_rect(Rect2(pillar_x - 38.0, 664.0 + oy, 76.0, 68.0), COLOR_BRASS, false, 1.2)
+	target.draw_line(Vector2(pillar_x - 26.0, -36.0 + oy), Vector2(pillar_x - 26.0, 756.0 + oy), COLOR_BRASS, 1.2)
+	target.draw_line(Vector2(pillar_x + 26.0, -36.0 + oy), Vector2(pillar_x + 26.0, 756.0 + oy), COLOR_BRASS, 1.2)
+	target.draw_line(Vector2(pillar_x, 204.0 + oy), Vector2(pillar_x, 664.0 + oy), COLOR_BRASS_FAINT, 1.0)
+	target.draw_rect(Rect2(pillar_x - 36.0, 174.0 + oy, 72.0, 20.0), COLOR_BRASS, false, 1.2)
+	target.draw_rect(Rect2(pillar_x - 38.0, 664.0 + oy, 76.0, 68.0), COLOR_BRASS, false, 1.2)

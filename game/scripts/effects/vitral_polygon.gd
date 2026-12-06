@@ -15,9 +15,12 @@ var _current_pulse: float = 0.0
 var _current_beat_phase: float = 0.0
 var _current_accent: Color = Color(0.659, 0.333, 0.969, 1.0)
 var _shockwave_strength: float = 0.0
+var _is_web_runtime: bool = false
+var _last_redraw_time: float = -1.0
 
 
 func _ready() -> void:
+	_is_web_runtime = OS.has_feature("web")
 	if texture == null:
 		var img: Image = Image.create(1, 1, false, Image.FORMAT_RGBA8)
 		img.fill(Color.WHITE)
@@ -74,7 +77,11 @@ func apply_beat_state(
 		shader_mat.set_shader_parameter("u_opacity", clampf(vitral_opacity, 0.0, 1.0))
 		shader_mat.set_shader_parameter("u_equalizer_mode", 1.0 if equalizer_mode else 0.0)
 
-	queue_redraw()
+	if not _is_web_runtime:
+		queue_redraw()
+	elif _last_redraw_time < 0.0 or absf(elapsed_sec - _last_redraw_time) >= 0.033:
+		_last_redraw_time = elapsed_sec
+		queue_redraw()
 
 
 func get_current_pulse() -> float:
@@ -92,17 +99,18 @@ func get_shader_pulse_uniform() -> float:
 
 func _draw() -> void:
 	# Moldura externa de latao/chumbo e onda de choque ritmica ao redor da rosacea
+	var arc_segs: int = 32 if _is_web_runtime else 64
 	var rim_color: Color = Color(0.851, 0.643, 0.255, (0.55 + 0.35 * _current_pulse) * vitral_opacity)
-	draw_arc(Vector2.ZERO, base_radius + 6.0, 0.0, TAU, 64, rim_color, 2.5, true)
+	draw_arc(Vector2.ZERO, base_radius + 6.0, 0.0, TAU, arc_segs, rim_color, 2.5, not _is_web_runtime)
 
 	var outer_lead: Color = Color(0.071, 0.071, 0.102, 0.9 * vitral_opacity)
-	draw_arc(Vector2.ZERO, base_radius + 12.0, 0.0, TAU, 64, outer_lead, 4.0, true)
+	draw_arc(Vector2.ZERO, base_radius + 12.0, 0.0, TAU, arc_segs, outer_lead, 4.0, not _is_web_runtime)
 
 	if show_outer_shockwave and _shockwave_strength > 0.02:
 		var wave_radius: float = base_radius + lerpf(8.0, 72.0, _current_beat_phase)
 		var wave_alpha: float = (1.0 - _current_beat_phase) * _shockwave_strength * 0.7 * vitral_opacity
 		var wave_color: Color = Color(_current_accent.r, _current_accent.g, _current_accent.b, wave_alpha)
-		draw_arc(Vector2.ZERO, wave_radius, 0.0, TAU, 64, wave_color, 2.0 + 2.5 * _current_pulse, true)
+		draw_arc(Vector2.ZERO, wave_radius, 0.0, TAU, arc_segs, wave_color, 2.0 + 2.5 * _current_pulse, not _is_web_runtime)
 
 
 func _ensure_shader_material() -> ShaderMaterial:

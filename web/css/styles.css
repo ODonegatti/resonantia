@@ -433,6 +433,8 @@ body {
   object-fit: contain;
   background: var(--bg-abyss);
   outline: none;
+  contain: strict;
+  will-change: transform;
 }
 
 /* Overlay de carregamento e fallback de erro */

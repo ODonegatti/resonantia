@@ -4,6 +4,7 @@ render_mode unshaded;
 // Shader de Iluminacao 2.5D PBR + Textura Pictorica para Entidades (otimizado 60 FPS WebGL2).
 
 uniform float u_lighting_enabled : hint_range(0.0, 1.0) = 1.0;
+uniform float u_web_fast : hint_range(0.0, 1.0) = 0.0;
 uniform float u_entity_width = 56.0;
 uniform float u_entity_height = 84.0;
 uniform float u_center_y_offset = -38.0;
@@ -59,8 +60,8 @@ void fragment() {
 		float ny = clamp((v_local_pos.y - u_center_y_offset) / max(u_entity_height * 0.54, 10.0), -0.92, 0.92);
 		float nz = sqrt(max(0.08, 1.0 - (nx * nx * 0.72 + ny * ny * 0.45)));
 
-		// 1x ruido organico leve (2x mais rapido em WebGL2)
-		float g1 = vnoise(v_local_pos * 0.26) - 0.5;
+		// Ruido pictorico no Desktop; no perfil WebGL2 rapido usa normal limpa (zero hash/noise por pixel!)
+		float g1 = (u_web_fast > 0.5) ? 0.0 : (vnoise(v_local_pos * 0.26) - 0.5);
 		float bump_amt = mix(0.22, 0.34, step(0.5, u_material_mode));
 		vec3 surf_n = normalize(vec3(nx + g1 * bump_amt, ny * 0.75 - g1 * bump_amt * 0.7, nz));
 		vec3 view_dir = vec3(0.0, 0.22, 0.975);
@@ -84,8 +85,9 @@ void fragment() {
 		float inv_y_scale = 1.0 / max(u_y_scale, 0.1);
 		float spec_mul = mix(0.28, 1.02, max(is_brass, is_jewel));
 
+		int max_l = (u_web_fast > 0.5) ? min(u_light_count, 3) : min(u_light_count, 8);
 		for (int i = 0; i < 8; i++) {
-			if (i >= u_light_count) {
+			if (i >= max_l) {
 				break;
 			}
 			vec4 lp = u_light_pos[i];
@@ -120,8 +122,16 @@ void fragment() {
 
 			vec3 half_v = normalize(l_dir + view_dir);
 			float ndoth = max(dot(surf_n, half_v), 0.0);
-			if (ndoth > 0.15) {
-				spec_sum += rad * (pow(ndoth, shininess) * spec_mul);
+			if (ndoth > 0.18) {
+				float sp = 0.0;
+				if (u_web_fast > 0.5) {
+					float s2 = ndoth * ndoth;
+					float s4 = s2 * s2;
+					sp = s4 * s4;
+				} else {
+					sp = pow(ndoth, shininess);
+				}
+				spec_sum += rad * (sp * spec_mul);
 			}
 		}
 

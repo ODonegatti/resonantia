@@ -16,6 +16,7 @@ var bpm: float = 120.0
 var beats_per_bar: int = 4
 var beat_unit: int = 4
 var beats: Array[Dictionary] = []
+var onsets: Array[Dictionary] = []
 var sections: Array[Dictionary] = []
 var events: Array[Dictionary] = []
 var parse_error: String = ""
@@ -116,6 +117,34 @@ static func create_metronome_default(
 			"strength": strength,
 			"energy": {"bass": bass, "mid": mid, "high": high},
 		})
+
+	# Onsets e eventos de combate padrao (alinhados a spike-120bpm.chart.json para Desktop F5 e testes)
+	if p_duration_sec >= 12.0:
+		chart.onsets = [
+			{"time_sec": 0.0, "strength": 0.85, "band": "BASS"},
+			{"time_sec": 1.0, "strength": 0.62, "band": "MID"},
+			{"time_sec": 2.0, "strength": 0.88, "band": "BASS"},
+			{"time_sec": 3.5, "strength": 0.68, "band": "HIGH"},
+			{"time_sec": 4.0, "strength": 0.82, "band": "MID"},
+			{"time_sec": 5.5, "strength": 0.76, "band": "MID"},
+			{"time_sec": 7.0, "strength": 0.90, "band": "HIGH"},
+			{"time_sec": 8.0, "strength": 0.98, "band": "BASS"},
+			{"time_sec": 9.0, "strength": 0.92, "band": "MID"},
+			{"time_sec": 10.0, "strength": 0.96, "band": "BASS"},
+			{"time_sec": 11.0, "strength": 0.89, "band": "HIGH"},
+			{"time_sec": 12.0, "strength": 0.74, "band": "MID"},
+			{"time_sec": 14.0, "strength": 0.66, "band": "HIGH"},
+		]
+		chart.events = [
+			{"id": "evt-001", "time_sec": 1.0, "telegraph_sec": 0.5, "type": "ARENA_PULSE", "enemy_type": null, "angle_deg": 0.0, "radius_norm": 0.50, "band": "BASS", "intensity": 0.55},
+			{"id": "evt-002", "time_sec": 2.0, "telegraph_sec": 0.5, "type": "SPAWN_ENEMY", "enemy_type": "SHARD", "angle_deg": 45.0, "radius_norm": 0.85, "band": "BASS", "intensity": 0.65},
+			{"id": "evt-003", "time_sec": 4.5, "telegraph_sec": 0.5, "type": "SPAWN_ENEMY", "enemy_type": "PRISMA", "angle_deg": 210.0, "radius_norm": 0.80, "band": "MID", "intensity": 0.72},
+			{"id": "evt-004", "time_sec": 6.0, "telegraph_sec": 0.5, "type": "ENEMY_ATTACK", "enemy_type": "PRISMA", "angle_deg": 210.0, "radius_norm": 0.65, "band": "MID", "intensity": 0.78},
+			{"id": "evt-005", "time_sec": 8.0, "telegraph_sec": 1.0, "type": "BOSS_PHASE", "enemy_type": "SERAPH_ROSACEA", "angle_deg": 90.0, "radius_norm": 0.25, "band": "BASS", "intensity": 0.96},
+			{"id": "evt-006", "time_sec": 9.5, "telegraph_sec": 0.5, "type": "ENEMY_ATTACK", "enemy_type": "SERAPH_ROSACEA", "angle_deg": 270.0, "radius_norm": 0.75, "band": "HIGH", "intensity": 0.92},
+			{"id": "evt-007", "time_sec": 10.5, "telegraph_sec": 0.5, "type": "SPAWN_ENEMY", "enemy_type": "SHARD", "angle_deg": 315.0, "radius_norm": 0.84, "band": "BASS", "intensity": 0.88},
+			{"id": "evt-008", "time_sec": 12.0, "telegraph_sec": 0.5, "type": "ARENA_PULSE", "enemy_type": null, "angle_deg": 180.0, "radius_norm": 0.40, "band": "MID", "intensity": 0.48},
+		]
 	return chart
 
 
@@ -210,11 +239,24 @@ static func from_json_string(json_text: String) -> EncounterChart:
 			"intensity": clampf(float(sec_dict.get("intensity", 0.5)), 0.0, 1.0),
 		})
 
+	var onsets_val: Variant = root.get("onsets", [])
+	if onsets_val is Array:
+		for onset_item: Variant in (onsets_val as Array):
+			if onset_item is Dictionary:
+				var od: Dictionary = onset_item as Dictionary
+				chart.onsets.append({
+					"time_sec": maxf(0.0, float(od.get("time_sec", 0.0))),
+					"strength": clampf(float(od.get("strength", 0.6)), 0.0, 1.0),
+					"band": str(od.get("band", "MID")),
+				})
+		chart.onsets.sort_custom(_compare_beats_by_time)
+
 	var events_val: Variant = root.get("events", [])
 	if events_val is Array:
 		for evt_item: Variant in (events_val as Array):
 			if evt_item is Dictionary:
 				chart.events.append((evt_item as Dictionary).duplicate(true))
+		chart.events.sort_custom(_compare_beats_by_time)
 
 	return chart
 

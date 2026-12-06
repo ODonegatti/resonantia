@@ -38,4 +38,5 @@ window/stretch/aspect="keep"
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
 viewport/hdr_2d=true
+viewport/hdr_2d.web=false
 environment/defaults/default_clear_color=Color(0.0235294, 0.0235294, 0.0431373, 1)

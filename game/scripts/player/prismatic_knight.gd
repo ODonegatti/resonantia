@@ -11,11 +11,20 @@ signal dash_performed(start_logical: Vector2, dir: Vector2, judgment: Dictionary
 signal shield_activated(judgment: Dictionary, is_perfect_parry: bool)
 signal parry_succeeded(is_perfect_parry: bool, source_logical: Vector2)
 signal hit_taken(source_logical: Vector2)
+signal hp_changed(current_hp: int, max_hp: int, delta_hp: int)
+signal knight_defeated()
 signal input_mode_changed(new_mode: String)
 
 const COLOR_CYAN: Color = Color(0.0, 0.898, 1.0, 1.0)
+const COLOR_GUARD_HOLD: Color = Color(0.851, 0.643, 0.255, 1.0)
 
 const BODY_RADIUS: float = 22.0
+const MAX_HP: int = 100
+const POST_HIT_IFRAMES_SEC: float = 0.65
+const GUARD_CHIP_IFRAMES_SEC: float = 0.38
+const GUARD_DAMAGE_MULTIPLIER: float = 0.35
+const GUARD_MOVE_SPEED_MUL: float = 0.58
+const PARRY_HEAL_HP: int = 4
 const MOVE_SPEED: float = 280.0
 const ACCEL_RATE: float = 2500.0
 const FRICTION_RATE: float = 2200.0
@@ -36,6 +45,10 @@ var velocity_logical: Vector2 = Vector2.ZERO
 var aim_dir: Vector2 = Vector2(0.0, -1.0)
 var input_enabled: bool = true
 var input_mode: String = InputBindings.MODE_KEYBOARD_MOUSE
+var current_hp: int = MAX_HP
+var is_defeated: bool = false
+var total_damage_taken: int = 0
+var hits_taken_count: int = 0
 
 var _use_mouse_aim: bool = false
 var _last_mouse_screen: Vector2 = Vector2.ZERO
@@ -64,6 +77,7 @@ var _shield_timer: float = 0.0
 var _shield_max_duration: float = 0.24
 var _shield_is_perfect_parry: bool = false
 var _shield_color: Color = COLOR_CYAN
+var _is_holding_guard: bool = false
 
 var _action_flash_timer: float = 0.0
 var _action_flash_color: Color = COLOR_CYAN
@@ -129,12 +143,18 @@ func reset_to_spawn() -> void:
 	_shield_cooldown = 0.0
 	_shield_timer = 0.0
 	_shield_is_perfect_parry = false
+	_is_holding_guard = false
 	_action_flash_timer = 0.0
 	_hurt_flash_timer = 0.0
+	current_hp = MAX_HP
+	is_defeated = false
+	total_damage_taken = 0
+	hits_taken_count = 0
 	_sync_screen_position()
 	if visual_rig != null:
 		visual_rig.reset_chains(global_position)
 		_push_rig_state(0.0)
+	hp_changed.emit(current_hp, MAX_HP, 0)
 
 
 func pulse_on_beat(strength: float) -> void:
@@ -177,7 +197,21 @@ func _process(delta: float) -> void:
 	if input_enabled:
 		move_vec = InputBindings.get_move_vector()
 		_update_aim_from_devices(move_vec)
+		var shield_down: bool = Input.is_action_pressed(InputBindings.ACTION_SHIELD)
+		_is_holding_guard = shield_down and _dash_timer <= 0.0 and _slash_timer <= 0.0 and not is_defeated
+	else:
+		_is_holding_guard = false
 	step_simulation(delta, move_vec)
+
+
+func set_guard_held(held: bool) -> void:
+	_is_holding_guard = held and not is_defeated
+	if _is_holding_guard:
+		_push_rig_state(0.0)
+
+
+func is_guard_held() -> bool:
+	return _is_holding_guard and not is_defeated
 
 
 func step_simulation(delta: float, move_input: Vector2, aim_override: Vector2 = Vector2.ZERO) -> void:
@@ -197,7 +231,8 @@ func step_simulation(delta: float, move_input: Vector2, aim_override: Vector2 = 
 			_dash_ghost_index += 1
 	else:
 		var clamped_input: Vector2 = move_input.normalized() if move_input.length() > 1.0 else move_input
-		var target_vel: Vector2 = clamped_input * MOVE_SPEED
+		var speed_mul: float = GUARD_MOVE_SPEED_MUL if _is_holding_guard else 1.0
+		var target_vel: Vector2 = clamped_input * (MOVE_SPEED * speed_mul)
 		var rate: float = ACCEL_RATE if clamped_input.length_squared() > 0.001 else FRICTION_RATE
 		velocity_logical = velocity_logical.move_toward(target_vel, rate * safe_delta)
 		logical_pos += velocity_logical * safe_delta
@@ -230,6 +265,7 @@ func trigger_attack(query_song_time_sec: float = -1.0) -> Dictionary:
 		lunge_px = 12.0
 
 	_attack_cooldown = ATTACK_COOLDOWN_SEC
+	_is_holding_guard = false
 	_slash_timer = ATTACK_VISUAL_DURATION_SEC
 	_slash_dir = aim_dir.normalized() if aim_dir.length_squared() > 0.001 else Vector2(0.0, -1.0)
 	_slash_reach = reach
@@ -282,6 +318,7 @@ func trigger_dash(direction_hint: Vector2 = Vector2.ZERO, query_song_time_sec: f
 
 	var start_pos: Vector2 = logical_pos
 	_dash_cooldown = DASH_COOLDOWN_SEC
+	_is_holding_guard = false
 	_dash_duration = duration_sec
 	_dash_timer = duration_sec
 	_dash_velocity = dash_dir * (distance_px / duration_sec)
@@ -317,21 +354,21 @@ func trigger_shield(query_song_time_sec: float = -1.0) -> Dictionary:
 	var grade: String = str(judgment.get("grade", RhythmJudge.GRADE_OFF_BEAT))
 	var col: Color = judgment.get("color", COLOR_CYAN) as Color
 
-	var shield_duration: float = 0.11
+	var shield_duration: float = 0.0
 	var is_perfect_parry: bool = false
 	if grade == RhythmJudge.GRADE_PERFECT:
-		shield_duration = 0.24
+		shield_duration = 0.30
 		is_perfect_parry = true
 	elif grade == RhythmJudge.GRADE_GREAT:
-		shield_duration = 0.20
+		shield_duration = 0.26
 
 	_shield_cooldown = SHIELD_COOLDOWN_SEC
-	_shield_max_duration = shield_duration
+	_shield_max_duration = maxf(shield_duration, 0.14)
 	_shield_timer = shield_duration
 	_shield_is_perfect_parry = is_perfect_parry
-	_shield_color = col
-	_action_flash_timer = 0.18
-	_action_flash_color = col
+	_shield_color = col if shield_duration > 0.0 else COLOR_GUARD_HOLD
+	_action_flash_timer = 0.18 if shield_duration > 0.0 else 0.10
+	_action_flash_color = _shield_color
 
 	if visual_rig != null:
 		_push_rig_state(0.0)
@@ -358,6 +395,10 @@ func is_dashing() -> bool:
 	return _dash_timer > 0.0
 
 
+func get_last_dash_grade() -> String:
+	return _dash_grade
+
+
 func get_glow_strength() -> float:
 	if is_parry_active():
 		return 1.35
@@ -366,10 +407,25 @@ func get_glow_strength() -> float:
 	return 0.55 + 0.28 * _beat_bob
 
 
-func consume_incoming_hit(source_logical: Vector2) -> String:
+func heal(amount: int) -> int:
+	if is_defeated or amount <= 0:
+		return 0
+	var prev_hp: int = current_hp
+	current_hp = mini(MAX_HP, current_hp + amount)
+	var healed: int = current_hp - prev_hp
+	if healed > 0:
+		hp_changed.emit(current_hp, MAX_HP, healed)
+	return healed
+
+
+func consume_incoming_hit(source_logical: Vector2, damage: int = 15) -> String:
+	if is_defeated:
+		return "DEFEATED"
+
 	if is_parry_active():
 		_action_flash_timer = 0.24
 		_action_flash_color = COLOR_CYAN
+		heal(PARRY_HEAL_HP)
 		if visual_rig != null:
 			visual_rig.trigger_parry_flare()
 		if combat_vfx != null:
@@ -390,10 +446,44 @@ func consume_incoming_hit(source_logical: Vector2) -> String:
 	if is_invulnerable():
 		return "DODGED"
 
+	# Guarda sustentada (segurando Botao Direito / Bolinha PS5): reduz 65% do dano sem quebrar combo!
+	if is_guard_held():
+		var chip_dmg: int = maxi(2, int(round(float(maxi(1, damage)) * GUARD_DAMAGE_MULTIPLIER)))
+		_iframe_timer = maxf(_iframe_timer, GUARD_CHIP_IFRAMES_SEC)
+		_action_flash_timer = 0.16
+		_action_flash_color = COLOR_GUARD_HOLD
+		current_hp = maxi(0, current_hp - chip_dmg)
+		total_damage_taken += chip_dmg
+		if combat_sfx != null:
+			combat_sfx.play_parry_deflect(false)
+		if combat_vfx != null:
+			combat_vfx.spawn_impact_star(position + Vector2(0.0, -26.0), COLOR_GUARD_HOLD, 18.0, false)
+		hp_changed.emit(current_hp, MAX_HP, -chip_dmg)
+		if current_hp <= 0:
+			is_defeated = true
+			_is_holding_guard = false
+			input_enabled = false
+			knight_defeated.emit()
+		return "GUARDED"
+
+	var applied_dmg: int = maxi(0, damage)
 	_hurt_flash_timer = 0.28
+	_iframe_timer = maxf(_iframe_timer, POST_HIT_IFRAMES_SEC)
+	current_hp = maxi(0, current_hp - applied_dmg)
+	total_damage_taken += applied_dmg
+	hits_taken_count += 1
+	if rhythm_judge != null:
+		rhythm_judge.register_player_hit(applied_dmg)
+	if combat_sfx != null:
+		combat_sfx.play_player_hurt()
 	if combat_vfx != null:
 		combat_vfx.spawn_impact_star(position + Vector2(0.0, -26.0), RhythmJudge.COLOR_OFF_BEAT, 20.0, false)
+	hp_changed.emit(current_hp, MAX_HP, -applied_dmg)
 	hit_taken.emit(source_logical)
+	if current_hp <= 0:
+		is_defeated = true
+		input_enabled = false
+		knight_defeated.emit()
 	return "HIT"
 
 
@@ -460,6 +550,9 @@ func _push_rig_state(delta: float) -> void:
 	var slash_prog: float = -1.0
 	if _slash_timer > 0.0:
 		slash_prog = 1.0 - clampf(_slash_timer / ATTACK_VISUAL_DURATION_SEC, 0.0, 1.0)
+	var timed_shield_ratio: float = clampf(_shield_timer / maxf(0.01, _shield_max_duration), 0.0, 1.0)
+	var visual_shield_ratio: float = maxf(timed_shield_ratio, 0.74 if _is_holding_guard else 0.0)
+	var visual_shield_col: Color = _shield_color if _shield_timer > 0.0 else COLOR_GUARD_HOLD
 	visual_rig.update_rig({
 		"aim_dir": aim_dir,
 		"velocity_logical": velocity_logical if _dash_timer <= 0.0 else _dash_velocity,
@@ -471,9 +564,9 @@ func _push_rig_state(delta: float) -> void:
 		"slash_color": _slash_color,
 		"slash_half_arc": _slash_half_arc,
 		"dash_ratio": clampf(_dash_timer / maxf(0.01, _dash_duration), 0.0, 1.0),
-		"shield_ratio": clampf(_shield_timer / maxf(0.01, _shield_max_duration), 0.0, 1.0),
+		"shield_ratio": visual_shield_ratio,
 		"shield_is_perfect_parry": _shield_is_perfect_parry,
-		"shield_color": _shield_color,
+		"shield_color": visual_shield_col,
 		"flash_ratio": clampf(_action_flash_timer / 0.18, 0.0, 1.0),
 		"flash_color": _action_flash_color,
 		"hurt_ratio": clampf(_hurt_flash_timer / 0.28, 0.0, 1.0),

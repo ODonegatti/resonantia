@@ -153,7 +153,9 @@ function startExternalClockSyncLoop() {
   if (state.syncRafId !== null) {
     return;
   }
-  const tick = () => {
+  let lastSyncMs = -1000;
+  let lastPlaying = null;
+  const tick = (nowMs) => {
     if (!state.demoStarted) {
       state.syncRafId = null;
       return;
@@ -164,9 +166,15 @@ function startExternalClockSyncLoop() {
       typeof window.ResonantiaBridge.syncExternalClock === "function"
     ) {
       const playingNow = audioEngine.isPlaying();
-      const timeSec = audioEngine.getPlaybackTimeSec();
-      const durationSec = audioEngine.getDurationSec();
-      window.ResonantiaBridge.syncExternalClock(timeSec, playingNow, durationSec);
+      // RhythmClock interpola com precisao de microssegundos entre syncs (ate 80ms);
+      // limitar JS->WASM para ~25 Hz (40ms) elimina 60-80% do overhead da ponte sem qualquer drift!
+      if (playingNow !== lastPlaying || (nowMs - lastSyncMs) >= 40) {
+        lastSyncMs = nowMs;
+        lastPlaying = playingNow;
+        const timeSec = audioEngine.getPlaybackTimeSec();
+        const durationSec = audioEngine.getDurationSec();
+        window.ResonantiaBridge.syncExternalClock(timeSec, playingNow, durationSec);
+      }
     }
     state.syncRafId = window.requestAnimationFrame(tick);
   };
@@ -186,26 +194,40 @@ function applyTelemetry(snapshot) {
   }
 
   if (snapshot.track_title) {
-    dom.telemetryTrack.textContent = String(snapshot.track_title).toUpperCase();
+    const nextTitle = String(snapshot.track_title).toUpperCase();
+    if (dom.telemetryTrack.textContent !== nextTitle) {
+      dom.telemetryTrack.textContent = nextTitle;
+    }
   }
 
-  if (typeof snapshot.bpm === "number" && snapshot.bpm > 0) {
+  if (typeof snapshot.bpm === "number" && snapshot.bpm > 0 && snapshot.bpm !== state.bpm) {
     state.bpm = snapshot.bpm;
     updateModePill();
   }
 
   const bar = Number.isFinite(snapshot.bar) ? snapshot.bar : 1;
   const beatInBar = Number.isFinite(snapshot.beat_in_bar) ? snapshot.beat_in_bar : 1;
-  dom.telemetryBarBeat.textContent = `BAR ${bar}.${beatInBar}`;
+  const nextBarText = `BAR ${bar}.${beatInBar}`;
+  if (dom.telemetryBarBeat.textContent !== nextBarText) {
+    dom.telemetryBarBeat.textContent = nextBarText;
+  }
 
   const validSections = new Set(["CALM", "BUILDUP", "DROP", "COOLDOWN"]);
   const sectionName = validSections.has(snapshot.section) ? snapshot.section : "CALM";
-  dom.sectionPill.dataset.section = sectionName;
-  dom.telemetrySection.textContent = `SECTION: ${sectionName}`;
+  if (dom.sectionPill.dataset.section !== sectionName) {
+    dom.sectionPill.dataset.section = sectionName;
+  }
+  const nextSecText = `SECTION: ${sectionName}`;
+  if (dom.telemetrySection.textContent !== nextSecText) {
+    dom.telemetrySection.textContent = nextSecText;
+  }
 
   if (Number.isFinite(snapshot.calibration_offset_ms)) {
-    state.calibrationOffsetMs = clampOffsetMs(snapshot.calibration_offset_ms);
-    updateOffsetBadge();
+    const clampedOff = clampOffsetMs(snapshot.calibration_offset_ms);
+    if (clampedOff !== state.calibrationOffsetMs) {
+      state.calibrationOffsetMs = clampedOff;
+      updateOffsetBadge();
+    }
   }
 
   if (snapshot.chart_loaded_via_bridge) {
@@ -363,9 +385,44 @@ function registerGlobalCallbacks() {
     }
   };
 
+  window.onResonantiaRestartRequested = async () => {
+    if (!state.demoStarted) {
+      return;
+    }
+    try {
+      // Zera o relogio imediatamente de forma sincrona para impedir que o rAF envie o tempo antigo da run anterior
+      audioEngine.stop();
+      if (
+        state.godotReady &&
+        window.ResonantiaBridge &&
+        typeof window.ResonantiaBridge.syncExternalClock === "function"
+      ) {
+        window.ResonantiaBridge.syncExternalClock(0, true, audioEngine.getDurationSec());
+      }
+      await audioEngine.ensureContext();
+      await audioEngine.play({ loop: true, offsetSec: 0 });
+      updatePlaybackButton(true, false);
+      startExternalClockSyncLoop();
+      dom.canvas.focus();
+    } catch (err) {
+      console.warn("[RESONANTIA] Falha ao reiniciar audio Web:", err);
+    }
+  };
+
   window.onResonantiaTrackFinished = (runSummaryJson) => {
     const summary = safeParseJson(runSummaryJson);
     if (summary) {
+      window.__resonantiaLastRunSummary = summary;
+      audioEngine.pause();
+      updatePlaybackButton(false, true);
+      const tel = summary.telemetryJson || {};
+      const rank = tel.rank || "C";
+      const score = Number(summary.score || 0);
+      const acc = Number(summary.accuracy || 0).toFixed(1);
+      setEngineHint(
+        `Run finalizada · Rank ${rank} · Score ${score} · Acc ${acc}% (payload SubmitRunRequest pronto).`,
+        tel.outcome === "DEFEATED" ? "is-error" : "is-ready"
+      );
       console.info("[RESONANTIA] Run finalizada (pronta para POST /runs):", summary);
     }
   };

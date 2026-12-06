@@ -65,6 +65,30 @@ func play_crystal_hit(grade: String) -> void:
 	_play_key("crystal_perfect" if grade == RhythmJudge.GRADE_PERFECT else "crystal_hit", -2.0)
 
 
+func play_shatter() -> void:
+	_play_key("glass_shatter", -0.5)
+
+
+func play_enemy_spawn() -> void:
+	_play_key("enemy_spawn", -3.0)
+
+
+func play_player_hurt() -> void:
+	_play_key("player_hurt", -1.0)
+
+
+func play_arena_pulse() -> void:
+	_play_key("arena_pulse", -2.5)
+
+
+func play_boss_roar() -> void:
+	_play_key("boss_roar", 0.5)
+
+
+func play_heal_chime() -> void:
+	_play_key("heal_chime", -0.5)
+
+
 func has_stream(key: String) -> bool:
 	return _streams.has(key)
 
@@ -109,6 +133,12 @@ func _build_streams() -> void:
 	_streams["parry_block"] = _synth_chord(0.10, PackedFloat32Array([293.66, 440.0]), 34.0, 0.58)
 	_streams["crystal_perfect"] = _synth_chord(0.13, PackedFloat32Array([1174.66, 1760.0, 2349.32]), 24.0, 0.66)
 	_streams["crystal_hit"] = _synth_chord(0.09, PackedFloat32Array([783.99, 1174.66]), 34.0, 0.52)
+	_streams["glass_shatter"] = _synth_sweep(0.24, 2400.0, 420.0, 1864.66, 0.72, 13.0, 0.74)
+	_streams["enemy_spawn"] = _synth_chord(0.16, PackedFloat32Array([329.63, 493.88, 659.25]), 18.0, 0.46)
+	_streams["player_hurt"] = _synth_sweep(0.18, 220.0, 68.0, 0.0, 0.48, 18.0, 0.76)
+	_streams["arena_pulse"] = _synth_sweep(0.22, 150.0, 52.0, 293.66, 0.22, 12.0, 0.60)
+	_streams["boss_roar"] = _synth_chord(0.36, PackedFloat32Array([146.83, 220.0, 293.66, 440.0, 587.33]), 7.5, 0.82)
+	_streams["heal_chime"] = _synth_chord(0.28, PackedFloat32Array([523.25, 659.25, 783.99, 1046.5, 1318.51]), 9.5, 0.72)
 
 
 static func _synth_sweep(
