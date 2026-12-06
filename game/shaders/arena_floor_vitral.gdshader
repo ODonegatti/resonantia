@@ -176,7 +176,7 @@ void fragment() {
 	float block_id = floor(angle_norm * block_count);
 	float block_seam = smoothstep(0.04, 0.10, min(block_pos, 1.0 - block_pos));
 	float bevel = smoothstep(0.875, 0.905, r) * (1.0 - smoothstep(0.955, 0.985, r));
-	float stone_grain = (stone_mask > 0.01 && u_lighting_enabled > 0.01) ? (0.84 + 0.32 * fast_noise(p * 34.0)) : 1.0;
+	float stone_grain = (stone_mask > 0.01 && u_lighting_enabled > 0.01 && u_web_fast < 0.5) ? (0.84 + 0.32 * fast_noise(p * 34.0)) : 1.0;
 	float block_shade = (0.85 + 0.22 * cell_hash(vec2(block_id, 9.0))) * stone_grain;
 	vec3 stone_face = mix(COL_STONE_DARK, COL_STONE_LIT, bevel * (0.65 + 0.35 * sin(angle - 1.2))) * block_shade;
 	vec3 stone_rgb = mix(COL_INK, stone_face, block_seam);
@@ -194,12 +194,14 @@ void fragment() {
 	// SINGLE-PASS 2.5D PBR + SOMBRAS RAYTRACED + CAUSTICAS (60 FPS WebGL2)
 	// =========================================================================
 	if (u_lighting_enabled > 0.01) {
-		// 1. Normal 3D analitica leve (zero vnoise no vidro — ondulacao trigonometrica ultrarrapida!)
-		float ripple_x = sin(p.x * 26.0 + sector_id * 1.9) * cos(p.y * 22.0 + ring_id * 2.3) * 0.14;
-		float ripple_y = cos(p.x * 22.0 - ring_id * 1.7) * sin(p.y * 26.0 + sector_id * 2.1) * 0.14;
+		// 1. Normal 3D analitica leve (na Web pula 4x sin/cos por pixel para manter 60 FPS constantes!)
 		vec2 glass_tilt = tangent_dir * ((sector_pos - 0.5) * 0.36)
-			+ radial_dir * ((clamp(ring_local_r, 0.0, 1.0) - 0.5) * 0.28)
-			+ vec2(ripple_x, ripple_y);
+			+ radial_dir * ((clamp(ring_local_r, 0.0, 1.0) - 0.5) * 0.28);
+		if (u_web_fast < 0.5) {
+			float ripple_x = sin(p.x * 26.0 + sector_id * 1.9) * cos(p.y * 22.0 + ring_id * 2.3) * 0.14;
+			float ripple_y = cos(p.x * 22.0 - ring_id * 1.7) * sin(p.y * 26.0 + sector_id * 2.1) * 0.14;
+			glass_tilt += vec2(ripple_x, ripple_y);
+		}
 		vec3 n_glass = normalize(vec3(glass_tilt, 1.0));
 		vec3 n_lead = normalize(vec3(tangent_dir * (sector_pos - 0.5) * 0.52, 0.85));
 		vec3 n_stone = normalize(vec3(radial_dir * ((r - 0.93) * 6.0) + vec2(stone_grain - 1.0) * 1.2, 0.88));
@@ -228,7 +230,7 @@ void fragment() {
 		float inv_y_scale = 1.0 / max(u_y_scale, 0.1);
 		vec2 world_euclid = vec2(world_xy.x, world_xy.y * inv_y_scale);
 
-		int max_c = (u_web_fast > 0.5) ? min(u_caster_count, 3) : min(u_caster_count, 6);
+		int max_c = (u_web_fast > 0.5) ? min(u_caster_count, 2) : min(u_caster_count, 6);
 		for (int c_i = 0; c_i < 6; c_i++) {
 			if (c_i >= max_c) {
 				break;
@@ -243,7 +245,7 @@ void fragment() {
 			float dist2 = dot(d_foot, d_foot);
 
 			// Bounding skip rapido (so calcula sombra/GI perto da entidade!)
-			if (dist2 < 34000.0) {
+			if (dist2 < 26000.0) {
 				float dist_foot = sqrt(dist2);
 				float contact_ao = smoothstep(c_rad * 0.25, c_rad * 1.45, dist_foot);
 				shadow_factor *= mix(0.28, 1.0, contact_ao);
@@ -261,7 +263,14 @@ void fragment() {
 
 				vec4 c_col = u_caster_col[c_i];
 				if (c_col.a > 0.01) {
-					float bounce_falloff = exp(-dist2 / max(c_rad * c_rad * 12.5, 420.0));
+					float bounce_falloff;
+					if (u_web_fast > 0.5) {
+						float max_b2 = max(c_rad * c_rad * 32.0, 1200.0);
+						float b_lin = max(0.0, 1.0 - dist2 / max_b2);
+						bounce_falloff = b_lin * b_lin;
+					} else {
+						bounce_falloff = exp(-dist2 / max(c_rad * c_rad * 12.5, 420.0));
+					}
 					gi_bounce += c_col.rgb * c_col.a * bounce_falloff * (0.42 + 0.90 * glass_area) * 0.44;
 				}
 			}
@@ -271,7 +280,7 @@ void fragment() {
 		vec3 accum_diffuse = vec3(0.0);
 		vec3 accum_spec = vec3(0.0);
 
-		int max_l = (u_web_fast > 0.5) ? min(u_light_count, 4) : min(u_light_count, 8);
+		int max_l = (u_web_fast > 0.5) ? min(u_light_count, 3) : min(u_light_count, 8);
 		for (int i = 0; i < 8; i++) {
 			if (i >= max_l) {
 				break;

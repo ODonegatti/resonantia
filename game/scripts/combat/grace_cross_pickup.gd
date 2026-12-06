@@ -39,13 +39,18 @@ var _spawn_anim: float = 0.0
 var _beat_pulse: float = 0.0
 var _beats_lived: int = 0
 var _sanctuary_light: PointLight2D = null
+var _is_web_runtime: bool = false
+
+static var _shared_unshaded_mat: CanvasItemMaterial = null
 
 
 func _ready() -> void:
+	_is_web_runtime = OS.has_feature("web")
 	z_index = 6
-	var unshaded: CanvasItemMaterial = CanvasItemMaterial.new()
-	unshaded.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
-	material = unshaded
+	if _shared_unshaded_mat == null:
+		_shared_unshaded_mat = CanvasItemMaterial.new()
+		_shared_unshaded_mat.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
+	material = _shared_unshaded_mat
 	_ensure_sanctuary_light()
 
 
@@ -214,13 +219,15 @@ func _draw() -> void:
 	draw_polygon(beam_poly, beam_cols)
 
 	# 2. Anel runico eliptico no piso 3/4 (contrai no pulso da batida)
+	var aa: bool = not _is_web_runtime
+	var ring_segs: int = 20 if _is_web_runtime else 32
 	var ring_r: float = (26.0 + _beat_pulse * 7.5) * _spawn_anim
 	var ring_pts: PackedVector2Array = PackedVector2Array()
-	for i: int in range(33):
-		var a: float = (float(i) / 32.0) * TAU
+	for i: int in range(ring_segs + 1):
+		var a: float = (float(i) / float(ring_segs)) * TAU
 		ring_pts.append(Vector2(cos(a) * ring_r, sin(a) * ring_r * geometry.y_scale))
 	draw_colored_polygon(ring_pts, Color(COL_GOLD_PANE.r, COL_GOLD_PANE.g, COL_GOLD_PANE.b, 0.14 * vis_a))
-	draw_polyline(ring_pts, Color(COL_HALO_WARM.r, COL_HALO_WARM.g, COL_HALO_WARM.b, (0.62 + _beat_pulse * 0.30) * vis_a), 1.8, true)
+	draw_polyline(ring_pts, Color(COL_HALO_WARM.r, COL_HALO_WARM.g, COL_HALO_WARM.b, (0.62 + _beat_pulse * 0.30) * vis_a), 1.8, aa)
 
 	# 4 pontas de diamante cardeais ao redor do anel do piso
 	for k: int in range(4):
@@ -264,8 +271,8 @@ func _draw() -> void:
 
 	# Nervuras internas luminosas em Marfim HDR
 	var ivory_col: Color = Color(COL_IVORY_HDR.r, COL_IVORY_HDR.g, COL_IVORY_HDR.b, vis_a)
-	draw_line(center + Vector2(0.0, top_y + 3.0 * s), center + Vector2(0.0, bot_y - 3.5 * s), ivory_col, 2.4 * s, true)
-	draw_line(center + Vector2(-side_x + 3.0 * s, bar_y), center + Vector2(side_x - 3.0 * s, bar_y), ivory_col, 2.4 * s, true)
+	draw_line(center + Vector2(0.0, top_y + 3.0 * s), center + Vector2(0.0, bot_y - 3.5 * s), ivory_col, 2.4 * s, aa)
+	draw_line(center + Vector2(-side_x + 3.0 * s, bar_y), center + Vector2(side_x - 3.0 * s, bar_y), ivory_col, 2.4 * s, aa)
 
 	# Gema central em diamante de cristal branco-ciano
 	var gem_c: Vector2 = center + Vector2(0.0, bar_y)
@@ -281,10 +288,10 @@ func _draw() -> void:
 	# Contorno chumbo gotico de vitral
 	var closed: PackedVector2Array = cross_pts.duplicate()
 	closed.append(cross_pts[0])
-	draw_polyline(closed, Color(COL_INK.r, COL_INK.g, COL_INK.b, COL_INK.a * vis_a), 2.3, true)
+	draw_polyline(closed, Color(COL_INK.r, COL_INK.g, COL_INK.b, COL_INK.a * vis_a), 2.3, aa)
 	var gem_closed: PackedVector2Array = gem_pts.duplicate()
 	gem_closed.append(gem_pts[0])
-	draw_polyline(gem_closed, Color(COL_INK.r, COL_INK.g, COL_INK.b, 0.72 * vis_a), 1.4, true)
+	draw_polyline(gem_closed, Color(COL_INK.r, COL_INK.g, COL_INK.b, 0.72 * vis_a), 1.4, aa)
 
 	# 5. Particulas douradas ascendentes ao redor da Cruz
 	for m: int in range(3):

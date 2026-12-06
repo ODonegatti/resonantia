@@ -244,22 +244,23 @@ func apply_lighting_state(params: Dictionary) -> void:
 			_web_uniform_timer = 0.0
 
 	if should_push_uniforms:
-		# 2. Atualiza buffers pre-alocados dos Pontos de Luz 3D (na Web empacota os 4 mais impactantes em 0..3!)
+		# 2. Atualiza buffers pre-alocados dos Pontos de Luz 3D (na Web empacota os 3 mais impactantes em 0..2!)
 		var active_lights: int = 8 if feature_energy > 0.01 else 7
 		if _is_web_runtime:
 			_l_pos[0] = Vector4(rosacea_pos.x, rosacea_pos.y, 265.0, 720.0)
-			_l_col[0] = Vector4(key_col.r, key_col.g, key_col.b, 1.38 + 0.52 * section_intensity + 0.52 * _pulse)
+			_l_col[0] = Vector4(key_col.r, key_col.g, key_col.b, 1.44 + 0.54 * section_intensity + 0.52 * _pulse)
 			_l_pos[1] = Vector4(orfeu_pos.x, orfeu_pos.y - 14.0, 44.0, 260.0)
-			_l_col[1] = Vector4(COL_ORFEU_LIGHT.r, COL_ORFEU_LIGHT.g, COL_ORFEU_LIGHT.b, 1.05 * orfeu_energy + 0.35 * _pulse)
+			_l_col[1] = Vector4(COL_ORFEU_LIGHT.r, COL_ORFEU_LIGHT.g, COL_ORFEU_LIGHT.b, 1.08 * orfeu_energy + 0.35 * _pulse)
 			if feature_energy > 0.01:
 				_l_pos[2] = Vector4(feature_pos.x, feature_pos.y, 130.0, 440.0)
-				_l_col[2] = Vector4(feature_color.r, feature_color.g, feature_color.b, feature_energy * 1.45)
-			else:
+				_l_col[2] = Vector4(feature_color.r, feature_color.g, feature_color.b, feature_energy * 1.48)
+			elif crystal_energy > 0.15:
 				_l_pos[2] = Vector4(crystal_pos.x, crystal_pos.y - 20.0, 52.0, 240.0)
-				_l_col[2] = Vector4(crystal_color.r, crystal_color.g, crystal_color.b, 0.95 * crystal_energy)
-			_l_pos[3] = Vector4(geometry.center.x, geometry.center.y + 85.0, 90.0, 420.0)
-			_l_col[3] = Vector4(COL_BRAZIER_LIGHT.r, COL_BRAZIER_LIGHT.g, COL_BRAZIER_LIGHT.b, 0.72 + 0.22 * _pulse)
-			active_lights = 4
+				_l_col[2] = Vector4(crystal_color.r, crystal_color.g, crystal_color.b, 0.98 * crystal_energy)
+			else:
+				_l_pos[2] = Vector4(geometry.center.x, geometry.center.y + 85.0, 90.0, 420.0)
+				_l_col[2] = Vector4(COL_BRAZIER_LIGHT.r, COL_BRAZIER_LIGHT.g, COL_BRAZIER_LIGHT.b, 0.78 + 0.24 * _pulse)
+			active_lights = 3
 		else:
 			_l_pos[0] = Vector4(rosacea_pos.x, rosacea_pos.y, 265.0, 680.0)
 			_l_col[0] = Vector4(key_col.r, key_col.g, key_col.b, 1.28 + 0.52 * section_intensity + 0.52 * _pulse)
@@ -277,7 +278,7 @@ func apply_lighting_state(params: Dictionary) -> void:
 
 		# 3. Atualiza buffers pre-alocados dos oclusores/emissores de piso
 		var raw_casters: Array = params.get("casters", []) as Array
-		var caster_cap: int = 3 if _is_web_runtime else MAX_CASTERS
+		var caster_cap: int = 2 if _is_web_runtime else MAX_CASTERS
 		var active_casters: int = mini(raw_casters.size(), caster_cap)
 		for ci: int in range(MAX_CASTERS):
 			if ci < active_casters and raw_casters[ci] is Dictionary:
@@ -293,13 +294,8 @@ func apply_lighting_state(params: Dictionary) -> void:
 				_c_pos[ci] = Vector4.ZERO
 				_c_col[ci] = Vector4.ZERO
 
-		# 4. Empurra uniforms para o Piso PBR Single-Pass
+		# 4. Empurra apenas uniforms dinamicos para o Piso PBR Single-Pass (estaticos ja configurados em _apply_enabled_state!)
 		if _floor_material != null:
-			_floor_material.set_shader_parameter("u_lighting_enabled", 1.0 if lighting_enabled else 0.0)
-			_floor_material.set_shader_parameter("u_web_fast", 1.0 if _is_web_runtime else 0.0)
-			_floor_material.set_shader_parameter("u_arena_center", geometry.center)
-			_floor_material.set_shader_parameter("u_arena_radius", geometry.radius)
-			_floor_material.set_shader_parameter("u_y_scale", geometry.y_scale)
 			_floor_material.set_shader_parameter("u_light_count", active_lights)
 			_floor_material.set_shader_parameter("u_caster_count", active_casters)
 			_floor_material.set_shader_parameter("u_light_pos", _l_pos)
@@ -307,20 +303,18 @@ func apply_lighting_state(params: Dictionary) -> void:
 			_floor_material.set_shader_parameter("u_caster_pos", _c_pos)
 			_floor_material.set_shader_parameter("u_caster_col", _c_col)
 
-		# 5. Empurra uniforms para todos os rigs de entidades registrados
+		# 5. Empurra uniforms dinamicos para os rigs de entidades registrados
 		var bounce_tint: Color = _accent_color.lerp(COL_ORFEU_LIGHT, 0.35)
 		var ent_lights: int = mini(active_lights, 3) if _is_web_runtime else active_lights
 		for mat: ShaderMaterial in _entity_materials:
 			if mat == null:
 				continue
-			mat.set_shader_parameter("u_lighting_enabled", 1.0 if lighting_enabled else 0.0)
-			mat.set_shader_parameter("u_web_fast", 1.0 if _is_web_runtime else 0.0)
-			mat.set_shader_parameter("u_time", _elapsed_sec)
-			mat.set_shader_parameter("u_y_scale", geometry.y_scale)
 			mat.set_shader_parameter("u_light_count", ent_lights)
 			mat.set_shader_parameter("u_floor_bounce_color", bounce_tint)
 			mat.set_shader_parameter("u_light_pos", _l_pos)
 			mat.set_shader_parameter("u_light_col", _l_col)
+			if not _is_web_runtime:
+				mat.set_shader_parameter("u_time", _elapsed_sec)
 
 		# 6. Sincroniza pos-processamento optico (ativo no Desktop; desativado na Web para economizar 921k px!)
 		if not _is_web_runtime and _post_fx_rect != null and _post_fx_rect.material is ShaderMaterial:
@@ -477,10 +471,14 @@ func _apply_enabled_state() -> void:
 	if _floor_material != null:
 		_floor_material.set_shader_parameter("u_lighting_enabled", 1.0 if lighting_enabled else 0.0)
 		_floor_material.set_shader_parameter("u_web_fast", 1.0 if _is_web_runtime else 0.0)
+		_floor_material.set_shader_parameter("u_arena_center", geometry.center)
+		_floor_material.set_shader_parameter("u_arena_radius", geometry.radius)
+		_floor_material.set_shader_parameter("u_y_scale", geometry.y_scale)
 	for mat: ShaderMaterial in _entity_materials:
 		if mat != null:
 			mat.set_shader_parameter("u_lighting_enabled", 1.0 if lighting_enabled else 0.0)
 			mat.set_shader_parameter("u_web_fast", 1.0 if _is_web_runtime else 0.0)
+			mat.set_shader_parameter("u_y_scale", geometry.y_scale)
 	if _post_fx_rect != null:
 		_post_fx_rect.visible = use_native
 		if _post_fx_rect.material is ShaderMaterial:
@@ -568,7 +566,7 @@ func _stroke_closed(poly: PackedVector2Array, color: Color, width: float) -> voi
 		return
 	var closed: PackedVector2Array = poly.duplicate()
 	closed.append(poly[0])
-	draw_polyline(closed, color, width, true)
+	draw_polyline(closed, color, width, not _is_web_runtime)
 
 
 func _build_ellipse(center_pt: Vector2, rx: float, ry: float, segs: int) -> PackedVector2Array:

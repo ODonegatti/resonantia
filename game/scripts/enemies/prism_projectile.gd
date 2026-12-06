@@ -35,13 +35,18 @@ var is_expired: bool = false
 
 var _age_sec: float = 0.0
 var _trail_screen: Array[Vector2] = []
+var _is_web_runtime: bool = false
+
+static var _shared_unshaded_mat: CanvasItemMaterial = null
 
 
 func _ready() -> void:
+	_is_web_runtime = OS.has_feature("web")
 	z_index = 8
-	var unshaded: CanvasItemMaterial = CanvasItemMaterial.new()
-	unshaded.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
-	material = unshaded
+	if _shared_unshaded_mat == null:
+		_shared_unshaded_mat = CanvasItemMaterial.new()
+		_shared_unshaded_mat.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
+	material = _shared_unshaded_mat
 
 
 func setup(
@@ -77,7 +82,8 @@ func step_projectile(delta: float, knight: PrismaticKnight) -> String:
 	_age_sec += safe_delta
 
 	_trail_screen.append(position)
-	if _trail_screen.size() > 6:
+	var max_trail: int = 3 if _is_web_runtime else 6
+	if _trail_screen.size() > max_trail:
 		_trail_screen.pop_front()
 
 	logical_pos += direction * (speed_px_sec * safe_delta)
@@ -189,8 +195,9 @@ func _draw() -> void:
 		draw_pos - perp * (5.6 * scale_m),
 	])
 	var hdr_col: Color = Color(trail_col.r * 1.35, trail_col.g * 1.35, trail_col.b * 1.35, 1.0)
+	var aa: bool = not _is_web_runtime
 	draw_colored_polygon(needle, hdr_col)
-	draw_line(draw_pos - dir_s * (7.0 * scale_m), draw_pos + dir_s * (14.5 * scale_m), Color(1.4, 1.45, 1.5, 1.0), 2.6 * scale_m, true)
+	draw_line(draw_pos - dir_s * (7.0 * scale_m), draw_pos + dir_s * (14.5 * scale_m), Color(1.4, 1.45, 1.5, 1.0), 2.6 * scale_m, aa)
 	var closed: PackedVector2Array = needle.duplicate()
 	closed.append(needle[0])
-	draw_polyline(closed, COL_INK, 2.0, true)
+	draw_polyline(closed, COL_INK, 2.0, aa)

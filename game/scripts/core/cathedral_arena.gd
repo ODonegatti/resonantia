@@ -80,6 +80,9 @@ var _input_mode: String = InputBindings.MODE_KEYBOARD_MOUSE
 var _training_crystal_enabled: bool = true
 var _is_web_runtime: bool = false
 var _web_hud_acc: float = 0.0
+var _web_godrays_acc: float = 1.0
+var _web_rosacea_acc: float = 1.0
+var _web_lighting_acc: float = 1.0
 var _victory_pending: bool = false
 var _victory_delay_sec: float = 0.0
 var _victory_triggered: bool = false
@@ -212,6 +215,16 @@ func _ready() -> void:
 	if is_web and abyss_mist_rect != null:
 		# Na Web (WebGL2 Single-Thread), elimina ~626k px/frame de overdraw atmosferico
 		abyss_mist_rect.visible = false
+	if is_web and god_rays_rect != null:
+		# Na Web, recorta o quad dos GodRays para o cone real da Rosacea (-40% fillrate) + perfil leve
+		god_rays_rect.offset_left = 128.0
+		god_rays_rect.offset_right = 1152.0
+		god_rays_rect.offset_top = 36.0
+		god_rays_rect.offset_bottom = 576.0
+		if god_rays_rect.material is ShaderMaterial:
+			var wray_mat: ShaderMaterial = god_rays_rect.material as ShaderMaterial
+			wray_mat.set_shader_parameter("u_web_fast", 1.0)
+			wray_mat.set_shader_parameter("u_origin", Vector2(0.5, 0.28))
 	if auto_start_audio and not is_web:
 		start_playback()
 
@@ -986,25 +999,41 @@ func _sync_visuals(delta: float) -> void:
 	if backdrop_rosacea != null:
 		if backdrop_nave != null:
 			backdrop_rosacea.position = ROSACEA_BASE_POS + backdrop_nave.get_mid_parallax_offset()
-		backdrop_rosacea.vitral_opacity = clampf(0.58 + 0.22 * section_intensity + 0.14 * active_pulse, 0.48, 0.90)
-		backdrop_rosacea.apply_beat_state(
-			active_pulse,
-			rhythm_clock.beat_phase,
-			bass,
-			mid,
-			high,
-			_display_accent_color,
-			active_time
-		)
+		var push_rosacea: bool = true
+		if _is_web_runtime and delta > 0.0:
+			_web_rosacea_acc += delta
+			if _web_rosacea_acc < 0.040 and active_pulse < 0.85:
+				push_rosacea = false
+			else:
+				_web_rosacea_acc = 0.0
+		if push_rosacea:
+			backdrop_rosacea.vitral_opacity = clampf(0.58 + 0.22 * section_intensity + 0.14 * active_pulse, 0.48, 0.90)
+			backdrop_rosacea.apply_beat_state(
+				active_pulse,
+				rhythm_clock.beat_phase,
+				bass,
+				mid,
+				high,
+				_display_accent_color,
+				active_time
+			)
 
-	if god_rays_rect != null and god_rays_rect.material is ShaderMaterial:
-		var ray_mat: ShaderMaterial = god_rays_rect.material as ShaderMaterial
-		ray_mat.set_shader_parameter("u_pulse", active_pulse)
-		ray_mat.set_shader_parameter("u_bass", clampf(bass, 0.0, 1.0))
-		ray_mat.set_shader_parameter("u_high", clampf(high, 0.0, 1.0))
-		ray_mat.set_shader_parameter("u_section_intensity", section_intensity)
-		ray_mat.set_shader_parameter("u_time", active_time)
-		ray_mat.set_shader_parameter("u_accent_color", _display_accent_color)
+	if god_rays_rect != null and god_rays_rect.visible and god_rays_rect.material is ShaderMaterial:
+		var push_rays: bool = true
+		if _is_web_runtime and delta > 0.0:
+			_web_godrays_acc += delta
+			if _web_godrays_acc < 0.050 and active_pulse < 0.85:
+				push_rays = false
+			else:
+				_web_godrays_acc = 0.0
+		if push_rays:
+			var ray_mat: ShaderMaterial = god_rays_rect.material as ShaderMaterial
+			ray_mat.set_shader_parameter("u_pulse", active_pulse)
+			ray_mat.set_shader_parameter("u_bass", clampf(bass, 0.0, 1.0))
+			ray_mat.set_shader_parameter("u_high", clampf(high, 0.0, 1.0))
+			ray_mat.set_shader_parameter("u_section_intensity", section_intensity)
+			ray_mat.set_shader_parameter("u_time", active_time)
+			ray_mat.set_shader_parameter("u_accent_color", _display_accent_color)
 
 	if abyss_mist_rect != null and abyss_mist_rect.visible and abyss_mist_rect.material is ShaderMaterial:
 		var mist_mat: ShaderMaterial = abyss_mist_rect.material as ShaderMaterial
@@ -1028,65 +1057,74 @@ func _sync_visuals(delta: float) -> void:
 		)
 
 	if lighting_rig != null:
-		var orfeu_screen: Vector2 = knight.position if knight != null else geometry.logical_to_screen(_player_focus_logical)
-		var crystal_active: bool = training_crystal != null and training_crystal.crystal_enabled and not training_crystal.is_shattered()
-		var crystal_screen: Vector2 = training_crystal.position if training_crystal != null else geometry.logical_to_screen(TrainingCrystal.DEFAULT_LOGICAL_POS)
-		var casters: Array[Dictionary] = [
-			{
-				"pos": orfeu_screen,
-				"radius": 20.0,
-				"height": 76.0,
-				"color": CathedralLightingRig.COL_ORFEU_LIGHT,
-				"bounce": 0.45 + 0.50 * _player_glow_strength,
-			},
-		]
-		if crystal_active:
-			casters.append({
-				"pos": crystal_screen,
-				"radius": 24.0,
-				"height": 88.0,
-				"color": CathedralLightingRig.COL_CRYSTAL_LIGHT.lerp(_display_accent_color, 0.35),
-				"bounce": 0.68,
+		var push_lighting: bool = true
+		if _is_web_runtime and delta > 0.0:
+			_web_lighting_acc += delta
+			if _web_lighting_acc < 0.032 and active_pulse < 0.85:
+				push_lighting = false
+			else:
+				_web_lighting_acc = 0.0
+		if push_lighting:
+			var orfeu_screen: Vector2 = knight.position if knight != null else geometry.logical_to_screen(_player_focus_logical)
+			var crystal_active: bool = training_crystal != null and training_crystal.crystal_enabled and not training_crystal.is_shattered()
+			var crystal_screen: Vector2 = training_crystal.position if training_crystal != null else geometry.logical_to_screen(TrainingCrystal.DEFAULT_LOGICAL_POS)
+			var casters: Array[Dictionary] = [
+				{
+					"pos": orfeu_screen,
+					"radius": 20.0,
+					"height": 76.0,
+					"color": CathedralLightingRig.COL_ORFEU_LIGHT,
+					"bounce": 0.45 + 0.50 * _player_glow_strength,
+				},
+			]
+			var caster_limit: int = 2 if _is_web_runtime else CathedralLightingRig.MAX_CASTERS
+			if crystal_active and casters.size() < caster_limit:
+				casters.append({
+					"pos": crystal_screen,
+					"radius": 24.0,
+					"height": 88.0,
+					"color": CathedralLightingRig.COL_CRYSTAL_LIGHT.lerp(_display_accent_color, 0.35),
+					"bounce": 0.68,
+				})
+			for shard: ShardEnemy in active_shards:
+				if casters.size() >= caster_limit:
+					break
+				if is_instance_valid(shard) and not shard.is_dead:
+					casters.append({
+						"pos": shard.position,
+						"radius": 18.0,
+						"height": 64.0,
+						"color": COLOR_DROP,
+						"bounce": 0.72 if shard.ai_state == ShardEnemy.AiState.TELEGRAPH else 0.48,
+					})
+			for prisma: PrismaEnemy in active_prismas:
+				if casters.size() >= caster_limit:
+					break
+				if is_instance_valid(prisma) and not prisma.is_dead:
+					casters.append({
+						"pos": prisma.position,
+						"radius": 18.0,
+						"height": 72.0,
+						"color": COLOR_BUILDUP,
+						"bounce": 0.80 if prisma.ai_state == PrismaEnemy.AiState.CHARGE_ONSET else 0.52,
+					})
+			var boss_alive: bool = active_boss != null and is_instance_valid(active_boss) and not active_boss.is_dead
+			lighting_rig.apply_lighting_state({
+				"elapsed_sec": active_time,
+				"pulse": active_pulse,
+				"section_intensity": section_intensity,
+				"accent_color": _display_accent_color,
+				"rosacea_pos": backdrop_rosacea.position if backdrop_rosacea != null else ROSACEA_BASE_POS,
+				"orfeu_pos": orfeu_screen,
+				"orfeu_energy": 0.65 + 0.72 * _player_glow_strength,
+				"crystal_pos": crystal_screen,
+				"crystal_energy": 0.85 if crystal_active else 0.06,
+				"crystal_color": CathedralLightingRig.COL_CRYSTAL_LIGHT.lerp(_display_accent_color, 0.35),
+				"feature_pos": active_boss.position if boss_alive else ROSACEA_BASE_POS,
+				"feature_energy": (1.40 if rhythm_clock.current_section_type == "DROP" else 0.95) if boss_alive else 0.0,
+				"feature_color": active_boss.get_glow_color() if boss_alive else _display_accent_color,
+				"casters": casters,
 			})
-		for shard: ShardEnemy in active_shards:
-			if casters.size() >= CathedralLightingRig.MAX_CASTERS:
-				break
-			if is_instance_valid(shard) and not shard.is_dead:
-				casters.append({
-					"pos": shard.position,
-					"radius": 18.0,
-					"height": 64.0,
-					"color": COLOR_DROP,
-					"bounce": 0.72 if shard.ai_state == ShardEnemy.AiState.TELEGRAPH else 0.48,
-				})
-		for prisma: PrismaEnemy in active_prismas:
-			if casters.size() >= CathedralLightingRig.MAX_CASTERS:
-				break
-			if is_instance_valid(prisma) and not prisma.is_dead:
-				casters.append({
-					"pos": prisma.position,
-					"radius": 18.0,
-					"height": 72.0,
-					"color": COLOR_BUILDUP,
-					"bounce": 0.80 if prisma.ai_state == PrismaEnemy.AiState.CHARGE_ONSET else 0.52,
-				})
-		var boss_alive: bool = active_boss != null and is_instance_valid(active_boss) and not active_boss.is_dead
-		lighting_rig.apply_lighting_state({
-			"elapsed_sec": active_time,
-			"pulse": active_pulse,
-			"section_intensity": section_intensity,
-			"accent_color": _display_accent_color,
-			"rosacea_pos": backdrop_rosacea.position if backdrop_rosacea != null else ROSACEA_BASE_POS,
-			"orfeu_pos": orfeu_screen,
-			"orfeu_energy": 0.65 + 0.72 * _player_glow_strength,
-			"crystal_pos": crystal_screen,
-			"crystal_energy": 0.85 if crystal_active else 0.06,
-			"crystal_color": CathedralLightingRig.COL_CRYSTAL_LIGHT.lerp(_display_accent_color, 0.35),
-			"feature_pos": active_boss.position if boss_alive else ROSACEA_BASE_POS,
-			"feature_energy": (1.40 if rhythm_clock.current_section_type == "DROP" else 0.95) if boss_alive else 0.0,
-			"feature_color": active_boss.get_glow_color() if boss_alive else _display_accent_color,
-			"casters": casters,
-		})
 
 	if parallax_layer != null:
 		parallax_layer.apply_atmosphere(

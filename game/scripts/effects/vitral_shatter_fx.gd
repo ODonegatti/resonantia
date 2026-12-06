@@ -15,12 +15,19 @@ const GRAVITY_Z: float = 690.0
 const BOUNCE_DAMPING: float = 0.44
 const GROUND_FRICTION: float = 4.2
 const MAX_SHARDS: int = 120
+const MAX_SHARDS_WEB: int = 44
 
 var y_scale: float = ArenaGeometry.DEFAULT_Y_SCALE
 
 var _shards: Array[Dictionary] = []
 var _beams: Array[Dictionary] = []
 var _seed_counter: int = 17
+var _is_web_runtime: bool = false
+var _had_fx_last_frame: bool = false
+
+
+func _ready() -> void:
+	_is_web_runtime = OS.has_feature("web")
 
 
 func reset_fx() -> void:
@@ -45,6 +52,8 @@ func spawn_shatter(
 		]
 
 	var count: int = clampi(shard_count, 4, 40)
+	if _is_web_runtime:
+		count = clampi(int(ceil(float(count) * 0.55)), 4, 22)
 	for i: int in range(count):
 		_seed_counter = int((_seed_counter * 1103515245 + 12345) & 0x7fffffff)
 		var r1: float = float(_seed_counter % 1000) / 1000.0
@@ -76,8 +85,10 @@ func spawn_shatter(
 			"life": 0.72 + r2 * 0.46,
 		})
 
-	while _shards.size() > MAX_SHARDS:
+	var max_cap: int = MAX_SHARDS_WEB if _is_web_runtime else MAX_SHARDS
+	while _shards.size() > max_cap:
 		_shards.pop_front()
+	_had_fx_last_frame = true
 	queue_redraw()
 
 
@@ -149,7 +160,10 @@ func step_shatter(delta: float) -> void:
 			bm["age"] = b_age
 		b_idx -= 1
 
-	queue_redraw()
+	var has_fx: bool = (not _shards.is_empty()) or (not _beams.is_empty())
+	if has_fx or _had_fx_last_frame:
+		_had_fx_last_frame = has_fx
+		queue_redraw()
 
 
 func get_active_shard_count() -> int:
@@ -186,8 +200,8 @@ func _draw() -> void:
 			p_from - perp * (half_w * 0.4),
 		])
 		draw_colored_polygon(ribbon, Color(col.r, col.g, col.b, 0.85 * t))
-		draw_line(p_from, p_to, Color(COL_INK.r, COL_INK.g, COL_INK.b, 0.85 * t), 5.5 * t, true)
-		draw_line(p_from, p_to, Color(COL_WHITE.r, COL_WHITE.g, COL_WHITE.b, 0.96 * t), 3.0 * t, true)
+		draw_line(p_from, p_to, Color(COL_INK.r, COL_INK.g, COL_INK.b, 0.85 * t), 5.5 * t, not _is_web_runtime)
+		draw_line(p_from, p_to, Color(COL_WHITE.r, COL_WHITE.g, COL_WHITE.b, 0.96 * t), 3.0 * t, not _is_web_runtime)
 
 	# 2. Cacos de vitral 2.5D com sombra no piso, giro 3D simulado e contorno de chumbo
 	for sh: Dictionary in _shards:
@@ -228,7 +242,7 @@ func _draw() -> void:
 
 		var closed: PackedVector2Array = transformed.duplicate()
 		closed.append(transformed[0])
-		draw_polyline(closed, Color(COL_INK.r, COL_INK.g, COL_INK.b, alpha * 0.95), 1.6, true)
+		draw_polyline(closed, Color(COL_INK.r, COL_INK.g, COL_INK.b, alpha * 0.95), 1.6, not _is_web_runtime)
 
 
 static func _build_irregular_shard(sides: int, size: float, idx: int) -> PackedVector2Array:

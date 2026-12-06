@@ -57,6 +57,13 @@ var _reform_flash: float = 0.0
 var _waves: Array[Dictionary] = []
 
 
+var _is_web_runtime: bool = false
+
+
+func _ready() -> void:
+	_is_web_runtime = OS.has_feature("web")
+
+
 func setup(p_geometry: ArenaGeometry) -> void:
 	if p_geometry != null:
 		geometry = p_geometry
@@ -488,7 +495,7 @@ func _stroke_closed(poly: PackedVector2Array, color: Color, width: float) -> voi
 		return
 	var closed: PackedVector2Array = poly.duplicate()
 	closed.append(poly[0])
-	draw_polyline(closed, color, width, true)
+	draw_polyline(closed, color, width, not _is_web_runtime)
 
 
 func _build_ring(center_pt: Vector2, radius_px: float, segs: int) -> PackedVector2Array:

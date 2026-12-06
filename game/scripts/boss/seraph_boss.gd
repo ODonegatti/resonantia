@@ -76,9 +76,11 @@ var _solar_cross_angle: float = 0.0
 var _ring_angle_offset: float = 0.0
 var _solar_beam_hit_checked: bool = false
 var _hurt_timer: float = 0.0
+var _is_web_runtime: bool = false
 
 
 func _ready() -> void:
+	_is_web_runtime = OS.has_feature("web")
 	_ensure_visual_rig()
 	_sync_screen_position()
 
@@ -419,18 +421,20 @@ func _draw() -> void:
 	if is_dead:
 		return
 	# Telegrafia circular 360 graus da rajada de 8 projeteis (PATTERN_ROSACEA_PULSE)
+	var aa: bool = not _is_web_runtime
 	if _active_pattern == PATTERN_ROSACEA_PULSE and boss_state == BossState.TELEGRAPH:
 		var rprog: float = clampf(_state_timer / maxf(_telegraph_duration, 0.1), 0.0, 1.0)
 		var ring_r: float = lerpf(86.0, 52.0, rprog)
+		var ring_segs: int = 20 if _is_web_runtime else 36
 		var ring_pts: PackedVector2Array = PackedVector2Array()
-		for i: int in range(37):
-			var a: float = (float(i) / 36.0) * TAU
+		for i: int in range(ring_segs + 1):
+			var a: float = (float(i) / float(ring_segs)) * TAU
 			ring_pts.append(Vector2(cos(a) * ring_r, sin(a) * ring_r * geometry.y_scale))
-		draw_polyline(ring_pts, Color(COL_AMBER.r, COL_AMBER.g, COL_AMBER.b, 0.35 + 0.55 * rprog), 2.2, true)
+		draw_polyline(ring_pts, Color(COL_AMBER.r, COL_AMBER.g, COL_AMBER.b, 0.35 + 0.55 * rprog), 2.2, aa)
 		for k: int in range(RING_BOLT_COUNT):
 			var ang: float = _ring_angle_offset + (TAU * float(k) / float(RING_BOLT_COUNT))
 			var ds: Vector2 = Vector2(cos(ang), sin(ang) * geometry.y_scale).normalized()
-			draw_line(ds * 36.0, ds * lerpf(58.0, 96.0, rprog), Color(COL_RUBY.r, COL_RUBY.g, COL_RUBY.b, 0.30 + 0.60 * rprog), 2.2, true)
+			draw_line(ds * 36.0, ds * lerpf(58.0, 96.0, rprog), Color(COL_RUBY.r, COL_RUBY.g, COL_RUBY.b, 0.30 + 0.60 * rprog), 2.2, aa)
 			draw_circle(ds * 46.0, 3.6 + 2.2 * rprog, Color(COL_WHITE.r, COL_WHITE.g, COL_WHITE.b, 0.55 + 0.45 * rprog))
 	# Desenha as faixas de telegrafia / disparo do padrao SOLAR_CROSS no piso 3/4
 	if _active_pattern == PATTERN_SOLAR_CROSS and (boss_state == BossState.TELEGRAPH or boss_state == BossState.ATTACK_FLARE):
@@ -455,6 +459,6 @@ func _draw() -> void:
 			])
 			draw_colored_polygon(quad, Color(col.r, col.g, col.b, clampf(alpha_f, 0.0, 0.85)))
 			if is_firing:
-				draw_line(start_p, end_p, Color(COL_WHITE.r, COL_WHITE.g, COL_WHITE.b, clampf(alpha_f * 1.2, 0.0, 1.0)), 6.0, true)
+				draw_line(start_p, end_p, Color(COL_WHITE.r, COL_WHITE.g, COL_WHITE.b, clampf(alpha_f * 1.2, 0.0, 1.0)), 6.0, aa)
 			else:
-				draw_line(start_p, end_p, Color(COL_WHITE.r, COL_WHITE.g, COL_WHITE.b, 0.55 + 0.45 * prog), 1.8, true)
+				draw_line(start_p, end_p, Color(COL_WHITE.r, COL_WHITE.g, COL_WHITE.b, 0.55 + 0.45 * prog), 1.8, aa)

@@ -51,6 +51,11 @@ var _pending_strong_pulses: Array[Dictionary] = []
 var _arena_pulses: Array[Dictionary] = []
 var _elapsed_sec: float = 0.0
 var _had_visuals_last_frame: bool = false
+var _is_web_runtime: bool = false
+
+
+func _ready() -> void:
+	_is_web_runtime = OS.has_feature("web")
 
 
 func setup(p_geometry: ArenaGeometry, p_chart: EncounterChart) -> void:
@@ -386,7 +391,7 @@ func _draw() -> void:
 		var col_p: Color = pulse.get("color", COL_PULSE_BASS) as Color
 		var is_parried_ring: bool = col_p == COL_CYAN
 		var core_col: Color = COL_WHITE if is_parried_ring else COL_PULSE_CORE
-		var ring_pts: PackedVector2Array = _build_ellipse_poly(pos_p, r, r * geometry.y_scale, 24, _elapsed_sec * 0.4)
+		var ring_pts: PackedVector2Array = _build_ellipse_poly(pos_p, r, r * geometry.y_scale, 16 if _is_web_runtime else 24, _elapsed_sec * 0.4)
 		_stroke_closed(ring_pts, Color(COL_INK.r, COL_INK.g, COL_INK.b, alpha * 0.88), 7.2)
 		_stroke_closed(ring_pts, Color(col_p.r, col_p.g, col_p.b, alpha * 0.96), 3.8)
 		_stroke_closed(ring_pts, Color(core_col.r, core_col.g, core_col.b, alpha * 0.78), 1.5)
@@ -406,4 +411,4 @@ func _stroke_closed(poly: PackedVector2Array, color: Color, width: float) -> voi
 		return
 	var closed: PackedVector2Array = poly.duplicate()
 	closed.append(poly[0])
-	draw_polyline(closed, color, width, true)
+	draw_polyline(closed, color, width, not _is_web_runtime)

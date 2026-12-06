@@ -27,6 +27,11 @@ var _last_delta_ms: float = 0.0
 var _last_grade_color: Color = COLOR_CYAN
 var _last_hit_flash: float = 0.0
 var _popups: Array[Dictionary] = []
+var _is_web_runtime: bool = false
+
+
+func _ready() -> void:
+	_is_web_runtime = OS.has_feature("web")
 
 
 func update_state(
@@ -109,24 +114,27 @@ func _draw() -> void:
 
 func _draw_player_beat_ring() -> void:
 	# Anel de referencia estatico bem sutil sob os pes (raio = 26px)
-	var base_pts: PackedVector2Array = _build_ring(_player_screen_pos, 26.0, 32)
+	var segs: int = 20 if _is_web_runtime else 32
+	var aa: bool = not _is_web_runtime
+	var base_pts: PackedVector2Array = _build_ring(_player_screen_pos, 26.0, segs)
 	var near_beat: float = 1.0 - minf(_beat_phase, 1.0 - _beat_phase) * 2.0
 	var sweet_spot: float = smoothstep(0.72, 1.0, near_beat)
 
 	var base_col: Color = COLOR_CYAN.lerp(_accent_color, 0.35)
 	base_col.a = 0.22 + 0.42 * sweet_spot + 0.16 * _pulse
-	draw_polyline(base_pts, base_col, 1.6 + 1.4 * sweet_spot, true)
+	draw_polyline(base_pts, base_col, 1.6 + 1.4 * sweet_spot, aa)
 
 	# Anel convergente vindo de 60px ate 26px ao longo do beat_phase
 	var conv_r: float = lerpf(60.0, 26.0, _beat_phase)
-	var conv_pts: PackedVector2Array = _build_ring(_player_screen_pos, conv_r, 32)
+	var conv_pts: PackedVector2Array = _build_ring(_player_screen_pos, conv_r, segs)
 	var conv_alpha: float = (0.14 + 0.45 * _beat_phase) * (0.65 + 0.35 * sweet_spot)
 	var conv_col: Color = _accent_color.lerp(COLOR_CYAN, sweet_spot)
 	conv_col.a = clampf(conv_alpha, 0.0, 0.78)
-	draw_polyline(conv_pts, conv_col, 1.4 + 0.8 * sweet_spot, true)
+	draw_polyline(conv_pts, conv_col, 1.4 + 0.8 * sweet_spot, aa)
 
 
 func _draw_bottom_rhythm_bar() -> void:
+	var aa: bool = not _is_web_runtime
 	var left_x: float = BAR_CENTER.x - BAR_HALF_WIDTH
 	var right_x: float = BAR_CENTER.x + BAR_HALF_WIDTH
 	var y: float = BAR_CENTER.y
@@ -137,7 +145,7 @@ func _draw_bottom_rhythm_bar() -> void:
 	draw_rect(bg_rect, Color(COLOR_BRASS.r, COLOR_BRASS.g, COLOR_BRASS.b, 0.42 + 0.25 * _pulse), false, 1.2)
 
 	# Linha central e faixas sutis de janela GREAT / PERFECT
-	draw_line(Vector2(left_x, y), Vector2(right_x, y), Color(0.851, 0.643, 0.255, 0.24), 1.5, true)
+	draw_line(Vector2(left_x, y), Vector2(right_x, y), Color(0.851, 0.643, 0.255, 0.24), 1.5, aa)
 	var perfect_px: float = BAR_HALF_WIDTH * (RhythmJudge.WINDOW_PERFECT_MS / 250.0)
 	var great_px: float = BAR_HALF_WIDTH * (RhythmJudge.WINDOW_GREAT_MS / 250.0)
 	draw_rect(Rect2(BAR_CENTER.x - great_px, y - 4.0, great_px * 2.0, 8.0), Color(0.063, 0.725, 0.506, 0.18), true)
@@ -149,7 +157,7 @@ func _draw_bottom_rhythm_bar() -> void:
 	pulse_col.a = 0.35 + 0.65 * _beat_phase
 	for sign_x: float in [-1.0, 1.0]:
 		var px: float = BAR_CENTER.x + sign_x * dist_to_center
-		draw_line(Vector2(px, y - 8.0), Vector2(px, y + 8.0), pulse_col, 3.0, true)
+		draw_line(Vector2(px, y - 8.0), Vector2(px, y + 8.0), pulse_col, 3.0, aa)
 
 	# Marcador do ultimo desvio (EARLY esquerda / LATE direita)
 	if _last_hit_flash > 0.02:
@@ -170,7 +178,7 @@ func _draw_bottom_rhythm_bar() -> void:
 	if _last_hit_flash > 0.25:
 		gem_col = gem_col.lerp(_last_grade_color, _last_hit_flash * 0.7)
 	draw_colored_polygon(diamond, gem_col)
-	draw_polyline(PackedVector2Array([diamond[0], diamond[1], diamond[2], diamond[3], diamond[0]]), COLOR_BRASS, 1.3, true)
+	draw_polyline(PackedVector2Array([diamond[0], diamond[1], diamond[2], diamond[3], diamond[0]]), COLOR_BRASS, 1.3, aa)
 
 
 func _draw_popups() -> void:
