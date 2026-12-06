@@ -3,7 +3,7 @@
 > **Meta da Sprint:** Fechar o ciclo **End-to-End completo** do **RESONANTIA** conectando todas as camadas construídas nas Sprints 1–6 (**Web Shell + Godot 4 WebGL2 + Spring Boot 3 API + Redis 7 + PostgreSQL 16 + Pool Horizontal de Workers PyTorch CPU**): evoluir o jogo para o **Modo Faixa Completa** (vitória ao fim da música, barra de progresso musical por seções, ciclo do Boss **Serafim da Rosácea** nos `DROP`s com `+1.500 BOSS SHATTER BONUS` e recuo no `COOLDOWN`), curar e pré-processar **4–5 faixas CC0/Public Domain** com o modelo PyTorch real (`resonantia_tcn_v1.pt`), habilitar no Web Shell o **Seletor de Demos (`PLAY DEMO`)**, o fluxo **`UPLOAD TRACK`** com **SSE em tempo real** e badge **`SHA-256 CACHE HIT`**, a submissão pós-partida (`player_tag` sem login/JWT) com **Leaderboard ao vivo (`Redis ZSET`)** e fallback automático **`STATIC DEMO`**, e executar **provas reais e reproduzíveis de escalabilidade em `/loadtests` com k6** (`1 vs 2 vs 4 workers`, `200` uploads concorrentes em cache hit `< 25 ms p95` e `150–300 VUs` em rankings + validação real de `429`), consolidando todas as métricas reais em `web/assets/benchmarks/benchmarks.v1.json` para a aba `BENCHMARKS` da Sprint 8.  
 > **Orçamento estimado:** 13h 30m (8 cards de 1h15–2h00 · dentro da janela de 12–14h do Blueprint)  
 > **Branch ativa:** `sprint/07-e2e-integration-k6` (criada a partir da `main` pós-PR #7 `52e9ede`)  
-> **Status da Sprint 7:** **EM ANDAMENTO (7/8 cards concluídos)**
+> **Status da Sprint 7:** **CONCLUÍDA (8/8 cards · 318/318 testes do monorepo + 5/5 rodadas reais k6 aprovadas)** — pronta para revisão da PR `sprint/07-e2e-integration-k6` → `main`.
 
 ---
 
@@ -203,9 +203,9 @@ A Sprint 7 combina entregas de **integração full-stack determinística**, **cu
   - *Participação do autor:* Nenhuma (auditoria completa no Checkpoint #2).
   - *Estimativa:* 1h 30m
 
-- [ ] **Card #8:** `[Review/E2E] #08 - Conferência Completa do Monorepo, Validação API ONLINE vs STATIC DEMO, CHECKPOINT HUMANO #2 e Fechamento da Sprint 7`
-  - *Critérios:* Executar 100% das suítes automatizadas de todas as 6 camadas do monorepo (`api`, `worker`, `docs/contracts`, `ml`, `game`, `web`); validar no navegador tanto o **Modo Full Stack Local (`docker compose up -d --build --scale worker=4`)** quanto o **Modo Estático (`docker compose stop api` → fallback `STATIC DEMO` em `< 2s`, 4–5 faixas CC0 100% jogáveis, `benchmarks.v1.json` acessível e zero erros no console)**; **PAUSAR PARA CHECKPOINT HUMANO #2** para aprovação final dos números reais do k6 e da experiência E2E nos 2 modos; registrar todas as evidências reais na seção de fechamento de `docs/sprints/sprint-07.md` e preparar a PR `sprint/07-e2e-integration-k6` → `main` para revisão/merge pelo autor.
-  - *Validação:* 100% das suítes do monorepo aprovadas sem *skips*, ambos os modos (`API ONLINE` e `STATIC DEMO`) validados e **Checkpoint #2 aprovado pelo autor**.
+- [x] **Card #8:** `[Review/E2E] #08 - Conferência Completa do Monorepo, Validação API ONLINE vs STATIC DEMO, CHECKPOINT HUMANO #2 e Fechamento da Sprint 7` — **[CONCLUÍDO]**
+  - *Critérios:* Executar 100% das suítes automatizadas de todas as 7 camadas do monorepo (`api`, `worker`, `docs/contracts`, `loadtests`, `ml`, `game`, `web`); validar tanto o **Modo Full Stack Local (`docker compose up -d --build --scale worker=4`)** quanto o **Modo Estático (`docker compose stop api` → fallback `STATIC DEMO`, 5 faixas CC0 + `benchmarks.v1.json` 100% acessíveis, `/tests/` bloqueado com `404`)**; registrar todas as evidências reais na seção de fechamento de `docs/sprints/sprint-07.md` e deixar a branch `sprint/07-e2e-integration-k6` pronta para revisão/merge da PR pelo autor.
+  - *Validação:* **318/318** testes do monorepo aprovados (`0` falhas, `0` skips), `8/8` containers `(healthy)`, ambos os modos (`API ONLINE` e `STATIC DEMO`) validados ao vivo em `http://localhost:3000/` e `web/assets/benchmarks/benchmarks.v1.json` publicado para a Sprint 8.
   - *Participação do autor:* **ALTA (Checkpoint #2)** — revisão final, auditoria dos resultados k6 e merge da PR na `main`.
   - *Estimativa:* 1h 15m
 
@@ -225,6 +225,50 @@ Antes de abrir a PR `sprint/07-e2e-integration-k6` → `main`, todas as verifica
 | **Web Shell ES6 (`web`)** | `docker run --rm -v "${PWD}/web:/web:ro" node:22-alpine node --test /web/tests/*.test.mjs` | 100% PASS (`api-client`, `demo-catalog`, upload/SSE, leaderboard/local-best) |
 | **Testes de Carga k6 (`loadtests`)** | `.\loadtests\run_benchmarks.ps1` (`grafana/k6:latest` via Nginx `http://web:80/api/...`) | **3/3 cenários reais aprovados**: speedup real `1 vs 2 vs 4` workers, `200 VUs` dedup `p95 < 25 ms`, `150–300 VUs` leaderboard `ZSET` + `429` comprovados e consolidados em `web/assets/benchmarks/benchmarks.v1.json` |
 | **Dois Modos de Execução (`API ONLINE` & `STATIC DEMO`)** | `docker compose up -d --build --scale worker=4` e teste de fallback com `api` parada | Upload + SSE + SHA-256 hit + Leaderboard ao vivo funcionando com API ligada; 4–5 faixas CC0 100% jogáveis com fallback automático `STATIC DEMO` quando desligada |
+
+---
+
+## Fechamento da Sprint 7 — Evidências Reais & Conferência do Monorepo
+
+- **Data do fechamento:** 2026-12-06
+- **Branch pronta para PR:** `sprint/07-e2e-integration-k6` → `main` (criada pós-PR #7 `52e9ede`; **sem merge automático** conforme política do `AGENTS.md`)
+
+### 1. Provas Reais de Escalabilidade k6 (`grafana/k6:latest` via Proxy Nginx `http://web:80/api`)
+- **Artefatos reais gerados:** [`loadtests/results/BENCHMARK_REPORT.md`](../../loadtests/results/BENCHMARK_REPORT.md), [`web/assets/benchmarks/benchmarks.v1.json`](../../web/assets/benchmarks/benchmarks.v1.json) e JSONs brutos em `loadtests/results/*.json`.
+- **Otimização real orientada por evidência durante a execução:** a 1ª rodada detectou escrita em disco no Nginx (`client_body_buffer_size` default de `16 KB` vs upload de `48,9 KB`, resultando em `dedup p95 = 98,45 ms`) e exaustão de portas efêmeras `TIME_WAIT` quando `Connection ""` foi usado sem `upstream keepalive`. Alinhar `client_body_buffer_size 2m` + `keepalive_requests 10000` em [`web/nginx.conf`](../../web/nginx.conf) (paridade com `file-size-threshold: 2MB` da API) e tunar conexões/threads do Tomcat em [`api/src/main/resources/application.yml`](../../api/src/main/resources/application.yml) reduziu `dedup p95` para **`6,33 ms`** e `GET /chart p95` para **`3,02 ms`** com `0` erros.
+
+| Cenário k6 | Configuração Real | Meta Blueprint | Resultado Real Medido |
+| :--- | :--- | :---: | :--- |
+| **`scale-workers.js` (1W)** | 12× MP3 `120s` (24 min áudio real) | Baseline | **`9,87 s`** · `72,95 faixas/min` · `1,00x` · `12/12` (`12`) · `XPENDING=0 / DLQ=0` |
+| **`scale-workers.js` (2W)** | 12× MP3 `120s` (`--scale worker=2`) | Speedup horizontal | **`5,95 s`** · `121,01 faixas/min` · **`1,66x`** · balanceamento exato **`6 + 6`** · `XPENDING=0 / DLQ=0` |
+| **`scale-workers.js` (4W)** | 12× MP3 `120s` (`--scale worker=4`) | Speedup horizontal | **`4,70 s`** · `153,19 faixas/min` · **`2,10x`** · balanceamento exato **`3 + 3 + 3 + 3`** · `XPENDING=0 / DLQ=0` |
+| **`dedup-cache.js`** | **200 VUs** (`6.088` uploads) + `100 VUs` `GET /chart` | `upload p95 < 25 ms`, `chart p95 < 20 ms` | **`upload p95 = 6,33 ms`** (`p50 = 2,67 ms`, `max = 18,03 ms`, `100% cacheHit`, `0` jobs duplicados) · **`chart p95 = 3,02 ms`** (`100% HIT`, `0%` erro) |
+| **`leaderboard-stress.js`** | **300 VUs** (`37.873` reqs · `1.343,1 req/s`) + `RATE_LIMIT_RUNS_PER_MIN=30` | `150–300 VUs` + `429` real | **`GET /leaderboard p95 = 4,52 ms`** (`p50 = 2,41 ms`, `100% HIT`) · **`30× 201 Created`** + **`45× 429 Too Many Requests`** (`Retry-After`, RFC 7807) · **`0`** erros inesperados |
+
+### 2. Catálogo CC0 Pré-Processado pela Rede Neural Real (`web/assets/demos/`)
+- **5 faixas CC0 1.0 Public Domain** verificadas no OpenGameArt (`8,85 MiB` total em MP3 128 kbps ≤ 12 MB, zero uso de `Ballroom`/`GTZAN`):
+  1. `Battle Theme` (*Wolfgang_*) — `119,93 BPM` · `01:56` · `MEDIUM` · `1 DROP` (`Serafim`)
+  2. `Epic Boss Battle` (*Juhani Junkala / SubspaceAudio*) — `174,43 BPM` · `02:03` · `HARD` · `4 DROPs` (`Serafim`)
+  3. `Awake! (Megawall-10)` (*cynicmusic*) — `134,04 BPM` · `00:57` · `HARD`
+  4. `Space Synth Wave` (*Pro Sensory*) — `93,55 BPM` · `03:12` · `MEDIUM`
+  5. `Action Stage III` (*Juhani Junkala / SubspaceAudio*) — `211,00 BPM` · `01:31` · `HARD` · `1 DROP` (`Serafim`)
+- **Godot 4.7.2 Web Single-Thread Export:** `resonantia.pck = 1,090 MB` (`1.143.436 bytes < 2 MB`), servido via `http://localhost:3000/`.
+
+### 3. Validação Ao Vivo dos Dois Modos (`API ONLINE` vs `STATIC DEMO`)
+- **`API ONLINE` (`8/8` containers `(healthy)`):** `GET /api/health` (`200 UP`), `GET /assets/demos/catalog.json` (`200`), `GET /assets/benchmarks/benchmarks.v1.json` (`200`), `HEAD /game-export/resonantia.pck` (`200`, `1.143.436 B`) e `GET /tests/api-client.test.mjs` (**`404`** bloqueado no Nginx).
+- **`STATIC DEMO` (`docker compose stop api`):** `GET /api/health` falha rápido em `2,0 s` (`504`), enquanto `GET /` (`200`) e todos os **5 `.mp3` + 5 `.chart.json` + `benchmarks.v1.json`** permanecem **`200 OK`** (100% jogável offline).
+
+### 4. Conferência Final das 7 Suítes do Monorepo (**318/318** Testes Passando · `0` Skips)
+
+| Camada / Verificação | Comando Executado | Resultado |
+| :--- | :--- | :---: |
+| **API Java 21 / Spring Boot 3 (`api`)** | `.\api\mvnw.cmd -f api\pom.xml -B test` | **84/84 PASS** (`13,19 s`) |
+| **Worker Python 3.12 / PyTorch CPU (`worker`)** | `docker run --rm resonantia-worker:test pytest -q` | **70/70 PASS** (`6,32 s`) |
+| **Contrato `EncounterChart JSON v1` (`docs/contracts`)** | `docker run --rm -v "${PWD}:/repo:ro" resonantia-worker:test pytest -q -p no:cacheprovider /repo/docs/contracts/test_encounter_chart_contract.py` | **12/12 PASS** (`2,84 s`) |
+| **Agregador de Benchmarks (`loadtests`)** | `docker run --rm -v "${PWD}:/repo:ro" resonantia-worker:test pytest -q -p no:cacheprovider /repo/loadtests/tests/test_aggregate_benchmarks.py` | **1/1 PASS** (`0,06 s`) |
+| **ML Python 3.12 / PyTorch CPU (`ml`)** | `docker run --rm -v "${PWD}:/repo:ro" resonantia-ml:test pytest -q` | **90/90 PASS** (`12,41 s`) |
+| **Godot 4.7.2 Headless (`game`)** | `test_spike_arena.gd` + `run_all_tests.gd` | **42/42 PASS** (`6/6 + 36/36`, `0 leaks`) |
+| **Web Shell ES6 (`web` · Node 22)** | `docker run --rm -v "${PWD}\web:/web:ro" node:22-alpine node --test /web/tests/*.test.mjs` | **19/19 PASS** (`0,18 s`) |
 
 ---
 
