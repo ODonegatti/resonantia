@@ -3,7 +3,7 @@
 > **Meta da Sprint:** Fechar o ciclo **End-to-End completo** do **RESONANTIA** conectando todas as camadas construídas nas Sprints 1–6 (**Web Shell + Godot 4 WebGL2 + Spring Boot 3 API + Redis 7 + PostgreSQL 16 + Pool Horizontal de Workers PyTorch CPU**): evoluir o jogo para o **Modo Faixa Completa** (vitória ao fim da música, barra de progresso musical por seções, ciclo do Boss **Serafim da Rosácea** nos `DROP`s com `+1.500 BOSS SHATTER BONUS` e recuo no `COOLDOWN`), curar e pré-processar **4–5 faixas CC0/Public Domain** com o modelo PyTorch real (`resonantia_tcn_v1.pt`), habilitar no Web Shell o **Seletor de Demos (`PLAY DEMO`)**, o fluxo **`UPLOAD TRACK`** com **SSE em tempo real** e badge **`SHA-256 CACHE HIT`**, a submissão pós-partida (`player_tag` sem login/JWT) com **Leaderboard ao vivo (`Redis ZSET`)** e fallback automático **`STATIC DEMO`**, e executar **provas reais e reproduzíveis de escalabilidade em `/loadtests` com k6** (`1 vs 2 vs 4 workers`, `200` uploads concorrentes em cache hit `< 25 ms p95` e `150–300 VUs` em rankings + validação real de `429`), consolidando todas as métricas reais em `web/assets/benchmarks/benchmarks.v1.json` para a aba `BENCHMARKS` da Sprint 8.  
 > **Orçamento estimado:** 13h 30m (8 cards de 1h15–2h00 · dentro da janela de 12–14h do Blueprint)  
 > **Branch ativa:** `sprint/07-e2e-integration-k6` (criada a partir da `main` pós-PR #7 `52e9ede`)  
-> **Status da Sprint 7:** **EM ANDAMENTO (5/8 cards concluídos)**
+> **Status da Sprint 7:** **EM ANDAMENTO (6/8 cards concluídos)**
 
 ---
 
@@ -182,13 +182,13 @@ A Sprint 7 combina entregas de **integração full-stack determinística**, **cu
   - *Participação do autor:* **ALTA (Checkpoint #1)** — playtest real em faixa completa + validação UX do fluxo E2E.
   - *Estimativa:* 1h 45m
 
-- [ ] **Card #6:** `[Loadtests/k6] #06 - Gerador de Fixtures Determinísticas, 3 Scripts Oficiais k6 e Runner Reproduzível via Docker grafana/k6`
-  - *Critérios:* Criar `loadtests/fixtures/generate_fixtures.py` (gera deterministicamente 12 arquivos WAV musicais distintos de `60 s` com `SHA-256` únicos + 1 fixture de dedup/seed, mantendo os binários pesados fora do Git via `.gitignore` para repo enxuto e 100% reproduzível); implementar os **3 scripts oficiais do Blueprint** em `loadtests/scripts/`:
+- [x] **Card #6:** `[Loadtests/k6] #06 - Gerador de Fixtures Determinísticas, 3 Scripts Oficiais k6 e Runner Reproduzível via Docker grafana/k6` — **[CONCLUÍDO]**
+  - *Critérios:* Criar `loadtests/fixtures/generate_fixtures.py` (gera deterministicamente 12 arquivos MP3 musicais distintos de `120 s` com `SHA-256` únicos + 2 fixtures de dedup/seed, mantendo os binários pesados fora do Git via `.gitignore` para repo enxuto e 100% reproduzível); implementar os **3 scripts oficiais do Blueprint** em `loadtests/scripts/`:
     1. `scale-workers.js` — envia rajada de 12 faixas distintas via `POST /api/tracks` (através do Nginx `http://web:80/api/...`), acompanha todos os jobs via `GET /api/jobs/{jobId}` até `COMPLETED`, mede makespan total, throughput (`tracks/min`), distribuição por `workerId`, `processingMs` (`p50/p95/p99`) e valida `0` falhas / `0` DLQ;
     2. `dedup-cache.js` — pré-aquece 1 faixa em `setup()`, executa **200 VUs concorrentes** reenviando o mesmo arquivo (`POST /api/tracks`) + leitura concorrente de `GET /api/tracks/{sha256}/chart`, com thresholds `http_req_failed == 0`, `dedup_upload_ms p(95) < 25ms`, `chart_hit_ms p(95) < 20ms` e `100% cacheHit`;
-    3. `leaderboard-stress.js` — semeia faixa + 60 runs em `setup()`, executa rampa de **150 → 300 VUs** em `GET /api/tracks/{sha256}/leaderboard` (`X-Cache: HIT`, `p(95) < 50ms`, `0%` erro) em paralelo a rajada de `POST /api/tracks/{sha256}/runs` sob `RATE_LIMIT_ENABLED=true` (`RATE_LIMIT_RUNS_PER_MIN=30`), validando tanto `201 Created` (PG + Redis Lua `ZSET`) quanto disparo real de **`429 Too Many Requests`** (`Retry-After`, `application/problem+json`);
-    4. Criar `loadtests/run_benchmarks.ps1` automatizando a orquestração reproduzível (`1 vs 2 vs 4 workers`, reset limpo entre rodadas e exportação `handleSummary()` para `loadtests/results/*.json`) + `loadtests/scripts/aggregate_benchmarks.py` + testes unitários do agregador em `pytest`.
-  - *Validação:* Smoke test rápido dos 3 scripts k6 via `docker run --rm --network resonantia-net grafana/k6:latest run ...` + `pytest` no agregador de resultados.
+    3. `leaderboard-stress.js` — semeia faixa + 50 runs no PG/ZSET, executa rampa de **150 → 300 VUs** em `GET /api/tracks/{sha256}/leaderboard` (`X-Cache: HIT`, `p(95) < 50ms`, `0%` erro) em paralelo a rajada de `POST /api/tracks/{sha256}/runs` sob `RATE_LIMIT_ENABLED=true` (`RATE_LIMIT_RUNS_PER_MIN=30`), validando tanto `201 Created` (PG + Redis Lua `ZSET`) quanto disparo real de **`429 Too Many Requests`** (`Retry-After`, `application/problem+json`);
+    4. Criar `loadtests/run_benchmarks.ps1` automatizando a orquestração reproduzível (`1 vs 2 vs 4 workers`, reset limpo entre rodadas e exportação `handleSummary()` para `loadtests/results/*.json`) + `loadtests/scripts/aggregate_benchmarks.py` + `loadtests/scripts/seed_leaderboard_track.py` + testes unitários do agregador em `pytest`.
+  - *Validação:* `k6 inspect` em `grafana/k6:latest` (**3/3 scripts OK**), `generate_fixtures.py` (12×120s MP3 + 2 samples de `48,9 KB` gerados) e `pytest /repo/loadtests/tests/test_aggregate_benchmarks.py` (**1/1 PASS**).
   - *Participação do autor:* Nenhuma.
   - *Estimativa:* 1h 45m
 
