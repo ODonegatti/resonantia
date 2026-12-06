@@ -12,6 +12,7 @@ const TestCard04Script: GDScript = preload("res://tests/test_card04_prismatic_kn
 const TestCard05Script: GDScript = preload("res://tests/test_card05_crystal_hud_pause.gd")
 const TestCard06Script: GDScript = preload("res://tests/test_card06_web_bridge_v2.gd")
 const TestCard07Script: GDScript = preload("res://tests/test_card07_calibration_contract.gd")
+const TestArtOrfeuScript: GDScript = preload("res://tests/test_art_orfeu_rig.gd")
 
 
 func _init() -> void:
@@ -29,6 +30,7 @@ func _run_all() -> void:
 	TestCard05Script.run(self, harness)
 	TestCard06Script.run(self, harness)
 	TestCard07Script.run(self, harness)
+	TestArtOrfeuScript.run(self, harness)
 
 	print("------------------------------------------------------")
 	print("Resumo total: %d passaram, %d falharam." % [harness.passed, harness.failed])
