@@ -1,0 +1,182 @@
+[gd_scene load_steps=22 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/art_showcase.gd" id="1_showcase"]
+[ext_resource type="Script" path="res://scripts/arena/cathedral_backdrop_layer.gd" id="2_backdrop"]
+[ext_resource type="Script" path="res://scripts/effects/vitral_polygon.gd" id="3_rosacea"]
+[ext_resource type="Shader" path="res://shaders/stained_glass_vitral.gdshader" id="4_vitral_shader"]
+[ext_resource type="Shader" path="res://shaders/god_rays.gdshader" id="5_god_rays"]
+[ext_resource type="Shader" path="res://shaders/abyss_mist.gdshader" id="6_mist"]
+[ext_resource type="Script" path="res://scripts/arena/arena_floor.gd" id="7_floor"]
+[ext_resource type="Shader" path="res://shaders/arena_floor_vitral.gdshader" id="8_floor_shader"]
+[ext_resource type="Script" path="res://scripts/combat/training_crystal.gd" id="9_crystal"]
+[ext_resource type="Script" path="res://scripts/player/orfeu_visual_rig.gd" id="10_orfeu"]
+[ext_resource type="Script" path="res://scripts/enemies/shard_visual_rig.gd" id="11_shard"]
+[ext_resource type="Script" path="res://scripts/enemies/prisma_visual_rig.gd" id="12_prisma"]
+[ext_resource type="Script" path="res://scripts/boss/seraph_visual_rig.gd" id="13_seraph"]
+[ext_resource type="Script" path="res://scripts/effects/vitral_shatter_fx.gd" id="14_shatter"]
+[ext_resource type="Script" path="res://scripts/effects/combat_vfx_layer.gd" id="15_vfx"]
+[ext_resource type="Script" path="res://scripts/arena/gothic_parallax_layer.gd" id="16_parallax"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_rosacea"]
+shader = ExtResource("4_vitral_shader")
+shader_parameter/u_pulse = 0.0
+shader_parameter/u_beat_phase = 0.0
+shader_parameter/u_bass = 0.4
+shader_parameter/u_mid = 0.3
+shader_parameter/u_high = 0.25
+shader_parameter/u_time = 0.0
+shader_parameter/u_opacity = 0.72
+shader_parameter/u_equalizer_mode = 1.0
+shader_parameter/u_accent_color = Color(0.659, 0.333, 0.969, 1)
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_godrays"]
+shader = ExtResource("5_god_rays")
+shader_parameter/u_origin = Vector2(0.5, 0.26)
+shader_parameter/u_pulse = 0.0
+shader_parameter/u_bass = 0.4
+shader_parameter/u_high = 0.25
+shader_parameter/u_section_intensity = 0.35
+shader_parameter/u_time = 0.0
+shader_parameter/u_accent_color = Color(0.659, 0.333, 0.969, 1)
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_mist"]
+shader = ExtResource("6_mist")
+shader_parameter/u_time = 0.0
+shader_parameter/u_pulse = 0.0
+shader_parameter/u_section_intensity = 0.35
+shader_parameter/u_accent_color = Color(0.659, 0.333, 0.969, 1)
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_floor"]
+shader = ExtResource("8_floor_shader")
+shader_parameter/u_pulse = 0.0
+shader_parameter/u_beat_phase = 0.0
+shader_parameter/u_bass = 0.4
+shader_parameter/u_mid = 0.3
+shader_parameter/u_high = 0.25
+shader_parameter/u_section_intensity = 0.35
+shader_parameter/u_time = 0.0
+shader_parameter/u_accent_color = Color(0.659, 0.333, 0.969, 1)
+shader_parameter/u_player_uv = Vector2(0.5, 0.73)
+shader_parameter/u_player_glow = 0.72
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_topbar"]
+bg_color = Color(0.024, 0.024, 0.044, 0.86)
+border_width_bottom = 2
+border_color = Color(0.851, 0.643, 0.255, 0.8)
+content_margin_left = 18.0
+content_margin_top = 8.0
+content_margin_right = 18.0
+content_margin_bottom = 8.0
+
+[node name="ArtShowcase" type="Node2D"]
+script = ExtResource("1_showcase")
+
+[node name="Background" type="ColorRect" parent="."]
+z_index = -30
+offset_right = 1280.0
+offset_bottom = 720.0
+mouse_filter = 2
+color = Color(0.02, 0.02, 0.042, 1)
+
+[node name="CathedralBackdropLayer" type="Node2D" parent="."]
+z_index = -28
+script = ExtResource("2_backdrop")
+
+[node name="BackdropRosacea" type="Polygon2D" parent="."]
+z_index = -24
+position = Vector2(640, 206)
+material = SubResource("ShaderMaterial_rosacea")
+script = ExtResource("3_rosacea")
+sides = 32
+base_radius = 252.0
+max_pulse_scale_delta = 0.02
+rotation_speed_rad = 0.0
+vitral_opacity = 0.72
+show_outer_shockwave = false
+equalizer_mode = true
+
+[node name="GodRays" type="ColorRect" parent="."]
+z_index = -18
+material = SubResource("ShaderMaterial_godrays")
+offset_right = 1280.0
+offset_bottom = 720.0
+mouse_filter = 2
+
+[node name="AbyssMist" type="ColorRect" parent="."]
+z_index = -14
+material = SubResource("ShaderMaterial_mist")
+offset_right = 1280.0
+offset_bottom = 720.0
+mouse_filter = 2
+
+[node name="ArenaFloor" type="Node2D" parent="."]
+z_index = -10
+position = Vector2(640, 412)
+script = ExtResource("7_floor")
+
+[node name="FloorPolygon" type="Polygon2D" parent="ArenaFloor"]
+material = SubResource("ShaderMaterial_floor")
+
+[node name="ShowcaseLayer" type="Node2D" parent="."]
+y_sort_enabled = true
+
+[node name="SeraphVisualRig" type="Node2D" parent="ShowcaseLayer"]
+position = Vector2(640, 202)
+script = ExtResource("13_seraph")
+
+[node name="TrainingCrystal" type="Node2D" parent="ShowcaseLayer"]
+position = Vector2(452, 397)
+script = ExtResource("9_crystal")
+
+[node name="PrismaVisualRig" type="Node2D" parent="ShowcaseLayer"]
+position = Vector2(808, 442)
+script = ExtResource("12_prisma")
+
+[node name="ShardVisualRig" type="Node2D" parent="ShowcaseLayer"]
+position = Vector2(518, 496)
+script = ExtResource("11_shard")
+
+[node name="OrfeuVisualRig" type="Node2D" parent="ShowcaseLayer"]
+position = Vector2(640, 526)
+script = ExtResource("10_orfeu")
+
+[node name="VitralShatterFx" type="Node2D" parent="."]
+z_index = 12
+script = ExtResource("14_shatter")
+
+[node name="CombatVfxLayer" type="Node2D" parent="."]
+z_index = 14
+script = ExtResource("15_vfx")
+
+[node name="GothicParallaxLayer" type="Node2D" parent="."]
+z_index = 20
+script = ExtResource("16_parallax")
+
+[node name="ShowcaseCamera" type="Camera2D" parent="."]
+position = Vector2(640, 360)
+
+[node name="ShowcaseHud" type="CanvasLayer" parent="."]
+layer = 30
+
+[node name="TopBar" type="PanelContainer" parent="ShowcaseHud"]
+offset_right = 1280.0
+offset_bottom = 58.0
+theme_override_styles/panel = SubResource("StyleBoxFlat_topbar")
+
+[node name="VBox" type="VBoxContainer" parent="ShowcaseHud/TopBar"]
+layout_mode = 2
+theme_override_constants/separation = 2
+
+[node name="ModeLine" type="Label" parent="ShowcaseHud/TopBar/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.961, 0.824, 0.49, 1)
+theme_override_font_sizes/font_size = 15
+text = "RESONANTIA · GALERIA DE ARTE"
+horizontal_alignment = 1
+
+[node name="ControlsLine" type="Label" parent="ShowcaseHud/TopBar/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.84, 0.9, 0.98, 0.9)
+theme_override_font_sizes/font_size = 12
+text = "[1] IDLE/CALM   [2] TELEGRAPH   [3] ATTACK   [4] DROP CLIMAX   [5] SHATTER 2.5D   [SPACE] PULSO   [R] GIRAR ORFEU"
+horizontal_alignment = 1

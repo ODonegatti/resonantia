@@ -111,6 +111,7 @@
   - `lunge_attack`: 3 frames (estocada cortante).
   - `hurt`: 1 frame (flash branco) — a morte usa o sistema `VitralShatterFx` com paleta Rubi/Âmbar!
 - **Referências:** *Hollow Knight* (*Primal Aspid* / *Mantis*), *Hyper Light Drifter* (*Dirks* / *Crystal Spiders*), *Hades* (*Wretches*).
+- **Art Bible & Ponto de plug na Godot:** [enemies-art-bible.md](file:///c:/Users/Administrador/OneDrive/%C3%81rea%20de%20Trabalho/resonantia/docs/design-refs/enemies-art-bible.md) · substituir/estender `ShardVisualRig` em [shard_visual_rig.gd](file:///c:/Users/Administrador/OneDrive/%C3%81rea%20de%20Trabalho/resonantia/game/scripts/enemies/shard_visual_rig.gd) mantendo `set_state`, `update_rig`, `pulse_on_beat` e `get_shatter_palette()`.
 
 ---
 
@@ -124,6 +125,7 @@
   - `fire_recoil`: 2 frames (disparo com recuo).
   - **Projétil (`prisma_bolt.png`):** `64 × 32 px` (losango/agulha esmeralda com núcleo branco puro e contorno escuro — leitura instantânea sobre o piso!).
 - **Referências:** *Transistor* (*YoungLady* / *Snapshot*), *Hyper Light Drifter* (torres/drones cristalinos), *Hades* (*Brimstone* / *Spreaders*).
+- **Art Bible & Ponto de plug na Godot:** [enemies-art-bible.md](file:///c:/Users/Administrador/OneDrive/%C3%81rea%20de%20Trabalho/resonantia/docs/design-refs/enemies-art-bible.md) · substituir/estender `PrismaVisualRig` em [prisma_visual_rig.gd](file:///c:/Users/Administrador/OneDrive/%C3%81rea%20de%20Trabalho/resonantia/game/scripts/enemies/prisma_visual_rig.gd) mantendo `set_state`, `update_rig`, `pulse_on_beat`, `draw_prisma_bolt` e `get_shatter_palette()`.
 
 ---
 
@@ -137,6 +139,7 @@
   - `seraph_wing_large.png` (`220 × 120 px`, pivô na raiz) — reutilizada/espelhada para as 6 asas articuladas batendo no ritmo!
   - `seraph_halo_crown.png` (`320 × 160 px`) — coroa ogival superior.
 - **Referências:** *Bayonetta* (anjos geométricos), *Blasphemous* (bosses sacros monumentais), *Hollow Knight* (*The Radiance*), *Hades* (fases de boss com mudança de arena).
+- **Art Bible & Ponto de plug na Godot:** [enemies-art-bible.md](file:///c:/Users/Administrador/OneDrive/%C3%81rea%20de%20Trabalho/resonantia/docs/design-refs/enemies-art-bible.md) · substituir/estender `SeraphVisualRig` em [seraph_visual_rig.gd](file:///c:/Users/Administrador/OneDrive/%C3%81rea%20de%20Trabalho/resonantia/game/scripts/boss/seraph_visual_rig.gd) mantendo `set_phase`, `update_rig`, `pulse_on_beat` e `get_shatter_palette()`.
 
 ---
 
@@ -152,7 +155,8 @@
 
 ## 3. Como Plugar a Arte Final na Godot Sem Quebrar Lógica ou Testes
 
-A arquitetura do `/game` separa **100% lógica de combate** (`PrismaticKnight`, `RhythmJudge`, `ArenaGeometry`, `TrainingCrystal`) de **renderização visual** (`OrfeuVisualRig`, `ArenaFloor`, `CathedralBackdropLayer`, `CombatVfxLayer`, `VitralShatterFx`):
+A arquitetura do `/game` separa **100% lógica de combate** (`PrismaticKnight`, `RhythmJudge`, `ArenaGeometry`, `TrainingCrystal`) de **renderização visual** (`OrfeuVisualRig`, `ShardVisualRig`, `PrismaVisualRig`, `SeraphVisualRig`, `ArenaFloor`, `CathedralBackdropLayer`, `CombatVfxLayer`, `VitralShatterFx`):
 1. Colocar os PNGs finais em `game/assets/sprites/<entidade>/`.
 2. Dentro do respectivo `*VisualRig` (ou nó visual filho), adicionar `AnimatedSprite2D` / `Sprite2D` com o mesmo pivô nos pés e aplicar um pequeno shader de *hit-flash* (`u_flash_amount`) + *outline*.
-3. Manter os métodos públicos e sinais (`update_rig`, `get_facing_name`, `spawn_shatter`, `get_cardinal_marker_count`) → **todos os testes headless (`run_all_tests.gd`), hitboxes, controles PS5 e sincronia Web Audio continuam passando sem alterar 1 linha da lógica do jogo!**
+3. Conferir todas as entidades lado a lado sob a iluminação real da Catedral abrindo [ArtShowcase.tscn](file:///c:/Users/Administrador/OneDrive/%C3%81rea%20de%20Trabalho/resonantia/game/scenes/ui/ArtShowcase.tscn) na Godot e pressionando **`Shift+F6`** (teclas `1`–`5` para estados, `Space` para pulso 120 BPM, `R` para girar o Orfeu).
+4. Manter os métodos públicos e sinais (`update_rig`, `get_facing_name`, `set_state`, `set_phase`, `get_shatter_palette`, `spawn_shatter`, `get_cardinal_marker_count`) → **todos os testes headless (`run_all_tests.gd`), hitboxes, controles PS5 e sincronia Web Audio continuam passando sem alterar 1 linha da lógica do jogo!**
