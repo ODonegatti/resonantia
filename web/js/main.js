@@ -368,9 +368,19 @@ function registerGlobalCallbacks() {
       return;
     }
     try {
+      // Zera o relogio imediatamente de forma sincrona para impedir que o rAF envie o tempo antigo da run anterior
+      audioEngine.stop();
+      if (
+        state.godotReady &&
+        window.ResonantiaBridge &&
+        typeof window.ResonantiaBridge.syncExternalClock === "function"
+      ) {
+        window.ResonantiaBridge.syncExternalClock(0, true, audioEngine.getDurationSec());
+      }
       await audioEngine.ensureContext();
-      audioEngine.start(0);
+      await audioEngine.play({ loop: true, offsetSec: 0 });
       updatePlaybackButton(true, false);
+      startExternalClockSyncLoop();
       dom.canvas.focus();
     } catch (err) {
       console.warn("[RESONANTIA] Falha ao reiniciar audio Web:", err);
