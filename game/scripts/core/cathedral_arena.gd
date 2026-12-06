@@ -27,6 +27,7 @@ const SHAKE_DECAY_RATE: float = 14.0
 @onready var combat_layer: Node2D = $CombatLayer as Node2D
 @onready var training_crystal: TrainingCrystal = $CombatLayer/TrainingCrystal as TrainingCrystal
 @onready var knight: PrismaticKnight = $CombatLayer/PrismaticKnight as PrismaticKnight
+@onready var vitral_shatter_fx: VitralShatterFx = $VitralShatterFx as VitralShatterFx
 @onready var combat_vfx: CombatVfxLayer = $CombatVfxLayer as CombatVfxLayer
 @onready var parallax_layer: GothicParallaxLayer = $GothicParallaxLayer as GothicParallaxLayer
 @onready var beat_guide_overlay: BeatGuideOverlay = $BeatGuideOverlay as BeatGuideOverlay
@@ -102,11 +103,17 @@ func _ready() -> void:
 	if InputBindings.is_gamepad_connected():
 		_input_mode = InputBindings.MODE_GAMEPAD
 
+	if vitral_shatter_fx != null:
+		vitral_shatter_fx.y_scale = geometry.y_scale
+
 	if training_crystal != null:
 		training_crystal.setup(geometry)
+		training_crystal.bind_shatter_fx(vitral_shatter_fx)
 		training_crystal.set_crystal_enabled(_training_crystal_enabled)
 		if not training_crystal.training_wave_resolved.is_connected(_on_training_wave_resolved):
 			training_crystal.training_wave_resolved.connect(_on_training_wave_resolved)
+		if not training_crystal.crystal_shattered.is_connected(_on_crystal_shattered):
+			training_crystal.crystal_shattered.connect(_on_crystal_shattered)
 
 	if combat_vfx != null:
 		combat_vfx.y_scale = geometry.y_scale
@@ -185,6 +192,8 @@ func _process(delta: float) -> void:
 
 	if training_crystal != null and not combat_frozen:
 		training_crystal.step_crystal(safe_delta, knight)
+	if vitral_shatter_fx != null and not rhythm_clock.is_paused:
+		vitral_shatter_fx.step_shatter(safe_delta)
 	if combat_vfx != null and not rhythm_clock.is_paused:
 		combat_vfx.step_vfx(safe_delta)
 
@@ -202,6 +211,8 @@ func start_playback() -> void:
 		set_player_focus_logical(knight.logical_pos, knight.get_glow_strength())
 	if training_crystal != null:
 		training_crystal.reset_state()
+	if vitral_shatter_fx != null:
+		vitral_shatter_fx.reset_fx()
 	if combat_vfx != null:
 		combat_vfx.reset_vfx()
 	if arena_hud != null:
@@ -373,6 +384,8 @@ func step_manual_clock(raw_song_time_sec: float, delta: float) -> void:
 	rhythm_clock.update_clock(raw_song_time_sec, delta)
 	if training_crystal != null and not rhythm_clock.is_paused and not is_hitstop_active():
 		training_crystal.step_crystal(delta, knight)
+	if vitral_shatter_fx != null and not rhythm_clock.is_paused:
+		vitral_shatter_fx.step_shatter(delta)
 	if combat_vfx != null and not rhythm_clock.is_paused:
 		combat_vfx.step_vfx(delta)
 	_update_camera_shake(delta)
@@ -551,6 +564,15 @@ func _on_training_wave_resolved(outcome: String) -> void:
 	elif outcome == "HIT":
 		add_camera_shake(0.24)
 		beat_guide_overlay.spawn_judgment_popup(knight.position, RhythmJudge.GRADE_OFF_BEAT, "ON", 0.0, "WAVE HIT")
+
+
+func _on_crystal_shattered() -> void:
+	trigger_hitstop(0.050)
+	add_camera_shake(0.55)
+	if combat_vfx != null and training_crystal != null:
+		combat_vfx.spawn_impact_star(training_crystal.position + Vector2(0.0, -34.0), RhythmJudge.COLOR_PERFECT, 44.0, true)
+	if beat_guide_overlay != null and training_crystal != null:
+		beat_guide_overlay.spawn_judgment_popup(training_crystal.position, RhythmJudge.GRADE_PERFECT, "ON", 0.0, "SHATTERED!")
 
 
 func _on_hud_resume_requested() -> void:
