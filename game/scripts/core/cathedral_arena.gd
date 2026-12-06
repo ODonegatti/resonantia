@@ -575,6 +575,8 @@ func _on_arena_pulse_resolved(outcome: String, _origin_logical: Vector2) -> void
 				vitral_shatter_fx.spawn_parry_counter_beam(knight.position + Vector2(0.0, -26.0), active_boss.position + Vector2(0.0, -20.0), PrismaticKnight.COLOR_CYAN)
 			active_boss.apply_damage(SeraphBoss.PARRY_COUNTER_DAMAGE, RhythmJudge.GRADE_PERFECT, true)
 			beat_guide_overlay.spawn_judgment_popup(active_boss.position, RhythmJudge.GRADE_PERFECT, "ON", 0.0, "COUNTER +%d" % SeraphBoss.PARRY_COUNTER_DAMAGE)
+	elif outcome == "GUARDED":
+		beat_guide_overlay.spawn_judgment_popup(knight.position, RhythmJudge.GRADE_GREAT, "ON", 0.0, "GUARDED")
 	elif outcome == "DODGED":
 		beat_guide_overlay.spawn_judgment_popup(knight.position, RhythmJudge.GRADE_PERFECT, "ON", 0.0, "PULSE DODGE!")
 	elif outcome == "HIT":
@@ -1258,7 +1260,9 @@ func _on_boss_pulse_requested(_boss: SeraphBoss, origin_logical: Vector2, intens
 func _on_boss_beam_hit_player(_boss: SeraphBoss, outcome: String) -> void:
 	if beat_guide_overlay == null or knight == null:
 		return
-	if outcome == "HIT":
+	if outcome == "GUARDED":
+		beat_guide_overlay.spawn_judgment_popup(knight.position, RhythmJudge.GRADE_GREAT, "ON", 0.0, "GUARDED")
+	elif outcome == "HIT":
 		add_camera_shake(0.32)
 		beat_guide_overlay.spawn_judgment_popup(knight.position, RhythmJudge.GRADE_OFF_BEAT, "ON", 0.0, "SOLAR -%d HP" % SeraphBoss.BEAM_DAMAGE)
 
@@ -1291,7 +1295,9 @@ func _on_projectile_reflected(_proj: PrismProjectile) -> void:
 func _on_projectile_hit_player(_proj: PrismProjectile, outcome: String) -> void:
 	if beat_guide_overlay == null or knight == null:
 		return
-	if outcome == "HIT":
+	if outcome == "GUARDED":
+		beat_guide_overlay.spawn_judgment_popup(knight.position, RhythmJudge.GRADE_GREAT, "ON", 0.0, "GUARDED")
+	elif outcome == "HIT":
 		add_camera_shake(0.22)
 		beat_guide_overlay.spawn_judgment_popup(knight.position, RhythmJudge.GRADE_OFF_BEAT, "ON", 0.0, "-%d HP" % PrismProjectile.DEFAULT_PLAYER_DAMAGE)
 
@@ -1320,7 +1326,9 @@ func _on_enemy_shattered(
 func _on_shard_lunge_resolved(_enemy: ShardEnemy, outcome: String) -> void:
 	if beat_guide_overlay == null or knight == null:
 		return
-	if outcome == "DODGED":
+	if outcome == "GUARDED":
+		beat_guide_overlay.spawn_judgment_popup(knight.position, RhythmJudge.GRADE_GREAT, "ON", 0.0, "GUARDED")
+	elif outcome == "DODGED":
 		beat_guide_overlay.spawn_judgment_popup(knight.position, RhythmJudge.GRADE_PERFECT, "ON", 0.0, "DODGE!")
 	elif outcome == "HIT":
 		add_camera_shake(0.26)

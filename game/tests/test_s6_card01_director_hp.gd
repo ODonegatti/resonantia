@@ -109,6 +109,18 @@ static func _test_knight_hp_and_defeat(tree: SceneTree, h: TestHarness) -> void:
 	var res_parry: String = k.consume_incoming_hit(Vector2(0.0, -80.0), 20)
 	h.expect(res_parry == "PERFECT_PARRY" and k.current_hp == 79, "Perfect Parry deve curar +4 HP (esperado 79, obtido %d)" % k.current_hp)
 
+	# Guarda segurada (segurar RMB / Bolinha PS5): reduz 65% do dano (20 -> 7 HP) e preserva combo!
+	k.step_simulation(0.80, Vector2.ZERO)
+	arena.step_manual_clock(2.500, 0.016)
+	k.trigger_attack()
+	var combo_before_guard: int = arena.rhythm_judge.combo
+	k.set_guard_held(true)
+	h.expect(k.is_guard_held(), "set_guard_held(true) deve ativar guarda sustentada")
+	var res_guard: String = k.consume_incoming_hit(Vector2(0.0, -80.0), 20)
+	h.expect(res_guard == "GUARDED" and k.current_hp == 72, "Guarda segurada deve reduzir 20 dmg para 7 (HP esperado 72, obtido %d)" % k.current_hp)
+	h.expect(arena.rhythm_judge.combo == combo_before_guard, "Guarda segurada nao deve quebrar combo")
+	k.set_guard_held(false)
+
 	# Dano fatal zera HP, ativa is_defeated e envia run_summary via WebBridge
 	k.step_simulation(0.80, Vector2.ZERO)
 	var flags: Dictionary = {"defeated": false}

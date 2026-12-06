@@ -313,7 +313,7 @@ func _resolve_lunge_impact(knight: PrismaticKnight) -> void:
 		if shatter_fx != null:
 			shatter_fx.spawn_parry_counter_beam(knight.position + Vector2(0.0, -26.0), position + Vector2(0.0, -28.0), COL_CYAN)
 		apply_damage(PARRY_COUNTER_DAMAGE, RhythmJudge.GRADE_PERFECT, away * 360.0, true)
-	elif outcome == "BLOCKED":
+	elif outcome == "BLOCKED" or outcome == "GUARDED":
 		_knockback_vel = -_lunge_dir * 220.0
 		ai_state = AiState.RECOVER
 		_state_timer = 0.0

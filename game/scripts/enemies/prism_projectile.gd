@@ -97,11 +97,11 @@ func step_projectile(delta: float, knight: PrismaticKnight) -> String:
 				projectile_reflected.emit(self)
 				queue_redraw()
 				return "REFLECTED"
-			elif outcome == "BLOCKED":
+			elif outcome == "BLOCKED" or outcome == "GUARDED":
 				is_expired = true
 				projectile_hit_player.emit(self, outcome)
 				queue_redraw()
-				return "BLOCKED"
+				return outcome
 			elif outcome == "HIT":
 				is_expired = true
 				projectile_hit_player.emit(self, outcome)

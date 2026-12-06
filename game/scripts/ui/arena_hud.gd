@@ -102,9 +102,9 @@ func update_hud(snapshot: Dictionary) -> void:
 	_device_label.text = "%s  •  %s" % [mode_str, crystal_tag]
 
 	if mode_str == InputBindings.MODE_GAMEPAD:
-		_controls_hint_label.text = "[L-Stick] Move   [Square] Strike   [X] Dash\n[Circle] Parry   [Triangle] Crystal   [Options] Pause"
+		_controls_hint_label.text = "[L-Stick] Move   [Square] Strike   [X] Dash\n[Circle] Guard / Parry   [Triangle] Crystal   [Options] Pause"
 	else:
-		_controls_hint_label.text = "[WASD] Move   [LMB/J] Strike   [Space/Shift] Dash\n[RMB/E] Parry   [T] Crystal   [Esc/P] Pause"
+		_controls_hint_label.text = "[WASD] Move   [LMB/J] Strike   [Space/Shift] Dash\n[RMB/E] Guard / Parry   [T] Crystal   [Esc/P] Pause"
 
 	if _pause_stats_label != null:
 		_pause_stats_label.text = (
@@ -220,7 +220,7 @@ func _build_hud_ui() -> void:
 
 	# Legenda discreta de controles em 2 linhas no canto inferior esquerdo (sem sobrepor a barra ritmica central)
 	_controls_hint_label = _make_label(
-		"[WASD] Move   [LMB/J] Strike   [Space/Shift] Dash\n[RMB/E] Parry   [T] Crystal   [Esc/P] Pause",
+		"[WASD] Move   [LMB/J] Strike   [Space/Shift] Dash\n[RMB/E] Guard / Parry   [T] Crystal   [Esc/P] Pause",
 		11,
 		Color(0.76, 0.80, 0.88, 0.78)
 	)
