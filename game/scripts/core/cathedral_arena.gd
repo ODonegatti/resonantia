@@ -12,18 +12,25 @@ const COLOR_DROP: Color = Color(0.957, 0.247, 0.369, 1.0)      # #F43F5E Rubi
 const COLOR_COOLDOWN: Color = Color(0.0, 0.898, 1.0, 1.0)      # #00E5FF Ciano
 
 const CAMERA_BASE_POS: Vector2 = Vector2(640.0, 360.0)
-const MAX_SHAKE_PX: float = 16.0
-const SHAKE_DECAY_RATE: float = 14.0
+const ROSACEA_BASE_POS: Vector2 = Vector2(640.0, 206.0)
+const MAX_SHAKE_PX: float = 5.5
+const SHAKE_DECAY_RATE: float = 24.0
 
 @export var auto_start_audio: bool = true
 
 @onready var background_rect: ColorRect = $Background as ColorRect
+@onready var backdrop_nave: CathedralBackdropLayer = $CathedralBackdropLayer as CathedralBackdropLayer
 @onready var backdrop_rosacea: VitralPolygon = $BackdropRosacea as VitralPolygon
 @onready var god_rays_rect: ColorRect = $GodRays as ColorRect
+@onready var abyss_mist_rect: ColorRect = $AbyssMist as ColorRect
 @onready var arena_floor: ArenaFloor = $ArenaFloor as ArenaFloor
+@onready var lighting_rig: CathedralLightingRig = $CathedralLightingRig as CathedralLightingRig
+@onready var post_fx_rect: ColorRect = $CathedralPostFx as ColorRect
 @onready var combat_layer: Node2D = $CombatLayer as Node2D
 @onready var training_crystal: TrainingCrystal = $CombatLayer/TrainingCrystal as TrainingCrystal
 @onready var knight: PrismaticKnight = $CombatLayer/PrismaticKnight as PrismaticKnight
+@onready var vitral_shatter_fx: VitralShatterFx = $VitralShatterFx as VitralShatterFx
+@onready var combat_vfx: CombatVfxLayer = $CombatVfxLayer as CombatVfxLayer
 @onready var parallax_layer: GothicParallaxLayer = $GothicParallaxLayer as GothicParallaxLayer
 @onready var beat_guide_overlay: BeatGuideOverlay = $BeatGuideOverlay as BeatGuideOverlay
 @onready var arena_camera: Camera2D = $ArenaCamera as Camera2D
@@ -61,12 +68,14 @@ func _ready() -> void:
 		arena_floor.rebuild_geometry()
 
 	if backdrop_rosacea != null:
-		backdrop_rosacea.base_radius = 248.0
-		backdrop_rosacea.sides = 24
-		backdrop_rosacea.vitral_opacity = 0.58
+		backdrop_rosacea.position = ROSACEA_BASE_POS
+		backdrop_rosacea.base_radius = 252.0
+		backdrop_rosacea.sides = 32
+		backdrop_rosacea.vitral_opacity = 0.72
 		backdrop_rosacea.show_outer_shockwave = false
-		backdrop_rosacea.max_pulse_scale_delta = 0.07
-		backdrop_rosacea.rotation_speed_rad = 0.08
+		backdrop_rosacea.equalizer_mode = true
+		backdrop_rosacea.max_pulse_scale_delta = 0.015
+		backdrop_rosacea.rotation_speed_rad = 0.0
 		backdrop_rosacea.rebuild_geometry()
 
 	if arena_camera != null:
@@ -96,14 +105,24 @@ func _ready() -> void:
 	if InputBindings.is_gamepad_connected():
 		_input_mode = InputBindings.MODE_GAMEPAD
 
+	if vitral_shatter_fx != null:
+		vitral_shatter_fx.y_scale = geometry.y_scale
+
 	if training_crystal != null:
 		training_crystal.setup(geometry)
+		training_crystal.bind_shatter_fx(vitral_shatter_fx)
 		training_crystal.set_crystal_enabled(_training_crystal_enabled)
 		if not training_crystal.training_wave_resolved.is_connected(_on_training_wave_resolved):
 			training_crystal.training_wave_resolved.connect(_on_training_wave_resolved)
+		if not training_crystal.crystal_shattered.is_connected(_on_crystal_shattered):
+			training_crystal.crystal_shattered.connect(_on_crystal_shattered)
+
+	if combat_vfx != null:
+		combat_vfx.y_scale = geometry.y_scale
 
 	if knight != null:
 		knight.setup(geometry, rhythm_judge)
+		knight.bind_vfx_layer(combat_vfx)
 		knight.input_mode = _input_mode
 		set_player_focus_logical(knight.logical_pos, knight.get_glow_strength())
 		if not knight.attack_performed.is_connected(_on_knight_attack_performed):
@@ -116,6 +135,8 @@ func _ready() -> void:
 			knight.parry_succeeded.connect(_on_knight_parry_succeeded)
 		if not knight.input_mode_changed.is_connected(_on_knight_input_mode_changed):
 			knight.input_mode_changed.connect(_on_knight_input_mode_changed)
+
+	_setup_lighting_pipeline()
 
 	if arena_hud != null:
 		if not arena_hud.resume_requested.is_connected(_on_hud_resume_requested):
@@ -156,6 +177,11 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed(InputBindings.ACTION_TOGGLE_CRYSTAL):
 		set_training_crystal_enabled(not _training_crystal_enabled)
 		get_viewport().set_input_as_handled()
+	elif event is InputEventKey:
+		var kev: InputEventKey = event as InputEventKey
+		if kev.pressed and not kev.echo and kev.keycode == KEY_F2 and lighting_rig != null:
+			lighting_rig.toggle_lighting()
+			get_viewport().set_input_as_handled()
 
 
 func _process(delta: float) -> void:
@@ -170,11 +196,16 @@ func _process(delta: float) -> void:
 
 	var combat_frozen: bool = rhythm_clock.is_paused or is_hitstop_active()
 	if knight != null:
-		knight.input_enabled = (not combat_frozen) and (_resume_input_grace_sec <= 0.0)
+		# Hitstop micro nunca bloqueia inputs/movimento do jogador (evita sensacao de travamento!)
+		knight.input_enabled = (not rhythm_clock.is_paused) and (_resume_input_grace_sec <= 0.0)
 		set_player_focus_logical(knight.logical_pos, knight.get_glow_strength())
 
 	if training_crystal != null and not combat_frozen:
 		training_crystal.step_crystal(safe_delta, knight)
+	if vitral_shatter_fx != null and not rhythm_clock.is_paused:
+		vitral_shatter_fx.step_shatter(safe_delta)
+	if combat_vfx != null and not rhythm_clock.is_paused:
+		combat_vfx.step_vfx(safe_delta)
 
 	_update_camera_shake(safe_delta)
 	_sync_visuals(safe_delta)
@@ -190,6 +221,10 @@ func start_playback() -> void:
 		set_player_focus_logical(knight.logical_pos, knight.get_glow_strength())
 	if training_crystal != null:
 		training_crystal.reset_state()
+	if vitral_shatter_fx != null:
+		vitral_shatter_fx.reset_fx()
+	if combat_vfx != null:
+		combat_vfx.reset_vfx()
 	if arena_hud != null:
 		arena_hud.set_pause_visible(false)
 	_beats_received_count = 0
@@ -287,8 +322,11 @@ func set_training_crystal_enabled(enabled: bool) -> bool:
 func set_player_focus_logical(logical_pos: Vector2, glow_strength: float = 0.55) -> void:
 	_player_focus_logical = geometry.clamp_logical(logical_pos)
 	_player_glow_strength = clampf(glow_strength, 0.0, 1.5)
+	var focus_norm: Vector2 = geometry.logical_to_norm(_player_focus_logical)
+	if backdrop_nave != null:
+		backdrop_nave.set_focus_norm(focus_norm)
 	if parallax_layer != null:
-		parallax_layer.set_focus_norm(geometry.logical_to_norm(_player_focus_logical))
+		parallax_layer.set_focus_norm(focus_norm)
 
 
 func add_camera_shake(amount: float) -> void:
@@ -356,6 +394,10 @@ func step_manual_clock(raw_song_time_sec: float, delta: float) -> void:
 	rhythm_clock.update_clock(raw_song_time_sec, delta)
 	if training_crystal != null and not rhythm_clock.is_paused and not is_hitstop_active():
 		training_crystal.step_crystal(delta, knight)
+	if vitral_shatter_fx != null and not rhythm_clock.is_paused:
+		vitral_shatter_fx.step_shatter(delta)
+	if combat_vfx != null and not rhythm_clock.is_paused:
+		combat_vfx.step_vfx(delta)
 	_update_camera_shake(delta)
 	_sync_visuals(delta)
 
@@ -447,8 +489,6 @@ func _on_knight_attack_performed(
 ) -> void:
 	var grade: String = str(judgment.get("grade", RhythmJudge.GRADE_OFF_BEAT))
 	_emit_knight_judgment_feedback(judgment, "")
-	if grade == RhythmJudge.GRADE_PERFECT:
-		add_camera_shake(0.18)
 
 	if training_crystal != null and _training_crystal_enabled:
 		var hit_res: Dictionary = training_crystal.try_receive_attack(
@@ -465,11 +505,14 @@ func _on_knight_attack_performed(
 			if knight != null and knight.combat_sfx != null:
 				knight.combat_sfx.play_crystal_hit(grade)
 			if grade == RhythmJudge.GRADE_PERFECT:
-				trigger_hitstop(0.035)
-				add_camera_shake(0.34)
+				trigger_hitstop(0.012)
+				add_camera_shake(0.32)
+				if combat_vfx != null:
+					combat_vfx.spawn_impact_star(training_crystal.position + Vector2(0.0, -26.0), RhythmJudge.COLOR_PERFECT, 26.0, false)
 			elif grade == RhythmJudge.GRADE_GREAT:
-				trigger_hitstop(0.020)
-				add_camera_shake(0.18)
+				add_camera_shake(0.14)
+				if combat_vfx != null:
+					combat_vfx.spawn_impact_star(training_crystal.position + Vector2(0.0, -26.0), RhythmJudge.COLOR_GREAT, 18.0, false)
 			if beat_guide_overlay != null:
 				var dmg: int = int(hit_res.get("damage", 0))
 				beat_guide_overlay.spawn_judgment_popup(
@@ -508,8 +551,8 @@ func _on_knight_parry_succeeded(is_perfect_parry: bool, _source_logical: Vector2
 		var label_str: String = "PERFECT PARRY!" if is_perfect_parry else "BLOCKED"
 		beat_guide_overlay.spawn_judgment_popup(knight.position, grade_str, "ON", 0.0, label_str)
 	if is_perfect_parry:
-		add_camera_shake(0.42)
-		trigger_hitstop(0.035)
+		add_camera_shake(0.28)
+		trigger_hitstop(0.016)
 	if web_bridge != null:
 		web_bridge.push_telemetry()
 
@@ -528,6 +571,15 @@ func _on_training_wave_resolved(outcome: String) -> void:
 	elif outcome == "HIT":
 		add_camera_shake(0.24)
 		beat_guide_overlay.spawn_judgment_popup(knight.position, RhythmJudge.GRADE_OFF_BEAT, "ON", 0.0, "WAVE HIT")
+
+
+func _on_crystal_shattered() -> void:
+	trigger_hitstop(0.018)
+	add_camera_shake(0.36)
+	if combat_vfx != null and training_crystal != null:
+		combat_vfx.spawn_impact_star(training_crystal.position + Vector2(0.0, -34.0), RhythmJudge.COLOR_PERFECT, 34.0, false)
+	if beat_guide_overlay != null and training_crystal != null:
+		beat_guide_overlay.spawn_judgment_popup(training_crystal.position, RhythmJudge.GRADE_PERFECT, "ON", 0.0, "SHATTERED!")
 
 
 func _on_hud_resume_requested() -> void:
@@ -599,8 +651,18 @@ func _sync_visuals(delta: float) -> void:
 		active_pulse = 0.09 + 0.06 * (0.5 + 0.5 * sin(_standby_time_sec * 1.8))
 		active_time = _standby_time_sec
 
+	if backdrop_nave != null:
+		backdrop_nave.apply_state(
+			active_pulse,
+			section_intensity,
+			_display_accent_color,
+			delta
+		)
+
 	if backdrop_rosacea != null:
-		backdrop_rosacea.vitral_opacity = clampf(0.46 + 0.24 * section_intensity + 0.14 * active_pulse, 0.38, 0.86)
+		if backdrop_nave != null:
+			backdrop_rosacea.position = ROSACEA_BASE_POS + backdrop_nave.get_mid_parallax_offset()
+		backdrop_rosacea.vitral_opacity = clampf(0.58 + 0.22 * section_intensity + 0.14 * active_pulse, 0.48, 0.90)
 		backdrop_rosacea.apply_beat_state(
 			active_pulse,
 			rhythm_clock.beat_phase,
@@ -620,6 +682,13 @@ func _sync_visuals(delta: float) -> void:
 		ray_mat.set_shader_parameter("u_time", active_time)
 		ray_mat.set_shader_parameter("u_accent_color", _display_accent_color)
 
+	if abyss_mist_rect != null and abyss_mist_rect.material is ShaderMaterial:
+		var mist_mat: ShaderMaterial = abyss_mist_rect.material as ShaderMaterial
+		mist_mat.set_shader_parameter("u_time", active_time)
+		mist_mat.set_shader_parameter("u_pulse", active_pulse)
+		mist_mat.set_shader_parameter("u_section_intensity", section_intensity)
+		mist_mat.set_shader_parameter("u_accent_color", _display_accent_color)
+
 	if arena_floor != null:
 		arena_floor.apply_beat_state(
 			active_pulse,
@@ -633,6 +702,42 @@ func _sync_visuals(delta: float) -> void:
 			geometry.logical_to_uv(_player_focus_logical),
 			_player_glow_strength
 		)
+
+	if lighting_rig != null:
+		var orfeu_screen: Vector2 = knight.position if knight != null else geometry.logical_to_screen(_player_focus_logical)
+		var crystal_active: bool = training_crystal != null and training_crystal.crystal_enabled and not training_crystal.is_shattered()
+		var crystal_screen: Vector2 = training_crystal.position if training_crystal != null else geometry.logical_to_screen(TrainingCrystal.DEFAULT_LOGICAL_POS)
+		var casters: Array[Dictionary] = [
+			{
+				"pos": orfeu_screen,
+				"radius": 20.0,
+				"height": 76.0,
+				"color": CathedralLightingRig.COL_ORFEU_LIGHT,
+				"bounce": 0.45 + 0.50 * _player_glow_strength,
+			},
+		]
+		if crystal_active:
+			casters.append({
+				"pos": crystal_screen,
+				"radius": 24.0,
+				"height": 88.0,
+				"color": CathedralLightingRig.COL_CRYSTAL_LIGHT.lerp(_display_accent_color, 0.35),
+				"bounce": 0.68,
+			})
+		lighting_rig.apply_lighting_state({
+			"elapsed_sec": active_time,
+			"pulse": active_pulse,
+			"section_intensity": section_intensity,
+			"accent_color": _display_accent_color,
+			"rosacea_pos": backdrop_rosacea.position if backdrop_rosacea != null else ROSACEA_BASE_POS,
+			"orfeu_pos": orfeu_screen,
+			"orfeu_energy": 0.65 + 0.72 * _player_glow_strength,
+			"crystal_pos": crystal_screen,
+			"crystal_energy": 0.85 if crystal_active else 0.06,
+			"crystal_color": CathedralLightingRig.COL_CRYSTAL_LIGHT.lerp(_display_accent_color, 0.35),
+			"feature_energy": 0.0,
+			"casters": casters,
+		})
 
 	if parallax_layer != null:
 		parallax_layer.apply_atmosphere(
@@ -655,6 +760,26 @@ func _sync_visuals(delta: float) -> void:
 
 	if arena_hud != null:
 		arena_hud.update_hud(get_telemetry_snapshot())
+
+
+func _setup_lighting_pipeline() -> void:
+	if lighting_rig == null:
+		return
+	var floor_mat: ShaderMaterial = arena_floor.get_shader_material() if arena_floor != null else null
+	lighting_rig.setup(geometry, floor_mat, post_fx_rect)
+
+	if knight != null:
+		CathedralLightingRig.attach_foot_occluder(knight, 15.0, 8.0)
+		if knight.visual_rig != null:
+			var orfeu_mat: ShaderMaterial = CathedralLightingRig.create_entity_material(56.0, 80.0, -36.0, 0.0)
+			knight.visual_rig.material = orfeu_mat
+			lighting_rig.register_entity_material(orfeu_mat)
+
+	if training_crystal != null:
+		CathedralLightingRig.attach_foot_occluder(training_crystal, 19.0, 9.5)
+		var crystal_mat: ShaderMaterial = CathedralLightingRig.create_entity_material(56.0, 90.0, -44.0, 1.0)
+		training_crystal.material = crystal_mat
+		lighting_rig.register_entity_material(crystal_mat)
 
 
 func _color_for_section(section_type: String) -> Color:

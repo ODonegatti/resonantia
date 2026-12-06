@@ -1,10 +1,14 @@
-[gd_scene load_steps=3 format=3]
+[gd_scene load_steps=4 format=3]
 
 [ext_resource type="Script" path="res://scripts/player/prismatic_knight.gd" id="1_knight"]
 [ext_resource type="Script" path="res://scripts/audio/combat_sfx_audio.gd" id="2_sfx"]
+[ext_resource type="Script" path="res://scripts/player/orfeu_visual_rig.gd" id="3_rig"]
 
 [node name="PrismaticKnight" type="Node2D"]
 script = ExtResource("1_knight")
+
+[node name="OrfeuVisualRig" type="Node2D" parent="."]
+script = ExtResource("3_rig")
 
 [node name="CombatSfxAudio" type="Node" parent="."]
 script = ExtResource("2_sfx")
