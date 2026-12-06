@@ -3,7 +3,7 @@
 > **Meta da Sprint:** Construir a arena jogável e o combate rítmico base do **RESONANTIA** em `/game` (**Godot 4.7.2 · GL Compatibility / WebGL2 Single-Thread · GDScript estritamente tipado**) integrado ao `/web`: cena principal `CathedralArena.tscn` em perspectiva **Híbrida Top-Down 3/4** (piso circular de vitral inclinado `Y ≈ 0.82`, Rosácea-equalizador translúcida atrás do arco superior, *god-rays* e arcos góticos em paralaxe), **motor de áudio híbrido** (**Web Audio API** no Web Shell com normalização de loudness e relógio de hardware sincronizando a Godot + `AudioStreamPlayer` PCM puro sem QOA no Desktop/Headless), **Cavaleiro Prismático 100% procedural** com suporte unificado **Teclado + Mouse + Controle PS5 DualSense** (`InputMap`), **julgamento rítmico estilo *Hi-Fi RUSH*** (`PERFECT ±45ms`, `GREAT ±90ms`, `OFF-BEAT`), **Eco de Cristal** de treino opcional e modal interativo **`CALIBRATE AUDIO`** no Web Shell (Tap-to-Beat Teclado/Mouse/PS5 + slider `-250ms` a `+250ms` + `localStorage`).  
 > **Orçamento estimado:** 14h 30m (8 cards de 1h30–2h15 · dentro da janela de 12–15h do Blueprint)  
 > **Branch ativa:** `sprint/05-godot-arena-knight` (criada a partir da `main` pós-PR #4 `c165465`)  
-> **Status da Sprint 5:** **EM ANDAMENTO — CHECKPOINT #1 APROVADO (Cards #1–#5 concluídos · executando Cards #6–#8 até o Checkpoint #2)**
+> **Status da Sprint 5:** **CONCLUÍDA (8/8 cards · Checkpoints #1 e #2 aprovados · 279/279 testes do monorepo aprovados)** — pronta para revisão da PR `sprint/05-godot-arena-knight` → `main`.
 
 ---
 
@@ -173,10 +173,10 @@ Diferente da Sprint 4 (quase 100% validável por JUnit/Docker/curl), a Sprint 5 
   - *Participação do autor:* Nenhuma ainda (calibração com fone/controle real no Checkpoint #2).
   - *Estimativa:* 1h 45m
 
-- **Card #8:** `[Review/Web] #08 - Export Web Single-Thread, CHECKPOINT HUMANO #2 (Cross-Browser, Loudness, Calibração & PS5 Web), Conferência do Monorepo e Fechamento da Sprint 5` — **[PENDENTE]**
+- **Card #8:** `[Review/Web] #08 - Export Web Single-Thread, CHECKPOINT HUMANO #2 (Cross-Browser, Loudness, Calibração & PS5 Web), Conferência do Monorepo e Fechamento da Sprint 5` — **[CONCLUÍDO — CHECKPOINT #2 APROVADO]**
   - *Critérios:* Executar `.\game\export_web.ps1 -Mode release` verificando tamanho enxuto do bundle (`resonantia.pck < 1 MB`) e subir `docker compose up -d --build web` (e validação opcional com full stack); **PAUSAR PARA CHECKPOINT HUMANO #2**: autor valida `http://localhost:3000` em **Chrome, Edge, Opera GX e Brave** (volume uniforme sem oscilação da Sprint 1, sincronia rítmica, modal `CALIBRATE AUDIO` com teclado e PS5 + persistência em `localStorage`, gameplay completo no navegador com controle PS5 e Teclado+Mouse); rodar conferência completa das suítes do monorepo (`game`, `api`, `worker`, `ml`, `docs/contracts`), registrar evidências reais em `docs/sprints/sprint-05.md` e preparar PR `sprint/05-godot-arena-knight` → `main` para revisão/merge pelo autor.
-  - *Validação:* `.\game\export_web.ps1` + **Aprovação cross-browser do autor (Checkpoint #2)** + 100% PASS em todas as suítes do monorepo.
-  - *Participação do autor:* **OBRIGATÓRIA (Checkpoint #2 · ~10–15 min)** — teste cross-browser, áudio, calibração, PS5 no browser e revisão/merge da PR.
+  - *Validação:* Export Web release gerado sem erros (`resonantia.pck = 0,842 MB < 1 MB`), **Checkpoint #2 aprovado pelo autor** no navegador (`http://localhost:3000`) e **279/279** testes do monorepo aprovados sem *skips*.
+  - *Participação do autor:* **CONCLUÍDA (Checkpoint #2 aprovado)** — pronta para revisão/merge da PR na `main`.
   - *Estimativa:* 1h 30m
 
 ---
@@ -192,3 +192,36 @@ Antes de abrir a PR `sprint/05-godot-arena-knight` → `main`, todas as verifica
 | **API Java 21 / Spring Boot 3 (`api`)** | `.\api\mvnw.cmd -f api\pom.xml -B test` | Zero regressões (84/84 PASS) |
 | **Worker, ML & Contratos (`worker`, `ml`, `docs/contracts`)** | `pytest` nos containers `resonantia-worker:test` e `resonantia-ml:test` | Zero regressões |
 | **Validação Cross-Browser Real (Checkpoint #2)** | `docker compose up -d --build web` → `http://localhost:3000` (Chrome, Edge, Opera GX, Brave) | Loudness uniforme (adendo S1 resolvido), `CALIBRATE AUDIO` funcional com `localStorage`, Cavaleiro responsivo em Teclado+Mouse e Controle PS5 DualSense |
+
+---
+
+## Fechamento da Sprint 5 — Evidências Reais & Conferência do Monorepo
+
+- **Data do fechamento:** 2026-12-05
+
+### 1. Bundle Web Export Single-Thread (`web/game-export/`) & Validação Presencial
+- **Comando de exportação:** `godot_console --headless --path game --export-release "Web" "..\web\game-export\resonantia.html"` (GL Compatibility / WebGL2 Single-Thread, zero erros).
+- **Tamanhos reais gerados em disco:**
+  - `resonantia.pck`: **`0,842 MB`** (`883.024 B` — abaixo da meta `< 1 MB`, mantendo áudio musical fora do `.pck` via Web Audio API).
+  - `resonantia.js`: `0,267 MB` (`279.815 B`).
+  - `resonantia.wasm`: `37,684 MB` (`39.514.754 B`).
+  - `resonantia.audio.worklet.js` + `resonantia.audio.position.worklet.js`: `0,010 MB` (`10.271 B`).
+- **Checkpoints Presenciais Aprovados:**
+  - **Checkpoint #1 (Godot Desktop + Controle PS5 DualSense):** arena Híbrida Top-Down 3/4, controles Teclado+Mouse e PS5 (`Analógico Esq/D-Pad`, `Quadrado`, `X`, `Bola`, `Triângulo`, `Options`), `RhythmJudge` estilo *Hi-Fi RUSH*, `TrainingCrystal` e `ArenaHud` aprovados.
+  - **Checkpoint #2 (Navegador em `http://localhost:3000`):** Web Audio API normalizado, `WebBridge` v2, modal `CALIBRATE AUDIO` (Tap-to-Beat + slider + `localStorage`) e gameplay no browser aprovados.
+
+### 2. Conferência Final das Suítes do Monorepo (**279/279** Testes Passando)
+
+| Camada / Verificação | Comando Executado | Resultado |
+| :--- | :--- | :---: |
+| **Godot 4.7.2 Headless — Sprint 5 (`game`)** | `godot_console --headless --audio-driver Dummy --path game --script res://tests/run_all_tests.gd` | **18/18 PASS** (0 leaks) |
+| **Godot 4.7.2 Headless — Regressão Spike (`game`)** | `godot_console --headless --audio-driver Dummy --path game --script res://tests/test_spike_arena.gd` | **6/6 PASS** |
+| **API Java 21 / Spring Boot 3 (`api`)** | `.\api\mvnw.cmd -f api\pom.xml -B test` | **84/84 PASS** (`17,27 s`) |
+| **Worker Python 3.12 / PyTorch CPU (`worker`)** | `docker run --rm resonantia-worker:test pytest -v` | **70/70 PASS** (`8,73 s`) |
+| **Contrato `EncounterChart JSON v1` (`docs/contracts`)** | `docker run --rm -v "${PWD}:/repo:ro" resonantia-worker:test pytest -v -p no:cacheprovider /repo/docs/contracts/test_encounter_chart_contract.py` | **11/11 PASS** (`2,08 s`) |
+| **ML Python 3.12 / PyTorch CPU (`ml`)** | `docker run --rm -v "${PWD}:/repo:ro" resonantia-ml:test pytest -v` | **90/90 PASS** (`15,37 s`) |
+
+### 3. Fronteira Registrada para o Passe de Arte & Sprint 6 (Inimigos & Serafim Boss)
+1. **Passe de Direção de Arte & Efeitos Visuais (pré-Sprint 6):** o autor iniciou a coleta de referências locais de personagem/inimigos/boss (protegidas no `.gitignore` via `docs/design-refs/concept-art-ai-generated-*` e `docs/design-refs/drafts/`). Antes de iniciar os cards de gameplay da Sprint 6, faremos um passe dedicado para elevar a arte do Cavaleiro (**Orfeu**) e os efeitos visuais (*shaders*, partículas, *slash* e impacto).
+2. **Contratos prontos para `Shard`, `Prisma` e `Serafim da Rosácea` (Sprint 6):** `ArenaGeometry.polar_to_logical(angle_deg, radius_norm)`, `PrismaticKnight.consume_incoming_hit(source_logical)` (`PERFECT_PARRY`/`BLOCKED`/`DODGED`/`HIT`), `RhythmClock.track_finished` e `RhythmJudge.build_run_summary()` (1:1 com `SubmitRunRequest`) já estão estáveis e cobertos por testes headless.
+3. **Contratos prontos para E2E & Catálogo CC0 (Sprint 7):** `web/js/audio-engine.js` já suporta `loadAudioUrl(url)` e `loadAudioBlob(blob)` com normalização de loudness e relógio de hardware sincronizando a `WebBridge` v2.

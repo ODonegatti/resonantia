@@ -69,3 +69,7 @@ web/game-export/resonantia.*
 
 # Load Tests temporary outputs
 loadtests/results/*.tmp.json
+
+# Local AI-generated concept art drafts (keep official start-screen concepts tracked)
+docs/design-refs/concept-art-ai-generated-*
+docs/design-refs/drafts/
