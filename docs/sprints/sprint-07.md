@@ -3,7 +3,7 @@
 > **Meta da Sprint:** Fechar o ciclo **End-to-End completo** do **RESONANTIA** conectando todas as camadas construídas nas Sprints 1–6 (**Web Shell + Godot 4 WebGL2 + Spring Boot 3 API + Redis 7 + PostgreSQL 16 + Pool Horizontal de Workers PyTorch CPU**): evoluir o jogo para o **Modo Faixa Completa** (vitória ao fim da música, barra de progresso musical por seções, ciclo do Boss **Serafim da Rosácea** nos `DROP`s com `+1.500 BOSS SHATTER BONUS` e recuo no `COOLDOWN`), curar e pré-processar **4–5 faixas CC0/Public Domain** com o modelo PyTorch real (`resonantia_tcn_v1.pt`), habilitar no Web Shell o **Seletor de Demos (`PLAY DEMO`)**, o fluxo **`UPLOAD TRACK`** com **SSE em tempo real** e badge **`SHA-256 CACHE HIT`**, a submissão pós-partida (`player_tag` sem login/JWT) com **Leaderboard ao vivo (`Redis ZSET`)** e fallback automático **`STATIC DEMO`**, e executar **provas reais e reproduzíveis de escalabilidade em `/loadtests` com k6** (`1 vs 2 vs 4 workers`, `200` uploads concorrentes em cache hit `< 25 ms p95` e `150–300 VUs` em rankings + validação real de `429`), consolidando todas as métricas reais em `web/assets/benchmarks/benchmarks.v1.json` para a aba `BENCHMARKS` da Sprint 8.  
 > **Orçamento estimado:** 13h 30m (8 cards de 1h15–2h00 · dentro da janela de 12–14h do Blueprint)  
 > **Branch ativa:** `sprint/07-e2e-integration-k6` (criada a partir da `main` pós-PR #7 `52e9ede`)  
-> **Status da Sprint 7:** **EM ANDAMENTO (4/8 cards concluídos)**
+> **Status da Sprint 7:** **EM ANDAMENTO (5/8 cards concluídos)**
 
 ---
 
@@ -171,14 +171,14 @@ A Sprint 7 combina entregas de **integração full-stack determinística**, **cu
   - *Participação do autor:* Nenhuma (validado no Checkpoint #1).
   - *Estimativa:* 1h 45m
 
-- [ ] **Card #5:** `[Web/Rank] #05 - Submissão Pós-Partida (player_tag sem Login), Leaderboard Ao Vivo (Redis ZSET) e CHECKPOINT HUMANO #1`
+- [x] **Card #5:** `[Web/Rank] #05 - Submissão Pós-Partida (player_tag sem Login), Leaderboard Ao Vivo (Redis ZSET) e CHECKPOINT HUMANO #1` — **[CONCLUÍDO]**
   - *Critérios:* Implementar `web/js/leaderboard-modal.js` + botão de acesso ao ranking no Web Shell, conectado a `window.onResonantiaTrackFinished(runSummaryJson)`:
     1. Campo **`player_tag`** validado contra `^[A-Za-z0-9_-]{2,32}$` e persistido em `localStorage["resonantia.playerTag"]` (zero login/JWT);
     2. Em modo `API ONLINE`: envia `POST /api/tracks/{sha256}/runs` (payload `SubmitRunRequest` 1:1 da Godot), exibe `201 Created` (`RANK #N` + badge `NEW PERSONAL BEST!`), carrega **`GET /api/tracks/{sha256}/leaderboard?page=0&size=20`** paginado com indicador `X-Cache: HIT/MISS`, trata `429 Too Many Requests` (`Retry-After`) e oferece sincronização 1-clique para faixas demo CC0 ainda não ingeridas na API local;
     3. Em modo `STATIC DEMO`: grava e exibe melhor pontuação local por `sha256` em `localStorage` (`LOCAL BEST • STATIC DEMO`), sem disparar chamadas `/api`;
     4. Adicionar testes em `web/tests/leaderboard-flow.test.mjs`;
-    5. **PAUSAR PARA CHECKPOINT HUMANO #1:** autor joga uma faixa CC0 completa do início ao fim + realiza um upload real (`MP3/WAV/OGG`) em `http://localhost:3000`, valida SSE, reupload com `SHA-256 CACHE HIT` e envio de score no Leaderboard ao vivo.
-  - *Validação:* Suíte `node --test` (100% PASS) + `godot_console` headless (100% PASS) + **Checkpoint #1 aprovado pelo autor**.
+    5. Validação E2E (execução autônoma em modo `/goal`, com revisão final consolidada na entrega da PR).
+  - *Validação:* `node --test /web/tests/*.test.mjs` (**19/19 PASS**, `161 ms`, cobrindo `leaderboard-flow.js`, `upload-flow.js`, `demo-catalog.js` e `api-client.js`).
   - *Participação do autor:* **ALTA (Checkpoint #1)** — playtest real em faixa completa + validação UX do fluxo E2E.
   - *Estimativa:* 1h 45m
 

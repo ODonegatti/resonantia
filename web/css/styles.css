@@ -1365,3 +1365,139 @@ body {
 #upload-status-msg[data-tone="active"] {
   color: var(--cyan);
 }
+
+/* Modal LEADERBOARD & Pós-Partida */
+
+.lb-postrun-box {
+  padding: 12px 14px;
+  margin-bottom: 12px;
+  border: 1px solid rgba(0, 229, 255, 0.42);
+  background: linear-gradient(135deg, rgba(16, 22, 36, 0.92), rgba(8, 9, 16, 0.96));
+}
+
+.lb-postrun-kicker {
+  margin: 0 0 4px;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.12em;
+  color: var(--cyan);
+}
+
+.lb-postrun-summary {
+  margin: 0 0 10px;
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  color: var(--text-primary);
+}
+
+.lb-submit-form {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+.lb-submit-btn {
+  min-width: 150px;
+  padding: 9px 14px;
+  font-size: 0.76rem;
+}
+
+.lb-sync-bar {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 10px;
+}
+
+.lb-static-box {
+  padding: 14px;
+  border: 1px solid rgba(217, 164, 65, 0.30);
+  background: rgba(10, 10, 18, 0.92);
+}
+
+.lb-static-best {
+  margin: 0 0 8px;
+  font-family: var(--font-mono);
+  font-size: 0.80rem;
+  color: var(--cyan);
+}
+
+.lb-table-wrap {
+  max-height: 44vh;
+  overflow-y: auto;
+  border: 1px solid rgba(217, 164, 65, 0.28);
+  background: rgba(8, 8, 15, 0.94);
+}
+
+.lb-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+}
+
+.lb-table th,
+.lb-table td {
+  padding: 9px 10px;
+  text-align: left;
+  border-bottom: 1px solid rgba(217, 164, 65, 0.14);
+}
+
+.lb-table th {
+  position: sticky;
+  top: 0;
+  background: rgba(16, 16, 26, 0.98);
+  color: var(--brass);
+  font-size: 0.68rem;
+  letter-spacing: 0.1em;
+}
+
+.lb-table tr.is-highlight {
+  background: rgba(0, 229, 255, 0.12);
+}
+
+.lb-col-rank {
+  color: var(--brass-bright);
+  font-weight: 600;
+}
+
+.lb-col-score {
+  color: var(--cyan);
+  font-weight: 600;
+}
+
+.lb-empty-cell {
+  text-align: center !important;
+  color: var(--text-secondary);
+  padding: 18px 12px !important;
+}
+
+.lb-pagination {
+  margin-top: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.lb-page-info {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--text-secondary);
+}
+
+#lb-feedback[data-tone="error"] {
+  color: var(--ruby);
+}
+
+#lb-feedback[data-tone="ready"] {
+  color: #34D399;
+}
+
+#lb-feedback[data-tone="active"] {
+  color: var(--cyan);
+}
+
+#lb-cache-pill[data-cache="HIT"] {
+  border-color: rgba(16, 185, 129, 0.58);
+  color: #34D399;
+}

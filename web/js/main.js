@@ -25,6 +25,7 @@ import {
   initDemoCatalogModal,
   saveLocalBest,
 } from "./demo-catalog.js";
+import { initLeaderboardModal } from "./leaderboard-modal.js";
 import { initUploadModal } from "./upload-modal.js";
 
 const FALLBACK_CHART_URL = "./assets/demos/spike-120bpm.chart.json";
@@ -860,6 +861,14 @@ async function init() {
     },
     onOpen: () => onModalOpened(),
     onClose: (opts) => onModalClosed(opts),
+  });
+
+  state.leaderboardController = initLeaderboardModal({
+    apiClient,
+    isApiOnline: () => state.apiOnline,
+    getActiveTrack: () => state.activeTrack,
+    onOpen: () => onModalOpened(),
+    onClose: () => onModalClosed({ resumeIfWasPlaying: true }),
   });
 
   const healthPromise = checkApiHealth();

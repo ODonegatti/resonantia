@@ -163,6 +163,15 @@
                 <span id="playback-label">PLAY</span>
               </button>
               <span class="telemetry-sep" aria-hidden="true">|</span>
+              <button
+                id="btn-open-leaderboard"
+                type="button"
+                class="telemetry-action-btn"
+                title="Abrir Leaderboard da faixa ativa (Redis ZSET / Local Best)"
+              >
+                <span>RANKING</span>
+              </button>
+              <span class="telemetry-sep" aria-hidden="true">|</span>
               <span id="telemetry-bridge" class="telemetry-bridge" data-state="loading">
                 JSBRIDGE: LOADING
               </span>
@@ -275,6 +284,87 @@
           <button id="btn-upload-launch" type="button" class="gothic-btn gothic-btn-primary calib-apply-btn is-hidden" disabled>
             INICIAR BATALHA NA ARENA
           </button>
+        </footer>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Pós-Partida & Leaderboard Paginado (Sprint 7 / Card #5) -->
+  <div
+    id="leaderboard-modal"
+    class="calib-modal-backdrop is-hidden"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="lb-modal-title"
+    aria-hidden="true"
+  >
+    <div class="calib-modal-card modal-card-wide">
+      <header class="calib-modal-header">
+        <div>
+          <p id="lb-track-title" class="calib-kicker">RANKING DA ARENA</p>
+          <h2 id="lb-modal-title" class="calib-title">LEADERBOARD</h2>
+        </div>
+        <button id="btn-lb-close" type="button" class="calib-close-btn" aria-label="Fechar leaderboard">
+          &times;
+        </button>
+      </header>
+
+      <div id="lb-cache-pill" class="calib-gamepad-badge is-hidden" data-cache="STATIC"></div>
+
+      <div id="lb-postrun-box" class="lb-postrun-box is-hidden">
+        <p class="lb-postrun-kicker">PARTIDA CONCLUÍDA</p>
+        <p id="lb-postrun-summary" class="lb-postrun-summary"></p>
+
+        <div id="lb-submit-form" class="lb-submit-form is-hidden">
+          <input
+            id="lb-player-tag"
+            type="text"
+            minlength="2"
+            maxlength="32"
+            class="gothic-input"
+            placeholder="Sua Player Tag (ex.: Orfeu_BR)"
+            aria-label="Player Tag para o ranking"
+          />
+          <button id="btn-lb-submit" type="button" class="gothic-btn gothic-btn-primary lb-submit-btn">
+            ENVIAR SCORE
+          </button>
+        </div>
+      </div>
+
+      <div id="lb-feedback" class="calib-tap-feedback is-hidden" data-tone="neutral" role="status" aria-live="polite"></div>
+
+      <div class="lb-sync-bar">
+        <button id="btn-lb-sync-demo" type="button" class="gothic-btn gothic-btn-secondary calib-inline-btn is-hidden">
+          SINCRONIZAR DEMO NA API (ATIVAR RANKING)
+        </button>
+      </div>
+
+      <div id="lb-static-box" class="lb-static-box is-hidden">
+        <p id="lb-static-best" class="lb-static-best"></p>
+        <p class="calib-desc">
+          Em modo <strong>STATIC DEMO</strong> seu melhor score é salvo localmente no navegador. Para competir no ranking global determinístico (PostgreSQL 16 + Redis ZSET), suba a stack com <code>docker compose up --scale worker=4</code>.
+        </p>
+      </div>
+
+      <div id="lb-online-box" class="lb-online-box is-hidden">
+        <div class="lb-table-wrap">
+          <table class="lb-table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>PLAYER TAG</th>
+                <th>SCORE</th>
+                <th>ACC</th>
+                <th>COMBO</th>
+              </tr>
+            </thead>
+            <tbody id="lb-table-body"></tbody>
+          </table>
+        </div>
+        <footer class="lb-pagination">
+          <button id="btn-lb-prev" type="button" class="calib-ghost-btn" disabled>&larr; ANTERIOR</button>
+          <span id="lb-page-info" class="lb-page-info">PÁGINA 1 / 1</span>
+          <button id="btn-lb-next" type="button" class="calib-ghost-btn" disabled>PRÓXIMA &rarr;</button>
         </footer>
       </div>
     </div>
