@@ -1,0 +1,180 @@
+"""Testes unitários e de contrato HTTP para resonantia_worker.tiktok_extractor."""
+
+from __future__ import annotations
+
+import json
+import subprocess
+import threading
+import urllib.error
+import urllib.request
+from http.server import ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import unquote
+
+import pytest
+
+from resonantia_worker.tiktok_extractor import (
+    ExtractedTikTokAudio,
+    TikTokExtractionError,
+    build_safe_filename,
+    create_extractor_handler,
+    extract_tiktok_audio,
+    validate_tiktok_url,
+)
+
+
+@pytest.mark.parametrize(
+    "valid_url",
+    [
+        "https://www.tiktok.com/@resonantia/video/7345678901234567890",
+        "https://tiktok.com/@creator/video/7345678901234567890?is_from_webapp=1",
+        "https://vm.tiktok.com/ZM8abc123/",
+        "https://vt.tiktok.com/ZS8xyz999/",
+        "https://m.tiktok.com/v/7345678901234567890.html",
+    ],
+)
+def test_validate_tiktok_url_accepts_official_https_links(valid_url: str) -> None:
+    assert validate_tiktok_url(f"  {valid_url}  ") == valid_url
+
+
+@pytest.mark.parametrize(
+    "bad_url",
+    [
+        "",
+        "   ",
+        "http://www.tiktok.com/@user/video/123",
+        "https://127.0.0.1/video/123",
+        "https://localhost/@user/video/123",
+        "https://169.254.169.254/latest/meta-data/",
+        "https://youtube.com/watch?v=dQw4w9WgXcQ",
+        "https://evil-tiktok.com/@user/video/123",
+        "https://tiktok.com.evil.com/@user/video/123",
+        "https://user:pass@www.tiktok.com/@user/video/123",
+        "https://www.tiktok.com:8443/@user/video/123",
+        "https://www.tiktok.com/",
+        "file:///etc/passwd",
+        "https://www.tiktok.com/@user/video/" + ("1" * 600),
+    ],
+)
+def test_validate_tiktok_url_blocks_ssrf_and_non_tiktok_domains(bad_url: str) -> None:
+    with pytest.raises(TikTokExtractionError) as exc_info:
+        validate_tiktok_url(bad_url)
+    assert exc_info.value.status_code == 400
+
+
+def test_extract_tiktok_audio_parses_mp3_and_metadata_from_temp_dir() -> None:
+    fake_mp3 = b"ID3\x03\x00\x00\x00\x00\x00\x00fake-mp3-frame-payload"
+
+    def fake_runner(cmd: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+        out_idx = cmd.index("-o") + 1
+        out_template = Path(cmd[out_idx])
+        tmp_dir = out_template.parent
+        (tmp_dir / "track.mp3").write_bytes(fake_mp3)
+        (tmp_dir / "track.info.json").write_text(
+            json.dumps(
+                {
+                    "id": "7345678901",
+                    "track": "Cathedral Phonk Edit",
+                    "artist": "DJ Vitral",
+                    "duration": 42.5,
+                }
+            ),
+            encoding="utf-8",
+        )
+        return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+
+    result = extract_tiktok_audio(
+        "https://www.tiktok.com/@djvitral/video/7345678901",
+        runner=fake_runner,
+    )
+
+    assert result.audio_bytes == fake_mp3
+    assert result.content_type == "audio/mpeg"
+    assert result.title == "Cathedral Phonk Edit"
+    assert result.artist == "DJ Vitral"
+    assert result.duration_sec == pytest.approx(42.5)
+    assert result.filename.endswith(".mp3")
+
+
+def test_extract_tiktok_audio_rejects_oversized_or_too_long_or_captcha_errors() -> None:
+    def runner_too_long(cmd: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+        tmp_dir = Path(cmd[cmd.index("-o") + 1]).parent
+        (tmp_dir / "track.mp3").write_bytes(b"ID3" + b"\x00" * 100)
+        (tmp_dir / "track.info.json").write_text(json.dumps({"duration": 900}), encoding="utf-8")
+        return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+
+    with pytest.raises(TikTokExtractionError) as exc_long:
+        extract_tiktok_audio(
+            "https://vm.tiktok.com/ZM8abc/",
+            max_duration_sec=600,
+            runner=runner_too_long,
+        )
+    assert exc_long.value.error_code == "TIKTOK_DURATION_EXCEEDED"
+
+    def runner_captcha(cmd: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+        return subprocess.CompletedProcess(cmd, 1, stdout="", stderr="ERROR: TikTok requested captcha verification")
+
+    with pytest.raises(TikTokExtractionError) as exc_cap:
+        extract_tiktok_audio("https://vm.tiktok.com/ZM8abc/", runner=runner_captcha)
+    assert exc_cap.value.status_code == 422
+    assert exc_cap.value.error_code == "TIKTOK_VERIFICATION_REQUIRED"
+
+
+def test_http_handler_serves_health_extract_audio_and_errors() -> None:
+    def stub_extractor(url: str, **_kwargs: object) -> ExtractedTikTokAudio:
+        if "broken" in url:
+            raise TikTokExtractionError("Vídeo privado.", status_code=422, error_code="TIKTOK_VIDEO_UNAVAILABLE")
+        return ExtractedTikTokAudio(
+            audio_bytes=b"ID3hello-tiktok",
+            content_type="audio/mpeg",
+            filename="musica_gotica.mp3",
+            title="Música Gótica",
+            artist="Orfeu",
+            duration_sec=31.2,
+        )
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), create_extractor_handler(stub_extractor))
+    port = server.server_address[1]
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/health", timeout=3) as resp:
+            assert resp.status == 200
+            health = json.loads(resp.read().decode("utf-8"))
+            assert health["status"] == "UP"
+
+        req_ok = urllib.request.Request(
+            f"http://127.0.0.1:{port}/extract",
+            data=json.dumps({"url": "https://vm.tiktok.com/ZM8ok/"}).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req_ok, timeout=3) as resp:
+            assert resp.status == 200
+            assert resp.headers["Content-Type"] == "audio/mpeg"
+            assert unquote(resp.headers["X-Track-Title"]) == "Música Gótica"
+            assert unquote(resp.headers["X-Track-Artist"]) == "Orfeu"
+            assert resp.headers["X-Track-Duration-Sec"] == "31.20"
+            assert resp.read() == b"ID3hello-tiktok"
+
+        req_err = urllib.request.Request(
+            f"http://127.0.0.1:{port}/extract",
+            data=json.dumps({"url": "https://vm.tiktok.com/broken/"}).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with pytest.raises(urllib.error.HTTPError) as http_err:
+            urllib.request.urlopen(req_err, timeout=3)
+        assert http_err.value.code == 422
+        err_body = json.loads(http_err.value.read().decode("utf-8"))
+        assert err_body["code"] == "TIKTOK_VIDEO_UNAVAILABLE"
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=2)
+
+
+def test_build_safe_filename_sanitizes_unicode_and_symbols() -> None:
+    assert build_safe_filename("Vitral #1 / Drop!", "12345") == "Vitral_1_Drop.mp3"
+    assert build_safe_filename("!!!", "abc99") == "tiktok_abc99.mp3"
