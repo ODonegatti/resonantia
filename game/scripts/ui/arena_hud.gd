@@ -37,12 +37,23 @@ var _btn_resume: Button = null
 var _btn_restart: Button = null
 var _btn_crystal: Button = null
 
+var _summary_overlay: ColorRect = null
+var _summary_card_style: StyleBoxFlat = null
+var _summary_title_label: Label = null
+var _summary_rank_label: Label = null
+var _summary_score_label: Label = null
+var _summary_rhythm_label: Label = null
+var _summary_combat_label: Label = null
+var _btn_summary_restart: Button = null
+
 
 func _ready() -> void:
 	layer = 10
 	_build_hud_ui()
 	_build_pause_overlay()
+	_build_run_summary_overlay()
 	set_pause_visible(false)
+	hide_run_summary()
 
 
 func update_hud(snapshot: Dictionary) -> void:
@@ -126,6 +137,60 @@ func set_pause_visible(is_visible: bool) -> void:
 
 func is_pause_visible() -> bool:
 	return _pause_overlay != null and _pause_overlay.visible
+
+
+func show_run_summary(summary: Dictionary, defeated: bool = false) -> void:
+	if _summary_overlay == null:
+		return
+	set_pause_visible(false)
+
+	var score_val: int = int(summary.get("score", 0))
+	var acc_val: float = float(summary.get("accuracy", 0.0))
+	var max_combo_val: int = int(summary.get("maxCombo", 0))
+	var perf_val: int = int(summary.get("perfectCount", 0))
+	var great_val: int = int(summary.get("greatCount", 0))
+	var off_val: int = int(summary.get("offBeatCount", 0))
+	var tel_raw: Variant = summary.get("telemetryJson", {})
+	var tel: Dictionary = tel_raw as Dictionary if tel_raw is Dictionary else {}
+	var rank_str: String = str(tel.get("rank", RhythmJudge.compute_rank(acc_val, defeated)))
+	var mean_ms: float = float(tel.get("meanOffsetMs", 0.0))
+	var kills_total: int = int(tel.get("enemiesDefeated", 0))
+	var shards_k: int = int(tel.get("shardsDefeated", 0))
+	var prismas_k: int = int(tel.get("prismasDefeated", 0))
+	var seraph_k: int = int(tel.get("seraphDefeated", 0))
+	var parries_val: int = int(tel.get("perfectParries", 0))
+	var reflects_val: int = int(tel.get("projectilesReflected", 0))
+	var rem_hp: int = int(tel.get("remainingHp", 0 if defeated else PrismaticKnight.MAX_HP))
+
+	var accent_col: Color = COLOR_RUBY if defeated else (COLOR_CYAN if rank_str == "S" else (Color(0.063, 0.725, 0.506, 1.0) if rank_str == "A" else COLOR_AMBER))
+	if _summary_card_style != null:
+		_summary_card_style.border_color = accent_col
+
+	_summary_title_label.text = "SHATTERED  //  GAME OVER" if defeated else "RESONANCE COMPLETE"
+	_summary_title_label.add_theme_color_override("font_color", COLOR_RUBY if defeated else COLOR_BRASS)
+
+	_summary_rank_label.text = "SHATTERED" if defeated else ("RANK  %s" % rank_str)
+	_summary_rank_label.add_theme_color_override("font_color", accent_col)
+
+	_summary_score_label.text = "SCORE: %06d   |   ACCURACY: %.1f%%   |   MAX COMBO: %d" % [score_val, acc_val, max_combo_val]
+	_summary_rhythm_label.text = "PERFECT: %d   •   GREAT: %d   •   OFF-BEAT: %d   •   AVG OFFSET: %+.1fms" % [perf_val, great_val, off_val, mean_ms]
+	_summary_combat_label.text = (
+		"ENEMIES SHATTERED: %d  (Shard %d / Prisma %d / Serafim %d)\n"
+		+ "PERFECT PARRIES: %d   •   BOLTS REFLECTED: %d   •   HP: %d/%d"
+	) % [kills_total, shards_k, prismas_k, seraph_k, parries_val, reflects_val, rem_hp, PrismaticKnight.MAX_HP]
+
+	_btn_summary_restart.text = "TRY AGAIN  (PLAY AGAIN)" if defeated else "PLAY AGAIN"
+	_summary_overlay.visible = true
+	_btn_summary_restart.grab_focus()
+
+
+func hide_run_summary() -> void:
+	if _summary_overlay != null:
+		_summary_overlay.visible = false
+
+
+func is_run_summary_visible() -> bool:
+	return _summary_overlay != null and _summary_overlay.visible
 
 
 func _build_hud_ui() -> void:
@@ -274,6 +339,63 @@ func _build_pause_overlay() -> void:
 	vbox.add_child(_btn_resume)
 	vbox.add_child(_btn_restart)
 	vbox.add_child(_btn_crystal)
+
+
+func _build_run_summary_overlay() -> void:
+	_summary_overlay = ColorRect.new()
+	_summary_overlay.name = "RunSummaryOverlay"
+	_summary_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_summary_overlay.color = Color(0.018, 0.016, 0.036, 0.88)
+	_summary_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(_summary_overlay)
+
+	var center_box: CenterContainer = CenterContainer.new()
+	center_box.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_summary_overlay.add_child(center_box)
+
+	var card: PanelContainer = PanelContainer.new()
+	card.custom_minimum_size = Vector2(620.0, 0.0)
+	_summary_card_style = StyleBoxFlat.new()
+	_summary_card_style.bg_color = Color(0.042, 0.042, 0.072, 0.96)
+	_summary_card_style.border_color = COLOR_BRASS
+	_summary_card_style.set_border_width_all(2)
+	_summary_card_style.set_corner_radius_all(4)
+	_summary_card_style.content_margin_left = 32
+	_summary_card_style.content_margin_right = 32
+	_summary_card_style.content_margin_top = 24
+	_summary_card_style.content_margin_bottom = 24
+	card.add_theme_stylebox_override("panel", _summary_card_style)
+	center_box.add_child(card)
+
+	var vbox: VBoxContainer = VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 12)
+	card.add_child(vbox)
+
+	_summary_title_label = _make_label("RESONANCE COMPLETE", 22, COLOR_BRASS)
+	_summary_title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vbox.add_child(_summary_title_label)
+
+	_summary_rank_label = _make_label("RANK  S", 42, COLOR_CYAN)
+	_summary_rank_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vbox.add_child(_summary_rank_label)
+
+	_summary_score_label = _make_label("SCORE: 000000", 16, COLOR_TEXT)
+	_summary_score_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vbox.add_child(_summary_score_label)
+
+	_summary_rhythm_label = _make_label("PERFECT: 0", 13, COLOR_MUTED)
+	_summary_rhythm_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vbox.add_child(_summary_rhythm_label)
+
+	_summary_combat_label = _make_label("ENEMIES SHATTERED: 0", 13, COLOR_TEXT)
+	_summary_combat_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vbox.add_child(_summary_combat_label)
+
+	_btn_summary_restart = _make_button("PLAY AGAIN")
+	_btn_summary_restart.pressed.connect(func() -> void:
+		restart_requested.emit()
+	)
+	vbox.add_child(_btn_summary_restart)
 
 
 func _make_card_panel(pad_v: int = 8, pad_h: int = 14) -> PanelContainer:

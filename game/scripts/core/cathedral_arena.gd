@@ -265,6 +265,7 @@ func start_playback() -> void:
 		combat_vfx.reset_vfx()
 	if arena_hud != null:
 		arena_hud.set_pause_visible(false)
+		arena_hud.hide_run_summary()
 	_beats_received_count = 0
 	_current_accent_color = _color_for_section(rhythm_clock.current_section_type)
 	_display_accent_color = _current_accent_color
@@ -310,12 +311,15 @@ func resume_playback() -> void:
 		knight.input_enabled = true
 	if arena_hud != null:
 		arena_hud.set_pause_visible(false)
+		arena_hud.hide_run_summary()
 	_sync_visuals(0.0)
 	if web_bridge != null:
 		web_bridge.push_telemetry()
 
 
 func toggle_pause_from_input() -> void:
+	if arena_hud != null and arena_hud.is_run_summary_visible():
+		return
 	if rhythm_clock.is_paused:
 		resume_playback()
 	else:
@@ -590,13 +594,31 @@ func _on_knight_defeated() -> void:
 		vitral_shatter_fx.spawn_shatter(knight.position, [PrismaticKnight.COLOR_CYAN, Color.WHITE, COLOR_CALM], 26, 1.25, 34.0)
 	if knight != null and knight.combat_sfx != null:
 		knight.combat_sfx.play_shatter()
-	if web_bridge != null and rhythm_judge != null:
-		web_bridge.notify_track_finished(rhythm_judge.build_run_summary(_input_mode))
+	if rhythm_clock != null and not rhythm_clock.is_paused:
+		rhythm_clock.set_paused(true)
+	if music_player != null and music_player.playing:
+		music_player.stream_paused = true
+	var summary: Dictionary = rhythm_judge.build_run_summary(_input_mode, 0, true) if rhythm_judge != null else {}
+	if arena_hud != null:
+		arena_hud.show_run_summary(summary, true)
+	if web_bridge != null:
+		web_bridge.notify_pause_requested(true)
+		web_bridge.notify_track_finished(summary)
 
 
 func _on_track_finished() -> void:
-	if web_bridge != null and rhythm_judge != null:
-		web_bridge.notify_track_finished(rhythm_judge.build_run_summary(_input_mode))
+	if knight != null and knight.is_defeated:
+		return
+	if rhythm_clock != null and not rhythm_clock.is_paused:
+		rhythm_clock.set_paused(true)
+	if knight != null:
+		knight.input_enabled = false
+	var rem_hp: int = knight.current_hp if knight != null else PrismaticKnight.MAX_HP
+	var summary: Dictionary = rhythm_judge.build_run_summary(_input_mode, rem_hp, false) if rhythm_judge != null else {}
+	if arena_hud != null:
+		arena_hud.show_run_summary(summary, false)
+	if web_bridge != null:
+		web_bridge.notify_track_finished(summary)
 
 
 func _on_knight_attack_performed(
@@ -714,7 +736,7 @@ func _on_hud_restart_requested() -> void:
 	_resume_input_grace_sec = 0.08
 	start_playback()
 	if web_bridge != null:
-		web_bridge.notify_pause_requested(false)
+		web_bridge.notify_restart_requested()
 
 
 func _on_hud_toggle_crystal_requested() -> void:

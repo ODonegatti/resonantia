@@ -363,9 +363,34 @@ function registerGlobalCallbacks() {
     }
   };
 
+  window.onResonantiaRestartRequested = async () => {
+    if (!state.demoStarted) {
+      return;
+    }
+    try {
+      await audioEngine.ensureContext();
+      audioEngine.start(0);
+      updatePlaybackButton(true, false);
+      dom.canvas.focus();
+    } catch (err) {
+      console.warn("[RESONANTIA] Falha ao reiniciar audio Web:", err);
+    }
+  };
+
   window.onResonantiaTrackFinished = (runSummaryJson) => {
     const summary = safeParseJson(runSummaryJson);
     if (summary) {
+      window.__resonantiaLastRunSummary = summary;
+      audioEngine.pause();
+      updatePlaybackButton(false, true);
+      const tel = summary.telemetryJson || {};
+      const rank = tel.rank || "C";
+      const score = Number(summary.score || 0);
+      const acc = Number(summary.accuracy || 0).toFixed(1);
+      setEngineHint(
+        `Run finalizada · Rank ${rank} · Score ${score} · Acc ${acc}% (payload SubmitRunRequest pronto).`,
+        tel.outcome === "DEFEATED" ? "is-error" : "is-ready"
+      );
       console.info("[RESONANTIA] Run finalizada (pronta para POST /runs):", summary);
     }
   };

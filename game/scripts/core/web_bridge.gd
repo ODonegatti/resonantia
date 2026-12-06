@@ -193,6 +193,14 @@ func notify_pause_requested(paused: bool) -> void:
 	)
 
 
+func notify_restart_requested() -> void:
+	if not _is_web_runtime or _bridge_js_object == null:
+		return
+	JavaScriptBridge.eval(
+		"if (typeof window.onResonantiaRestartRequested === 'function') { window.onResonantiaRestartRequested(); }"
+	)
+
+
 func notify_track_finished(run_summary: Dictionary) -> String:
 	var summary_json: String = JSON.stringify(run_summary)
 	_last_run_summary_json = summary_json

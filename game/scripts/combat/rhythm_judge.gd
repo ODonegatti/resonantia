@@ -257,7 +257,23 @@ func register_player_hit(damage: int) -> void:
 	combo = 0
 
 
-func build_run_summary(input_mode: String = InputBindings.MODE_KEYBOARD_MOUSE) -> Dictionary:
+static func compute_rank(accuracy_pct: float, defeated: bool = false) -> String:
+	if defeated:
+		return "SHATTERED"
+	if accuracy_pct >= 90.0:
+		return "S"
+	if accuracy_pct >= 75.0:
+		return "A"
+	if accuracy_pct >= 55.0:
+		return "B"
+	return "C"
+
+
+func build_run_summary(
+	input_mode: String = InputBindings.MODE_KEYBOARD_MOUSE,
+	remaining_hp: int = PrismaticKnight.MAX_HP,
+	defeated: bool = false
+) -> Dictionary:
 	var sha256: String = ""
 	var bpm_val: float = 0.0
 	var cal_ms: float = 0.0
@@ -267,14 +283,19 @@ func build_run_summary(input_mode: String = InputBindings.MODE_KEYBOARD_MOUSE) -
 			sha256 = _clock.chart.track_sha256
 			bpm_val = _clock.chart.bpm
 
+	var acc: float = get_accuracy_percent()
+	var rank_str: String = compute_rank(acc, defeated)
 	return {
 		"score": score,
-		"accuracy": get_accuracy_percent(),
+		"accuracy": acc,
 		"maxCombo": max_combo,
 		"perfectCount": perfect_count,
 		"greatCount": great_count,
 		"offBeatCount": off_beat_count,
 		"telemetryJson": {
+			"rank": rank_str,
+			"outcome": "DEFEATED" if defeated else "VICTORY",
+			"remainingHp": clampi(remaining_hp, 0, PrismaticKnight.MAX_HP),
 			"meanOffsetMs": get_mean_offset_ms(),
 			"earlyCount": early_count,
 			"lateCount": late_count,
