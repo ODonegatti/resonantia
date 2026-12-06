@@ -3,7 +3,7 @@
 > **Meta da Sprint:** Fechar o ciclo **End-to-End completo** do **RESONANTIA** conectando todas as camadas construídas nas Sprints 1–6 (**Web Shell + Godot 4 WebGL2 + Spring Boot 3 API + Redis 7 + PostgreSQL 16 + Pool Horizontal de Workers PyTorch CPU**): evoluir o jogo para o **Modo Faixa Completa** (vitória ao fim da música, barra de progresso musical por seções, ciclo do Boss **Serafim da Rosácea** nos `DROP`s com `+1.500 BOSS SHATTER BONUS` e recuo no `COOLDOWN`), curar e pré-processar **4–5 faixas CC0/Public Domain** com o modelo PyTorch real (`resonantia_tcn_v1.pt`), habilitar no Web Shell o **Seletor de Demos (`PLAY DEMO`)**, o fluxo **`UPLOAD TRACK`** com **SSE em tempo real** e badge **`SHA-256 CACHE HIT`**, a submissão pós-partida (`player_tag` sem login/JWT) com **Leaderboard ao vivo (`Redis ZSET`)** e fallback automático **`STATIC DEMO`**, e executar **provas reais e reproduzíveis de escalabilidade em `/loadtests` com k6** (`1 vs 2 vs 4 workers`, `200` uploads concorrentes em cache hit `< 25 ms p95` e `150–300 VUs` em rankings + validação real de `429`), consolidando todas as métricas reais em `web/assets/benchmarks/benchmarks.v1.json` para a aba `BENCHMARKS` da Sprint 8.  
 > **Orçamento estimado:** 13h 30m (8 cards de 1h15–2h00 · dentro da janela de 12–14h do Blueprint)  
 > **Branch ativa:** `sprint/07-e2e-integration-k6` (criada a partir da `main` pós-PR #7 `52e9ede`)  
-> **Status da Sprint 7:** **CONCLUÍDA (8/8 cards · 318/318 testes do monorepo + 5/5 rodadas reais k6 aprovadas)** — pronta para revisão da PR `sprint/07-e2e-integration-k6` → `main`.
+> **Status da Sprint 7:** **CONCLUÍDA (8/8 cards + polimento pós-playtest · 370/370 testes do monorepo + 5/5 rodadas reais k6 aprovadas)** — pronta para revisão da PR `sprint/07-e2e-integration-k6` → `main`.
 
 ---
 
@@ -258,17 +258,39 @@ Antes de abrir a PR `sprint/07-e2e-integration-k6` → `main`, todas as verifica
 - **`API ONLINE` (`8/8` containers `(healthy)`):** `GET /api/health` (`200 UP`), `GET /assets/demos/catalog.json` (`200`), `GET /assets/benchmarks/benchmarks.v1.json` (`200`), `HEAD /game-export/resonantia.pck` (`200`, `1.143.436 B`) e `GET /tests/api-client.test.mjs` (**`404`** bloqueado no Nginx).
 - **`STATIC DEMO` (`docker compose stop api`):** `GET /api/health` falha rápido em `2,0 s` (`504`), enquanto `GET /` (`200`) e todos os **5 `.mp3` + 5 `.chart.json` + `benchmarks.v1.json`** permanecem **`200 OK`** (100% jogável offline).
 
-### 4. Conferência Final das 7 Suítes do Monorepo (**318/318** Testes Passando · `0` Skips)
+### 4. Conferência Final das 7 Suítes do Monorepo (**370/370** Testes Passando · `0` Skips)
 
 | Camada / Verificação | Comando Executado | Resultado |
 | :--- | :--- | :---: |
-| **API Java 21 / Spring Boot 3 (`api`)** | `.\api\mvnw.cmd -f api\pom.xml -B test` | **84/84 PASS** (`13,19 s`) |
-| **Worker Python 3.12 / PyTorch CPU (`worker`)** | `docker run --rm resonantia-worker:test pytest -q` | **70/70 PASS** (`6,32 s`) |
-| **Contrato `EncounterChart JSON v1` (`docs/contracts`)** | `docker run --rm -v "${PWD}:/repo:ro" resonantia-worker:test pytest -q -p no:cacheprovider /repo/docs/contracts/test_encounter_chart_contract.py` | **12/12 PASS** (`2,84 s`) |
-| **Agregador de Benchmarks (`loadtests`)** | `docker run --rm -v "${PWD}:/repo:ro" resonantia-worker:test pytest -q -p no:cacheprovider /repo/loadtests/tests/test_aggregate_benchmarks.py` | **1/1 PASS** (`0,06 s`) |
-| **ML Python 3.12 / PyTorch CPU (`ml`)** | `docker run --rm -v "${PWD}:/repo:ro" resonantia-ml:test pytest -q` | **90/90 PASS** (`12,41 s`) |
-| **Godot 4.7.2 Headless (`game`)** | `test_spike_arena.gd` + `run_all_tests.gd` | **42/42 PASS** (`6/6 + 36/36`, `0 leaks`) |
-| **Web Shell ES6 (`web` · Node 22)** | `docker run --rm -v "${PWD}\web:/web:ro" node:22-alpine node --test /web/tests/*.test.mjs` | **19/19 PASS** (`0,18 s`) |
+| **API Java 21 / Spring Boot 3 (`api`)** | `.\api\mvnw.cmd -f api\pom.xml -B test` | **109/109 PASS** (`0` falhas, `0` skips) |
+| **Worker Python 3.12 / PyTorch CPU (`worker`)** | `docker run --rm resonantia-worker:test pytest -q` | **93/93 PASS** (`6,67 s`) |
+| **Contrato `EncounterChart JSON v1` (`docs/contracts`)** | `docker run --rm -v "${PWD}:/repo:ro" resonantia-worker:test pytest -q /repo/docs/contracts/test_encounter_chart_contract.py` | **12/12 PASS** (`2,85 s`) |
+| **Agregador de Benchmarks (`loadtests`)** | `docker run --rm -v "${PWD}:/repo:ro" resonantia-worker:test pytest -q /repo/loadtests/tests/test_aggregate_benchmarks.py` | **1/1 PASS** (`0,05 s`) |
+| **ML Python 3.12 / PyTorch CPU (`ml`)** | `docker run --rm -v "${PWD}:/repo:ro" resonantia-ml:test pytest -q` | **90/90 PASS** (`13,34 s`) |
+| **Godot 4.7.2 Headless (`game`)** | `test_spike_arena.gd` + `run_all_tests.gd` | **42/42 PASS** (`6/6 + 36/36`, `0 leaks` em `run_all_tests.gd`) |
+| **Web Shell ES6 (`web` · Node 22)** | `docker run --rm -v "${PWD}\web:/web:ro" node:22-alpine node --test /web/tests/*.test.mjs` | **23/23 PASS** (`0` falhas, `0` skips) |
+
+### 5. Rodada de Polimento Pós-Playtest (FPS WebGL2, Catálogo Pesquisável & Importação TikTok)
+
+Após playtest humano da Sprint 7, três melhorias direcionadas foram implementadas, verificadas ao vivo em `http://localhost:3000/` (`9/9` containers `(healthy)`) e cobertas por `+52` novos testes automatizados (`318 → 370`):
+
+1. **Otimização Aprofundada de FPS no WebGL2 Single-Thread (`/game` + `/web/css/styles.css`):**
+   - **Pedestal Estático (`arena_floor.gd`):** separação dos 32 blocos de pedra esculpida, nichos e 8 marcadores de latão para o nó filho `_StaticFloorPedestal` (redesenhado somente ao mudar a cor de acento), deixando `ArenaFloor._draw()` apenas com o anel fino de batida (~24 Hz na Web, sem AA em software).
+   - **Shaders & Fillrate (`god_rays.gdshader`, `arena_floor_vitral.gdshader`, `cathedral_arena.gd`, `cathedral_lighting_rig.gd`):** uniforme `u_web_fast` removendo harmônicos extras, ruído de pedra por pixel, 4× ondulações trigonométricas e exponenciais em favor de falloff polinomial/racional; cap Web para `3` luzes e `2` shadow casters; recorte de `god_rays_rect` para `(128, 36, 1152, 576)` (`-40%` de fillrate) com throttle de ~20–30 Hz em god-rays, rosácea e iluminação (pulando alocação do array `casters` em frames ignorados).
+   - **Zero Idle Redraw & Sem Software AA (`combat_vfx_layer.gd`, `vitral_shatter_fx.gd` e rigs visuais):** eliminação de `queue_redraw()` incondicional em frames ociosos; desativação de `antialiased=true` (software AA caro no WebGL2) e redução de segmentos/caps de partículas em todos os rigs (`orfeu`, `shard`, `prisma`, `seraph`, `beat_guide_overlay`, `encounter_director`, `training_crystal`, `prism_projectile`, `grace_cross_pickup`), além de throttle ~30 Hz em idle nos inimigos/boss com redraw imediato em golpe/telegraph/hit.
+   - **CSS & Re-export:** remoção de `filter: drop-shadow` duplo pesado em `.brand-title` e re-export release Single-Thread (`web/game-export/resonantia.pck = 1,097 MB / 1.149.852 bytes < 2 MB`).
+
+2. **Catálogo Persistente Pesquisável de Músicas + Streaming de Áudio (`/api` + `/web`):**
+   - **Flyway `V3__track_catalog_search_indexes.sql`:** índices `idx_tracks_title_lower` e `idx_tracks_artist_lower` (`text_pattern_ops`) sobre `tracks`.
+   - **Endpoints Zero-N+1 (`TrackController` + `TrackCatalogService` + `TrackRepository`):**
+     - `GET /api/tracks?q=&page=0&size=20` — busca paginada por título/artista sobre faixas prontas (`INNER JOIN beatmaps`), com `COALESCE` da duração a partir de `chart_json->'track'->>'duration_sec'` e `LEFT JOIN LATERAL` em `runs` retornando `playersCount` e `topScore` em query única.
+     - `GET /api/tracks/{sha256}/audio` — streaming do arquivo persistido em `AUDIO_STORAGE_DIR` com validação de path confinado (`AudioStorageService.resolveConfinedPath`), `Cache-Control: public, max-age=31536000, immutable` e `Accept-Ranges: bytes`.
+   - **UI Master-Detail (`TRACK CATALOG` em `web/js/demo-catalog.js`, `main.js`, `index.html`, `styles.css`):** unifica faixas salvas na API + demos CC0 (deduplicadas por `SHA-256`), busca com debounce por nome/artista, filtros `TODAS` / `SALVAS (API)` / `DEMOS CC0`, painel lateral com detalhes + **Ranking Ao Vivo inline** (`GET /api/tracks/{sha256}/leaderboard`, paginação, badge `X-Cache`, sincronização 1-clique de demos CC0 ou `LOCAL BEST` em `STATIC DEMO`) e CTA direto **`JOGAR ESTA MÚSICA`**.
+
+3. **Importação de Áudio via Link de Vídeo do TikTok (`/worker` + `/api` + `/web` + `docker-compose.yml` + `web/nginx.conf`):**
+   - **Microsserviço interno `media-extractor` (`worker/src/resonantia_worker/tiktok_extractor.py`, estágio dedicado em `worker/Dockerfile`):** imagem enxuta (`python:3.12-slim` + `yt-dlp` + `ffmpeg`, sem PyTorch, usuário não-root, exposto apenas na rede interna `resonantia-net:8090`), com allowlist estrita HTTPS (`tiktok.com`, `www.tiktok.com`, `m.tiktok.com`, `vm.tiktok.com`, `vt.tiktok.com`, proteção anti-SSRF), limites de `<= 20 MB` e `<= 600 s`, e mapeamento transparente de vídeo privado/indisponível/anti-bot/timeout para erros estruturados (sem tentativa de bypass de CAPTCHA).
+   - **Endpoint `POST /api/tracks/import-tiktok` (`TrackController`, `TikTokTrackImportService`, `TikTokUrlValidator`, `HttpTikTokAudioExtractorClient`):** protegido por `@RateLimited(RateLimitScope.UPLOAD)`, retorna RFC 7807 `ProblemDetail` (`400`/`413`/`422`/`504`) e encaminha o MP3 extraído diretamente para `TrackIngestionService.ingest(...)` — reutilizando 100% da validação de magic-bytes, deduplicação `SHA-256` (`200` Cache Hit), persistência no catálogo PostgreSQL, fila Redis Streams e inferência PyTorch CPU. Proxy dedicado em `web/nginx.conf` (`proxy_read_timeout 75s`).
+   - **Aba `LINK DE VÍDEO DO TIKTOK` (`web/js/upload-modal.js`, `upload-flow.js`, `api-client.js`):** validação imediata de URL no cliente, compartilhamento integral do badge `SHA-256 CACHE HIT`, stepper SSE em tempo real e entrada direta na arena com streaming via `/api/tracks/{sha256}/audio`.
 
 ---
 
