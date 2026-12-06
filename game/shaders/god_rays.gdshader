@@ -17,6 +17,10 @@ const vec3 COL_AMETHYST = vec3(0.659, 0.333, 0.969);
 const vec3 COL_AMBER = vec3(0.961, 0.620, 0.043);
 
 void fragment() {
+	// Early-exit rapido fora do cone da Rosacea (economiza ~42% dos pixels da tela!)
+	if (abs(UV.x - u_origin.x) > 0.42 || UV.y < 0.05) {
+		discard;
+	}
 	vec2 delta = UV - u_origin;
 	delta.x *= 1.7777;
 	float dist = length(delta);

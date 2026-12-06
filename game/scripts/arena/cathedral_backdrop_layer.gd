@@ -26,6 +26,10 @@ var _mid_offset: Vector2 = Vector2.ZERO
 var _pulse: float = 0.0
 var _section_intensity: float = 0.35
 var _accent_color: Color = Color(0.659, 0.333, 0.969, 1.0)
+var _last_drawn_far: Vector2 = Vector2(999.0, 999.0)
+var _last_drawn_mid: Vector2 = Vector2(999.0, 999.0)
+var _last_drawn_pulse: float = -1.0
+var _last_drawn_accent: Color = Color(0.0, 0.0, 0.0, 0.0)
 
 
 func set_focus_norm(norm_pos: Vector2) -> void:
@@ -51,7 +55,17 @@ func apply_state(
 	else:
 		_far_offset = _far_offset.lerp(desired_far, t)
 		_mid_offset = _mid_offset.lerp(desired_mid, t)
-	queue_redraw()
+
+	# Dirty-check evita retriangular colunas/abobadas 60x por segundo na CPU WASM!
+	var moved: bool = _far_offset.distance_squared_to(_last_drawn_far) > 0.04 or _mid_offset.distance_squared_to(_last_drawn_mid) > 0.04
+	var pulse_diff: bool = absf(_pulse - _last_drawn_pulse) > 0.03
+	var col_diff: bool = absf(_accent_color.r - _last_drawn_accent.r) + absf(_accent_color.g - _last_drawn_accent.g) + absf(_accent_color.b - _last_drawn_accent.b) > 0.02
+	if moved or pulse_diff or col_diff:
+		_last_drawn_far = _far_offset
+		_last_drawn_mid = _mid_offset
+		_last_drawn_pulse = _pulse
+		_last_drawn_accent = _accent_color
+		queue_redraw()
 
 
 func get_far_parallax_offset() -> Vector2:

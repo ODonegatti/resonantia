@@ -31,6 +31,9 @@ var _current_section_intensity: float = 0.35
 var _outer_points: PackedVector2Array = PackedVector2Array()
 var _pedestal_points: PackedVector2Array = PackedVector2Array()
 var _shadow_points: PackedVector2Array = PackedVector2Array()
+var _last_drawn_pulse: float = -1.0
+var _last_drawn_phase: float = -1.0
+var _last_drawn_accent: Color = Color(0.0, 0.0, 0.0, 0.0)
 
 
 func _ready() -> void:
@@ -64,6 +67,7 @@ func rebuild_geometry() -> void:
 
 	_floor_polygon.polygon = vertices
 	_floor_polygon.uv = uvs
+	_last_drawn_pulse = -1.0
 	queue_redraw()
 
 
@@ -97,7 +101,15 @@ func apply_beat_state(
 		mat.set_shader_parameter("u_player_uv", player_uv)
 		mat.set_shader_parameter("u_player_glow", clampf(player_glow, 0.0, 1.5))
 
-	queue_redraw()
+	# O shader do piso roda 60 FPS na GPU; a cantaria em _draw() so retriangula quando ha variacao visivel!
+	var pulse_diff: bool = absf(_current_pulse - _last_drawn_pulse) > 0.035
+	var phase_diff: bool = (_current_pulse > 0.05) and (absf(_current_beat_phase - _last_drawn_phase) > 0.045)
+	var col_diff: bool = absf(_current_accent.r - _last_drawn_accent.r) + absf(_current_accent.g - _last_drawn_accent.g) + absf(_current_accent.b - _last_drawn_accent.b) > 0.02
+	if pulse_diff or phase_diff or col_diff:
+		_last_drawn_pulse = _current_pulse
+		_last_drawn_phase = _current_beat_phase
+		_last_drawn_accent = _current_accent
+		queue_redraw()
 
 
 func get_shader_material() -> ShaderMaterial:
