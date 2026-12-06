@@ -118,21 +118,19 @@ func try_slice_by_attack(
 	attack_aim_dir: Vector2,
 	reach_px: float,
 	half_arc_rad: float,
-	grade: String
+	_grade: String
 ) -> bool:
 	if is_expired or reflected:
 		return false
-	if grade != RhythmJudge.GRADE_PERFECT and grade != RhythmJudge.GRADE_GREAT:
-		return false
 	var to_bolt: Vector2 = logical_pos - origin_logical
 	var dist: float = to_bolt.length()
-	if dist > reach_px + HIT_RADIUS + 8.0:
+	if dist > reach_px + HIT_RADIUS + 10.0:
 		return false
 	var norm_aim: Vector2 = attack_aim_dir.normalized() if attack_aim_dir.length_squared() > 0.001 else Vector2(0.0, -1.0)
-	var in_arc: bool = dist <= (HIT_RADIUS + 26.0)
+	var in_arc: bool = dist <= (HIT_RADIUS + 28.0)
 	if not in_arc and dist > 0.001:
 		var cos_ang: float = clampf(norm_aim.dot(to_bolt / dist), -1.0, 1.0)
-		in_arc = acos(cos_ang) <= (half_arc_rad + 0.28)
+		in_arc = acos(cos_ang) <= (half_arc_rad + 0.30)
 	if not in_arc:
 		return false
 	is_expired = true

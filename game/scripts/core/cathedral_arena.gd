@@ -17,7 +17,8 @@ const MAX_SHAKE_PX: float = 5.5
 const SHAKE_DECAY_RATE: float = 24.0
 const MAX_ACTIVE_SHARDS: int = 3
 const MAX_ACTIVE_PRISMAS: int = 2
-const MAX_ACTIVE_PROJECTILES: int = 20
+const MAX_ACTIVE_PROJECTILES: int = 28
+const MAX_ACTIVE_GRACE_CROSSES: int = 2
 
 @export var auto_start_audio: bool = true
 
@@ -48,7 +49,12 @@ var geometry: ArenaGeometry = ArenaGeometry.new()
 var active_shards: Array[ShardEnemy] = []
 var active_prismas: Array[PrismaEnemy] = []
 var active_projectiles: Array[PrismProjectile] = []
+var active_grace_crosses: Array[GraceCrossPickup] = []
 var active_boss: SeraphBoss = null
+
+var _grace_rng: RandomNumberGenerator = RandomNumberGenerator.new()
+var _bars_since_grace_spawn: int = 0
+var _grace_spawn_serial: int = 0
 
 var _current_accent_color: Color = COLOR_CALM
 var _display_accent_color: Color = COLOR_CALM
@@ -175,6 +181,7 @@ func _ready() -> void:
 
 	_current_accent_color = _color_for_section(rhythm_clock.current_section_type)
 	_display_accent_color = _current_accent_color
+	_reseed_grace_rng()
 
 	if web_bridge != null:
 		web_bridge.bind_arena(self)
@@ -274,6 +281,9 @@ func start_playback() -> void:
 	if encounter_director != null:
 		encounter_director.set_chart(rhythm_clock.chart if rhythm_clock != null else null)
 	clear_active_enemies()
+	_bars_since_grace_spawn = 0
+	_grace_spawn_serial = 0
+	_reseed_grace_rng()
 	if vitral_shatter_fx != null:
 		vitral_shatter_fx.reset_fx()
 	if combat_vfx != null:
@@ -414,6 +424,9 @@ func load_encounter_chart_json(json_text: String) -> bool:
 	if encounter_director != null:
 		encounter_director.set_chart(parsed)
 	clear_active_enemies()
+	_bars_since_grace_spawn = 0
+	_grace_spawn_serial = 0
+	_reseed_grace_rng()
 	_beats_received_count = 0
 	_current_accent_color = _color_for_section(rhythm_clock.current_section_type)
 	_display_accent_color = _current_accent_color
@@ -558,6 +571,15 @@ func _on_beat_triggered(
 			prisma.on_beat(beat_in_bar, strength, beat_interval, k_pos)
 	if active_boss != null and is_instance_valid(active_boss) and not active_boss.is_dead:
 		active_boss.on_beat(beat_in_bar, strength, beat_interval, k_pos, knight)
+	for cross: GraceCrossPickup in active_grace_crosses:
+		if is_instance_valid(cross) and not cross.is_collected and not cross.is_expired:
+			cross.on_beat(beat_in_bar, strength)
+	if beat_in_bar == 1 and knight != null and not knight.is_defeated and (_is_track_running() or rhythm_clock.manual_clock_enabled):
+		_bars_since_grace_spawn += 1
+		var grace_cadence_bars: int = 1 if knight.current_hp < 50 else 2
+		if _bars_since_grace_spawn >= grace_cadence_bars and get_active_grace_cross_count() < MAX_ACTIVE_GRACE_CROSSES:
+			_bars_since_grace_spawn = 0
+			spawn_random_grace_cross()
 	if web_bridge != null:
 		web_bridge.push_telemetry()
 
@@ -1066,6 +1088,68 @@ func clear_active_enemies() -> void:
 		active_boss.free()
 	active_boss = null
 
+	for cross: GraceCrossPickup in active_grace_crosses:
+		if is_instance_valid(cross):
+			if cross.get_parent() != null:
+				cross.get_parent().remove_child(cross)
+			cross.free()
+	active_grace_crosses.clear()
+
+
+func spawn_grace_cross(logical_pos: Vector2) -> GraceCrossPickup:
+	if combat_layer == null or get_active_grace_cross_count() >= MAX_ACTIVE_GRACE_CROSSES:
+		return null
+	var cross: GraceCrossPickup = GraceCrossPickup.new()
+	cross.name = "GraceCross_%d_%d" % [_grace_spawn_serial, Time.get_ticks_usec()]
+	_grace_spawn_serial += 1
+	combat_layer.add_child(cross)
+	cross.setup(geometry, logical_pos)
+	cross.grace_collected.connect(_on_grace_cross_collected)
+	active_grace_crosses.append(cross)
+	if combat_vfx != null:
+		combat_vfx.spawn_impact_star(cross.position + Vector2(0.0, -24.0), GraceCrossPickup.COL_GOLD_PANE, 20.0, false)
+	return cross
+
+
+func spawn_random_grace_cross() -> GraceCrossPickup:
+	if get_active_grace_cross_count() >= MAX_ACTIVE_GRACE_CROSSES:
+		return null
+	var candidate: Vector2 = Vector2(0.0, 120.0)
+	for _attempt: int in range(12):
+		var angle_deg: float = _grace_rng.randf_range(0.0, 360.0)
+		var radius_norm: float = _grace_rng.randf_range(0.30, 0.78)
+		var pos: Vector2 = geometry.polar_to_logical(angle_deg, radius_norm)
+		if knight != null and pos.distance_to(knight.logical_pos) < 110.0:
+			continue
+		if active_boss != null and is_instance_valid(active_boss) and not active_boss.is_dead and pos.distance_to(active_boss.logical_pos) < 105.0:
+			continue
+		var too_close_other: bool = false
+		for existing: GraceCrossPickup in active_grace_crosses:
+			if is_instance_valid(existing) and not existing.is_collected and not existing.is_expired:
+				if pos.distance_to(existing.logical_pos) < 95.0:
+					too_close_other = true
+					break
+		if too_close_other:
+			continue
+		candidate = pos
+		break
+	return spawn_grace_cross(candidate)
+
+
+func get_active_grace_cross_count() -> int:
+	var count: int = 0
+	for cross: GraceCrossPickup in active_grace_crosses:
+		if is_instance_valid(cross) and not cross.is_collected and not cross.is_expired:
+			count += 1
+	return count
+
+
+func _reseed_grace_rng() -> void:
+	var seed_val: int = 20261206
+	if rhythm_clock != null and rhythm_clock.chart != null:
+		seed_val = int(abs(hash(rhythm_clock.chart.track_title))) ^ int(round(rhythm_clock.chart.bpm * 100.0))
+	_grace_rng.seed = maxi(1, seed_val)
+
 
 func get_active_enemy_count() -> int:
 	var count: int = 0
@@ -1126,6 +1210,51 @@ func _step_active_enemies(delta: float) -> void:
 			active_boss.step_boss(delta, knight)
 
 	_step_active_projectiles(delta)
+	_step_active_grace_crosses(delta)
+
+
+func _step_active_grace_crosses(delta: float) -> void:
+	var gidx: int = active_grace_crosses.size() - 1
+	while gidx >= 0:
+		var cross: GraceCrossPickup = active_grace_crosses[gidx]
+		if not is_instance_valid(cross) or cross.is_collected or cross.is_expired:
+			if is_instance_valid(cross):
+				if cross.get_parent() != null:
+					cross.get_parent().remove_child(cross)
+				cross.free()
+			active_grace_crosses.remove_at(gidx)
+			gidx -= 1
+			continue
+
+		cross.step_pickup(delta, knight)
+		if cross.is_collected or cross.is_expired:
+			if cross.get_parent() != null:
+				cross.get_parent().remove_child(cross)
+			cross.free()
+			active_grace_crosses.remove_at(gidx)
+		gidx -= 1
+
+
+func _on_grace_cross_collected(
+	pickup: GraceCrossPickup,
+	healed_hp: int,
+	bonus_score: int,
+	is_overchime: bool,
+	is_rhythm_bonus: bool
+) -> void:
+	if rhythm_judge != null and bonus_score > 0:
+		rhythm_judge.register_hit_bonus(bonus_score)
+	if knight != null and knight.combat_sfx != null:
+		knight.combat_sfx.play_heal_chime()
+	if vitral_shatter_fx != null:
+		vitral_shatter_fx.spawn_shatter(pickup.position + Vector2(0.0, -24.0), GraceCrossPickup.get_shatter_palette(), 12, 0.95, 34.0)
+	if combat_vfx != null:
+		combat_vfx.spawn_impact_star(pickup.position + Vector2(0.0, -24.0), GraceCrossPickup.COL_GOLD_PANE, 30.0 if (is_rhythm_bonus or is_overchime) else 22.0, false)
+	if beat_guide_overlay != null:
+		var label_txt: String = "OVERCHIME +%d" % bonus_score if is_overchime else ("GRACE +%d HP!" % healed_hp if is_rhythm_bonus else "+%d HP" % healed_hp)
+		beat_guide_overlay.spawn_judgment_popup(pickup.position, RhythmJudge.GRADE_PERFECT if (is_rhythm_bonus or is_overchime) else RhythmJudge.GRADE_GREAT, "ON", 0.0, label_txt)
+	if web_bridge != null:
+		web_bridge.push_telemetry()
 
 
 func _step_active_projectiles(delta: float) -> void:
@@ -1218,17 +1347,27 @@ func _apply_knight_attack_to_enemies(
 			hit_any = true
 			_reward_enemy_hit(active_boss.position, grade, int(res_b.get("damage", 0)), int(res_b.get("bonus_score", 0)))
 
-	# Golpe PERFECT ou GREAT tambem corta projeteis inimigos no arco da Lamina da Lira!
+	# Qualquer golpe da Lamina da Lira destroi projeteis inimigos no arco (bonus de score em PERFECT/GREAT!)
 	for proj: PrismProjectile in active_projectiles:
 		if is_instance_valid(proj) and not proj.is_expired and not proj.reflected:
 			if proj.try_slice_by_attack(origin_logical, aim_dir, reach_px, half_arc_rad, grade):
 				hit_any = true
-				if rhythm_judge != null:
-					rhythm_judge.register_hit_bonus(35)
+				var slice_bonus: int = 45 if grade == RhythmJudge.GRADE_PERFECT else (25 if grade == RhythmJudge.GRADE_GREAT else 0)
+				if rhythm_judge != null and slice_bonus > 0:
+					rhythm_judge.register_hit_bonus(slice_bonus)
+				if vitral_shatter_fx != null:
+					vitral_shatter_fx.spawn_shatter(proj.position + Vector2(0.0, -24.0), [proj.bolt_color, Color.WHITE], 5, 0.72, 22.0)
 				if combat_vfx != null:
-					combat_vfx.spawn_impact_star(proj.position + Vector2(0.0, -24.0), RhythmJudge.COLOR_PERFECT, 20.0, false)
+					var star_c: Color = RhythmJudge.COLOR_PERFECT if grade == RhythmJudge.GRADE_PERFECT else (RhythmJudge.COLOR_GREAT if grade == RhythmJudge.GRADE_GREAT else Color(0.86, 0.88, 0.94, 1.0))
+					combat_vfx.spawn_impact_star(proj.position + Vector2(0.0, -24.0), star_c, 22.0 if slice_bonus > 0 else 15.0, false)
 				if beat_guide_overlay != null:
-					beat_guide_overlay.spawn_judgment_popup(proj.position, grade, "ON", 0.0, "SLICE!")
+					beat_guide_overlay.spawn_judgment_popup(proj.position, grade, "ON", 0.0, "SLICE!" if slice_bonus > 0 else "CUT")
+
+	# Golpear uma Cruz de Graca com a espada tambem a coleta ("tocar a reliquia na batida")
+	for cross: GraceCrossPickup in active_grace_crosses:
+		if is_instance_valid(cross) and not cross.is_collected and not cross.is_expired:
+			if cross.try_collect_by_attack(origin_logical, aim_dir, reach_px, half_arc_rad, judgment, knight):
+				hit_any = true
 
 	if hit_any:
 		if knight != null and knight.combat_sfx != null:

@@ -395,6 +395,10 @@ func is_dashing() -> bool:
 	return _dash_timer > 0.0
 
 
+func get_last_dash_grade() -> String:
+	return _dash_grade
+
+
 func get_glow_strength() -> float:
 	if is_parry_active():
 		return 1.35

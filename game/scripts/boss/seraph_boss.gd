@@ -7,8 +7,8 @@ extends Node2D
 ## - Barra de HP no topo da tela (900 HP) + iluminacao solar dinamica no CathedralLightingRig
 ## - 3 padroes musicais deterministicos com telegrafia clara:
 ##     0: PATTERN_RADIAL_FAN   (leque simetrico de 5 agulhas Rubi/Ambar refletiveis via Perfect Parry!)
-##     1: PATTERN_ROSACEA_PULSE (onda expansiva da Rosacea -> Perfect Parry contra-ataca o Boss!)
-##     2: PATTERN_SOLAR_CROSS  (4 feixes solares em cruz/X no piso com telegrafia de 1.5 batida)
+##     1: PATTERN_ROSACEA_PULSE (rajada circular 360 graus de 8 projeteis destrutiveis com a espada / refletiveis!)
+##     2: PATTERN_SOLAR_CROSS  (4 feixes solares em cruz/X no piso com telegrafia de 2 batidas)
 ## - Estilhacamento prismatico monumental em 36 cacos 2.5D ao ser derrotado.
 
 signal boss_bolt_fired(boss: SeraphBoss, start_logical: Vector2, dir_logical: Vector2)
@@ -34,6 +34,7 @@ const MAX_HP: int = 900
 const HIT_RADIUS: float = 64.0
 const SCORE_VALUE: int = 1200
 const BOLT_SPEED_PX: float = 195.0
+const RING_BOLT_COUNT: int = 8
 const BOLT_DAMAGE: int = 10
 const BEAM_DAMAGE: int = 14
 const PARRY_COUNTER_DAMAGE: int = 120
@@ -68,6 +69,7 @@ var _next_pattern_idx: int = 0
 var _active_pattern: int = PATTERN_RADIAL_FAN
 var _locked_aim_dir: Vector2 = Vector2(0.0, 1.0)
 var _solar_cross_angle: float = 0.0
+var _ring_angle_offset: float = 0.0
 var _solar_beam_hit_checked: bool = false
 var _hurt_timer: float = 0.0
 
@@ -177,6 +179,7 @@ func _begin_pattern_telegraph(target_logical: Vector2, pattern_id: int, beat_in_
 	var delta_v: Vector2 = target_logical - logical_pos
 	_locked_aim_dir = delta_v.normalized() if delta_v.length_squared() > 0.001 else Vector2(0.0, 1.0)
 	_solar_cross_angle = 0.0 if (_next_pattern_idx % 2 == 0) else (PI * 0.25)
+	_ring_angle_offset = 0.0 if (_next_pattern_idx % 2 == 0) else (PI / float(RING_BOLT_COUNT))
 	_solar_beam_hit_checked = false
 	if visual_rig != null:
 		visual_rig.set_phase(SeraphVisualRig.Phase.TELEGRAPH)
@@ -320,7 +323,11 @@ func _execute_active_pattern(knight: PrismaticKnight) -> void:
 				var d: Vector2 = Vector2(cos(base_ang + off), sin(base_ang + off))
 				boss_bolt_fired.emit(self, logical_pos + d * 42.0, d)
 		PATTERN_ROSACEA_PULSE:
-			boss_pulse_requested.emit(self, logical_pos, 0.95)
+			# Rajada circular 360 graus de 8 projeteis prismatico-rubis (destrutiveis com a espada e refletiveis via Parry!)
+			for k: int in range(RING_BOLT_COUNT):
+				var ang: float = _ring_angle_offset + (TAU * float(k) / float(RING_BOLT_COUNT))
+				var d_ring: Vector2 = Vector2(cos(ang), sin(ang))
+				boss_bolt_fired.emit(self, logical_pos + d_ring * 44.0, d_ring)
 		PATTERN_SOLAR_CROSS:
 			if knight != null and not knight.is_defeated and _is_knight_inside_solar_cross(knight.logical_pos):
 				_solar_beam_hit_checked = true
@@ -385,6 +392,20 @@ func _sync_screen_position() -> void:
 func _draw() -> void:
 	if is_dead:
 		return
+	# Telegrafia circular 360 graus da rajada de 8 projeteis (PATTERN_ROSACEA_PULSE)
+	if _active_pattern == PATTERN_ROSACEA_PULSE and boss_state == BossState.TELEGRAPH:
+		var rprog: float = clampf(_state_timer / maxf(_telegraph_duration, 0.1), 0.0, 1.0)
+		var ring_r: float = lerpf(86.0, 52.0, rprog)
+		var ring_pts: PackedVector2Array = PackedVector2Array()
+		for i: int in range(37):
+			var a: float = (float(i) / 36.0) * TAU
+			ring_pts.append(Vector2(cos(a) * ring_r, sin(a) * ring_r * geometry.y_scale))
+		draw_polyline(ring_pts, Color(COL_AMBER.r, COL_AMBER.g, COL_AMBER.b, 0.35 + 0.55 * rprog), 2.2, true)
+		for k: int in range(RING_BOLT_COUNT):
+			var ang: float = _ring_angle_offset + (TAU * float(k) / float(RING_BOLT_COUNT))
+			var ds: Vector2 = Vector2(cos(ang), sin(ang) * geometry.y_scale).normalized()
+			draw_line(ds * 36.0, ds * lerpf(58.0, 96.0, rprog), Color(COL_RUBY.r, COL_RUBY.g, COL_RUBY.b, 0.30 + 0.60 * rprog), 2.2, true)
+			draw_circle(ds * 46.0, 3.6 + 2.2 * rprog, Color(COL_WHITE.r, COL_WHITE.g, COL_WHITE.b, 0.55 + 0.45 * rprog))
 	# Desenha as faixas de telegrafia / disparo do padrao SOLAR_CROSS no piso 3/4
 	if _active_pattern == PATTERN_SOLAR_CROSS and (boss_state == BossState.TELEGRAPH or boss_state == BossState.ATTACK_FLARE):
 		var is_firing: bool = boss_state == BossState.ATTACK_FLARE

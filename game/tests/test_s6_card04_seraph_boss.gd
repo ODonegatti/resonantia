@@ -12,6 +12,9 @@ static func run(tree: SceneTree, h: TestHarness) -> void:
 	h.run_test("s6_card04_seraph_boss_spawn_radial_fan_reflect_and_defeat", func() -> void:
 		_test_seraph_boss_encounter(tree, h)
 	)
+	h.run_test("s6_card04_grace_cross_heal_overchime_and_mercy_spawn", func() -> void:
+		_test_grace_cross_pickup(tree, h)
+	)
 
 
 static func _test_seraph_boss_encounter(tree: SceneTree, h: TestHarness) -> void:
@@ -50,21 +53,36 @@ static func _test_seraph_boss_encounter(tree: SceneTree, h: TestHarness) -> void
 	boss.on_beat(3, 0.90, 0.50, k.logical_pos, k)
 	h.expect(arena.get_active_projectile_count() >= bolts_before + 5, "PATTERN_RADIAL_FAN deve disparar 5 projeteis no DROP na batida")
 
-	# 2b. Verifica regra de ouro: PATTERN_ROSACEA_PULSE SO dispara no toque forte (beat_in_bar == 1)!
+	# 2b. Verifica novo PATTERN_ROSACEA_PULSE: dispara rajada circular de 8 projeteis destrutiveis no beat forte (0 shockwaves!)
 	for _c: int in range(8):
 		boss.step_boss(0.05, k)
 	boss.request_pattern_attack(k.logical_pos, SeraphBoss.PATTERN_ROSACEA_PULSE)
 	boss.on_beat(3, 0.85, 0.50, k.logical_pos, k) # entra em TELEGRAPH no beat 3
 	var pulses_before_strong: int = arena.encounter_director.get_active_pulse_count()
-	boss.on_beat(4, 0.85, 0.50, k.logical_pos, k) # beat 4 = fraco -> NAO pode disparar shockwave!
-	h.expect(arena.encounter_director.get_active_pulse_count() == pulses_before_strong, "Shockwave do Boss NAO deve disparar em beat fraco (beat 4)")
-	boss.on_beat(1, 1.0, 0.50, k.logical_pos, k) # beat 1 = TOQUE FORTE -> dispara shockwave!
-	h.expect(arena.encounter_director.get_active_pulse_count() == pulses_before_strong + 1, "Shockwave do Boss DEVE disparar no toque forte (beat 1)")
+	var bolts_before_ring: int = arena.get_active_projectile_count()
+	boss.on_beat(4, 0.85, 0.50, k.logical_pos, k) # beat 4 = fraco -> NAO pode disparar rajada circular!
+	h.expect(arena.get_active_projectile_count() == bolts_before_ring, "Rajada circular do Boss NAO deve disparar em beat fraco (beat 4)")
+	boss.on_beat(1, 1.0, 0.50, k.logical_pos, k) # beat 1 = TOQUE FORTE -> dispara 8 projeteis em 360 graus!
+	h.expect(arena.encounter_director.get_active_pulse_count() == pulses_before_strong, "PATTERN_ROSACEA_PULSE nao deve mais disparar shockwave")
+	h.expect(arena.get_active_projectile_count() >= bolts_before_ring + SeraphBoss.RING_BOLT_COUNT, "PATTERN_ROSACEA_PULSE deve disparar %d projeteis em 360 graus no beat 1" % SeraphBoss.RING_BOLT_COUNT)
+
+	# 2c. Ataque de espada do Orfeu destroi projeteis da rajada circular (SLICE!)
+	var ring_bolt: PrismProjectile = arena.active_projectiles[arena.active_projectiles.size() - 1]
+	ring_bolt.logical_pos = k.logical_pos + Vector2(0.0, -52.0)
+	k.aim_dir = Vector2(0.0, -1.0)
+	arena.step_manual_clock(8.500, 0.016)
+	k.trigger_attack()
+	h.expect(ring_bolt.is_expired, "Golpe da espada deve destruir projeteis da rajada circular do Boss")
 
 	# 3. Perfect Parry reflete 1 projetil do Serafim direto de volta no Boss (-140 HP)!
 	arena.encounter_director.reset_director()
 	k.trigger_shield(9.000)
-	var bolt: PrismProjectile = arena.active_projectiles[arena.active_projectiles.size() - 1]
+	var bolt: PrismProjectile = null
+	for p: PrismProjectile in arena.active_projectiles:
+		if is_instance_valid(p) and not p.is_expired and not p.reflected:
+			bolt = p
+			break
+	h.expect(bolt != null, "Deve haver projetil ativo do Serafim para teste de reflexao")
 	bolt.logical_pos = k.logical_pos + Vector2(0.0, -40.0)
 	bolt.direction = Vector2(0.0, 1.0)
 	var hp_before: int = boss.current_hp
@@ -89,6 +107,50 @@ static func _test_seraph_boss_encounter(tree: SceneTree, h: TestHarness) -> void
 	arena.step_manual_clock(10.050, 0.02)
 	var snap_after: Dictionary = arena.get_telemetry_snapshot()
 	h.expect(not bool(snap_after.get("boss_active", true)), "Apos morte do Boss, boss_active deve voltar para false")
+
+	tree.root.remove_child(arena)
+	arena.free()
+
+
+static func _test_grace_cross_pickup(tree: SceneTree, h: TestHarness) -> void:
+	var packed: Resource = ResourceLoader.load("res://scenes/arena/CathedralArena.tscn")
+	var arena: CathedralArena = (packed as PackedScene).instantiate() as CathedralArena
+	arena.auto_start_audio = false
+	tree.root.add_child(arena)
+
+	var k: PrismaticKnight = arena.knight
+	k.input_enabled = false
+	k.logical_pos = Vector2(0.0, 80.0)
+	h.expect(k.combat_sfx.has_stream("heal_chime"), "CombatSfxAudio deve sintetizar heal_chime para Cruz de Graca")
+
+	# 1. Coleta por toque restaura exatamente +25 HP (60 -> 85)
+	k.current_hp = 60
+	var cross1: GraceCrossPickup = arena.spawn_grace_cross(k.logical_pos + Vector2(8.0, 0.0))
+	h.expect(cross1 != null and arena.get_active_grace_cross_count() == 1, "spawn_grace_cross deve criar Cruz ativa na arena")
+	arena.step_manual_clock(0.500, 0.016)
+	h.expect(k.current_hp == 85, "Cruz de Graca deve restaurar +25 HP (esperado 85, obtido %d)" % k.current_hp)
+	h.expect(arena.get_active_grace_cross_count() == 0, "Cruz coletada deve ser removida da arena")
+
+	# 2. Coleta com golpe da espada na batida em HP cheio (fora do raio de toque, dentro do alcance da lamina!) converte em OVERCHIME +200 Score!
+	k.current_hp = PrismaticKnight.MAX_HP
+	k.aim_dir = Vector2(0.0, -1.0)
+	var score_before: int = arena.rhythm_judge.score
+	var cross2: GraceCrossPickup = arena.spawn_grace_cross(k.logical_pos + Vector2(0.0, -82.0))
+	h.expect(cross2 != null, "Deve criar segunda Cruz para teste de OVERCHIME")
+	arena.step_manual_clock(1.000, 0.016)
+	h.expect(is_instance_valid(cross2) and not cross2.is_collected, "Cruz a 82px nao deve ser coletada por toque antes do golpe")
+	k.trigger_attack()
+	h.expect(cross2.is_collected, "Golpe da espada deve coletar Cruz de Graca")
+	h.expect(arena.rhythm_judge.score >= score_before + GraceCrossPickup.OVERCHIME_BONUS_SCORE, "Coleta em HP cheio deve conceder OVERCHIME +200")
+
+	# 3. Mercy Cadence (< 50 HP): spawna automaticamente no toque forte (beat 1) e respeita cap de 2 cruzes
+	arena.clear_active_enemies()
+	k.current_hp = 40
+	arena.step_manual_clock(2.010, 0.016) # bar 2 beat 1 -> Mercy Cadence dispara spawn!
+	h.expect(arena.get_active_grace_cross_count() == 1, "Abaixo de 50 HP, Cruz de Graca deve spawnar ja no proximo beat forte (Mercy Cadence)")
+	arena.step_manual_clock(4.010, 0.016) # bar 3 beat 1 -> 2a Cruz
+	arena.step_manual_clock(6.010, 0.016) # bar 4 beat 1 -> cap de 2 deve impedir 3a Cruz
+	h.expect(arena.get_active_grace_cross_count() <= CathedralArena.MAX_ACTIVE_GRACE_CROSSES, "Arena nunca deve exceder %d Cruzes simultaneas" % CathedralArena.MAX_ACTIVE_GRACE_CROSSES)
 
 	tree.root.remove_child(arena)
 	arena.free()

@@ -26,14 +26,15 @@
 1. **Orquestração 100% Determinística & Estritamente na Batida (`EncounterDirector`):**
    - Lê `chart.events[]` ordenados por `time_sec`, disparando **fase de telegrafia** em `time_sec - telegraph_sec` (selo rúnico de spawn no piso) e **execução sincronizada estritamente no pulso (`on_beat`)**.
    - **Regra rítmica de ataques:** `Shard`, `Prisma` e `Serafim da Rosácea` só executam ataques **no beat exato** (1 batida inteira de telegrafia → disparo na batida seguinte; 2 batidas no feixe `SOLAR_CROSS`).
-   - **Ondas de choque (`ARENA_PULSE`):** disparadas **exclusivamente no toque forte do metrônomo (`beat_in_bar == 1`)**, com dano balanceado (`8 HP`) e velocidade reduzida (`210 px/s`).
+   - **Ondas de choque (`ARENA_PULSE`):** eventos de chart disparados **exclusivamente no toque forte (`beat_in_bar == 1`)** (`8 HP`, `210 px/s`). No Boss **Serafim da Rosácea**, o padrão `PATTERN_ROSACEA_PULSE` dispara uma **rajada circular 360° de 8 projéteis prismáticos** no toque forte — todos **destrutíveis com a espada** e refletíveis via `Perfect Parry`!
+   - **Coletável Ambiental — Cruz de Graça (`GraceCrossPickup`):** cruz ogival gótica em Ouro-Marfim HDR com feixe vertical e `PointLight2D`, spawnando no beat forte a cada 2 compassos (ou 1 compasso abaixo de `50 HP` — *Mercy Cadence*, cap de 2 na arena). Restaura **`+25 HP`** ao tocar/dar Dash/golpear, concede **`+150` Score** na batida e converte em **`OVERCHIME +200`** em HP cheio.
    - Limite simultâneo seguro na arena (`MAX_ACTIVE_SHARDS = 3`, `MAX_ACTIVE_PRISMAS = 2`, `1` `SeraphBoss`) para manter legibilidade de combate e 60 FPS no WebGL2.
 2. **Sistema de Vida, Guarda Segurada & `Perfect Parry` do Orfeu:**
    - `MAX_HP = 100` (5 segmentos de 20 HP no HUD superior esquerdo em Ciano/Ouro; estado `0 / 100 • FALHOU` na derrota).
    - **Dano balanceado:** `Shard` lunge `12 HP`, `PrismProjectile` / rajadas do `Serafim` `10 HP`, `ARENA_PULSE` `8 HP`, feixe `SOLAR_CROSS` `14 HP`.
    - **Guarda Segurada (`Hold-to-Guard`):** segurar `RMB`/`E` ou `Bolinha (○)` no DualSense mantém o Escudo Ogival erguido em Latão/Ouro (`0.58×` velocidade), reduzindo dano em **65%** (`GUARDED`, mínimo `2 HP` de chip), absorvendo projéteis, repelindo botes de `Shard` e **preservando o combo**.
    - **`Perfect Parry` (`±45ms` na batida):** `0%` de dano, recupera **`+4 HP` (Rally)**, atordoa/contra-ataca `Shard` (`90` dano), reflete projéteis de `Prisma`/`Serafim` em Ciano HDR (`140` dano) e dispara contra-feixe prismático no Boss (`120` dano).
-   - **Corte de projéteis (`SLICE!`):** ataques `PERFECT`/`GREAT` da Lâmina da Lira fatiando projéteis inimigos concedem bônus de score.
+   - **Corte de projéteis (`SLICE!`):** qualquer ataque da Lâmina da Lira destrói projéteis inimigos (`Prisma` e rajadas do `Serafim`), concedendo bônus de score e `SLICE!` em `PERFECT`/`GREAT`.
    - **Proteção pós-dano:** `0.65s` de *i-frames* pós-hit; ao chegar a `0 HP`, exibe o `RunSummaryOverlay` (`FORA DA BATIDA! // GAME OVER //`) com restart instantâneo via `[ENTER]` / `X` do DualSense.
 3. **Integração Automática de Luz & Estilhaço:**
    - Todo `Shard`, `Prisma` e `Serafim` nasce já com `entity_lit_vitral.gdshader` + `LightOccluder2D` registrados no `CathedralLightingRig` e faz `unregister_entity_material()` limpo ao morrer/estilhaçar (**zero vazamentos de `ObjectDB`**).
@@ -44,13 +45,13 @@
 ## Evidências de Build & Testes (Card #7 · Checkpoint #2)
 
 - **Godot 4.7.2 Web Single-Thread Export (`web/game-export/resonantia.*`):**
-  - `resonantia.pck`: **`1,06 MB`** (`1.111.100 bytes` — meta `< 2 MB` atendida com folga)
+  - `resonantia.pck`: **`1,07 MB`** (`1.120.176 bytes` — meta `< 2 MB` atendida com folga)
   - `resonantia.js`: `273,26 KB` · `resonantia.wasm`: `37,68 MB` (runtime Godot 4.7.2 WebGL2 Single-Thread)
-  - Servido ao vivo pelo container `resonantia-web-1` em `http://localhost:3000/` (`HTTP 200`, `Content-Length: 1111100`).
-- **Suítes automatizadas Godot Headless (39/39 PASS):**
-  - `run_all_tests.gd`: **33/33 PASS** (0 falhas, 0 erros, 0 vazamentos `ObjectDB`).
+  - Servido ao vivo pelo container `resonantia-web-1` em `http://localhost:3000/` (`HTTP 200`, `Content-Length: 1120176`).
+- **Suítes automatizadas Godot Headless (40/40 PASS):**
+  - `run_all_tests.gd`: **34/34 PASS** (0 falhas, 0 erros, 0 vazamentos `ObjectDB`).
   - `test_spike_arena.gd`: **6/6 PASS** (0 falhas).
-- **Monorepo intocado na Sprint 6:** `/api`, `/worker`, `/ml`, `/loadtests` e `/docs/contracts` permaneceram sem alterações (mantendo 255/255 testes da `main`, somando **294 testes** verdes no monorepo).
+- **Monorepo intocado na Sprint 6:** `/api`, `/worker`, `/ml`, `/loadtests` e `/docs/contracts` permaneceram sem alterações (mantendo 255/255 testes da `main`, somando **295 testes** verdes no monorepo).
 
 ---
 

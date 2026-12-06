@@ -85,6 +85,10 @@ func play_boss_roar() -> void:
 	_play_key("boss_roar", 0.5)
 
 
+func play_heal_chime() -> void:
+	_play_key("heal_chime", -0.5)
+
+
 func has_stream(key: String) -> bool:
 	return _streams.has(key)
 
@@ -134,6 +138,7 @@ func _build_streams() -> void:
 	_streams["player_hurt"] = _synth_sweep(0.18, 220.0, 68.0, 0.0, 0.48, 18.0, 0.76)
 	_streams["arena_pulse"] = _synth_sweep(0.22, 150.0, 52.0, 293.66, 0.22, 12.0, 0.60)
 	_streams["boss_roar"] = _synth_chord(0.36, PackedFloat32Array([146.83, 220.0, 293.66, 440.0, 587.33]), 7.5, 0.82)
+	_streams["heal_chime"] = _synth_chord(0.28, PackedFloat32Array([523.25, 659.25, 783.99, 1046.5, 1318.51]), 9.5, 0.72)
 
 
 static func _synth_sweep(
