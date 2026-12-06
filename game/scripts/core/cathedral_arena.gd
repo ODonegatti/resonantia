@@ -16,6 +16,8 @@ const ROSACEA_BASE_POS: Vector2 = Vector2(640.0, 206.0)
 const MAX_SHAKE_PX: float = 5.5
 const SHAKE_DECAY_RATE: float = 24.0
 const MAX_ACTIVE_SHARDS: int = 5
+const MAX_ACTIVE_PRISMAS: int = 3
+const MAX_ACTIVE_PROJECTILES: int = 24
 
 @export var auto_start_audio: bool = true
 
@@ -44,6 +46,8 @@ const MAX_ACTIVE_SHARDS: int = 5
 
 var geometry: ArenaGeometry = ArenaGeometry.new()
 var active_shards: Array[ShardEnemy] = []
+var active_prismas: Array[PrismaEnemy] = []
+var active_projectiles: Array[PrismProjectile] = []
 
 var _current_accent_color: Color = COLOR_CALM
 var _display_accent_color: Color = COLOR_CALM
@@ -114,6 +118,8 @@ func _ready() -> void:
 			encounter_director.spawn_requested.connect(_on_director_spawn_requested)
 		if not encounter_director.enemy_attack_requested.is_connected(_on_director_enemy_attack_requested):
 			encounter_director.enemy_attack_requested.connect(_on_director_enemy_attack_requested)
+		if not encounter_director.onset_triggered.is_connected(_on_director_onset_triggered):
+			encounter_director.onset_triggered.connect(_on_director_onset_triggered)
 
 	if rhythm_judge != null:
 		rhythm_judge.bind_clock(rhythm_clock)
@@ -422,6 +428,9 @@ func load_chart_from_bridge(json_text: String, auto_start: bool = true) -> Dicti
 
 
 func step_manual_clock(raw_song_time_sec: float, delta: float) -> void:
+	var safe_delta: float = maxf(delta, 0.0)
+	if _hitstop_remaining_sec > 0.0:
+		_hitstop_remaining_sec = maxf(0.0, _hitstop_remaining_sec - safe_delta)
 	rhythm_clock.manual_clock_enabled = true
 	rhythm_clock.update_clock(raw_song_time_sec, delta)
 	if encounter_director != null and not rhythm_clock.is_paused and not is_hitstop_active():
@@ -515,6 +524,10 @@ func _on_beat_triggered(
 	for shard: ShardEnemy in active_shards:
 		if is_instance_valid(shard) and not shard.is_dead:
 			shard.on_beat(beat_in_bar, strength, beat_interval)
+	var k_pos: Vector2 = knight.logical_pos if knight != null else Vector2.ZERO
+	for prisma: PrismaEnemy in active_prismas:
+		if is_instance_valid(prisma) and not prisma.is_dead:
+			prisma.on_beat(beat_in_bar, strength, beat_interval, k_pos)
 	if web_bridge != null:
 		web_bridge.push_telemetry()
 
@@ -826,6 +839,17 @@ func _sync_visuals(delta: float) -> void:
 					"color": COLOR_DROP,
 					"bounce": 0.72 if shard.ai_state == ShardEnemy.AiState.TELEGRAPH else 0.48,
 				})
+		for prisma: PrismaEnemy in active_prismas:
+			if casters.size() >= CathedralLightingRig.MAX_CASTERS:
+				break
+			if is_instance_valid(prisma) and not prisma.is_dead:
+				casters.append({
+					"pos": prisma.position,
+					"radius": 18.0,
+					"height": 72.0,
+					"color": COLOR_BUILDUP,
+					"bounce": 0.80 if prisma.ai_state == PrismaEnemy.AiState.CHARGE_ONSET else 0.52,
+				})
 		lighting_rig.apply_lighting_state({
 			"elapsed_sec": active_time,
 			"pulse": active_pulse,
@@ -892,10 +916,45 @@ func spawn_shard(logical_pos: Vector2) -> ShardEnemy:
 	combat_layer.add_child(shard)
 	var beat_iv: float = rhythm_clock.chart.get_beat_interval_sec() if (rhythm_clock != null and rhythm_clock.chart != null) else 0.50
 	shard.setup(geometry, logical_pos, vitral_shatter_fx, lighting_rig, beat_iv)
-	shard.enemy_shattered.connect(_on_shard_shattered)
+	shard.enemy_shattered.connect(_on_enemy_shattered)
 	shard.lunge_resolved.connect(_on_shard_lunge_resolved)
 	active_shards.append(shard)
 	return shard
+
+
+func spawn_prisma(logical_pos: Vector2) -> PrismaEnemy:
+	if combat_layer == null or active_prismas.size() >= MAX_ACTIVE_PRISMAS:
+		return null
+	var prisma: PrismaEnemy = PrismaEnemy.new()
+	prisma.name = "Prisma_%d" % Time.get_ticks_usec()
+	combat_layer.add_child(prisma)
+	var beat_iv: float = rhythm_clock.chart.get_beat_interval_sec() if (rhythm_clock != null and rhythm_clock.chart != null) else 0.50
+	prisma.setup(geometry, logical_pos, vitral_shatter_fx, lighting_rig, beat_iv)
+	prisma.projectile_fired.connect(_on_prisma_projectile_fired)
+	prisma.enemy_shattered.connect(_on_enemy_shattered)
+	active_prismas.append(prisma)
+	return prisma
+
+
+func spawn_prism_projectile(
+	start_logical: Vector2,
+	dir_logical: Vector2,
+	speed_px: float = PrismProjectile.DEFAULT_SPEED_PX,
+	player_dmg: int = PrismProjectile.DEFAULT_PLAYER_DAMAGE,
+	bolt_col: Color = PrismProjectile.COL_EMERALD,
+	src_type: String = "PRISMA",
+	src_node: Node2D = null
+) -> PrismProjectile:
+	if combat_layer == null or active_projectiles.size() >= MAX_ACTIVE_PROJECTILES:
+		return null
+	var proj: PrismProjectile = PrismProjectile.new()
+	proj.name = "PrismBolt_%d" % Time.get_ticks_usec()
+	add_child(proj)
+	proj.setup(geometry, start_logical, dir_logical, speed_px, player_dmg, bolt_col, src_type, src_node)
+	proj.projectile_reflected.connect(_on_projectile_reflected)
+	proj.projectile_hit_player.connect(_on_projectile_hit_player)
+	active_projectiles.append(proj)
+	return proj
 
 
 func clear_active_enemies() -> void:
@@ -906,11 +965,36 @@ func clear_active_enemies() -> void:
 			shard.free()
 	active_shards.clear()
 
+	for prisma: PrismaEnemy in active_prismas:
+		if is_instance_valid(prisma):
+			if prisma.get_parent() != null:
+				prisma.get_parent().remove_child(prisma)
+			prisma.free()
+	active_prismas.clear()
+
+	for proj: PrismProjectile in active_projectiles:
+		if is_instance_valid(proj):
+			if proj.get_parent() != null:
+				proj.get_parent().remove_child(proj)
+			proj.free()
+	active_projectiles.clear()
+
 
 func get_active_enemy_count() -> int:
 	var count: int = 0
 	for shard: ShardEnemy in active_shards:
 		if is_instance_valid(shard) and not shard.is_dead:
+			count += 1
+	for prisma: PrismaEnemy in active_prismas:
+		if is_instance_valid(prisma) and not prisma.is_dead:
+			count += 1
+	return count
+
+
+func get_active_projectile_count() -> int:
+	var count: int = 0
+	for proj: PrismProjectile in active_projectiles:
+		if is_instance_valid(proj) and not proj.is_expired:
 			count += 1
 	return count
 
@@ -929,6 +1013,70 @@ func _step_active_enemies(delta: float) -> void:
 			shard.step_enemy(delta, knight)
 		idx -= 1
 
+	var pidx: int = active_prismas.size() - 1
+	while pidx >= 0:
+		var prisma: PrismaEnemy = active_prismas[pidx]
+		if not is_instance_valid(prisma) or prisma.is_dead:
+			if is_instance_valid(prisma):
+				if prisma.get_parent() != null:
+					prisma.get_parent().remove_child(prisma)
+				prisma.free()
+			active_prismas.remove_at(pidx)
+		else:
+			prisma.step_enemy(delta, knight)
+		pidx -= 1
+
+	_step_active_projectiles(delta)
+
+
+func _step_active_projectiles(delta: float) -> void:
+	var bidx: int = active_projectiles.size() - 1
+	while bidx >= 0:
+		var proj: PrismProjectile = active_projectiles[bidx]
+		if not is_instance_valid(proj) or proj.is_expired:
+			if is_instance_valid(proj):
+				if proj.get_parent() != null:
+					proj.get_parent().remove_child(proj)
+				proj.free()
+			active_projectiles.remove_at(bidx)
+			bidx -= 1
+			continue
+
+		proj.step_projectile(delta, knight)
+		if proj.reflected and not proj.is_expired:
+			_check_reflected_projectile_hits(proj)
+
+		if proj.is_expired:
+			if proj.get_parent() != null:
+				proj.get_parent().remove_child(proj)
+			proj.free()
+			active_projectiles.remove_at(bidx)
+		bidx -= 1
+
+
+func _check_reflected_projectile_hits(proj: PrismProjectile) -> void:
+	for prisma: PrismaEnemy in active_prismas:
+		if is_instance_valid(prisma) and not prisma.is_dead:
+			if proj.logical_pos.distance_to(prisma.logical_pos) <= PrismProjectile.HIT_RADIUS + PrismaEnemy.HIT_RADIUS:
+				proj.is_expired = true
+				prisma.apply_damage(proj.damage_on_reflect, RhythmJudge.GRADE_PERFECT, proj.direction * 320.0, true)
+				if combat_vfx != null:
+					combat_vfx.spawn_impact_star(prisma.position + Vector2(0.0, -30.0), RhythmJudge.COLOR_PERFECT, 32.0, false)
+				if beat_guide_overlay != null:
+					beat_guide_overlay.spawn_judgment_popup(prisma.position, RhythmJudge.GRADE_PERFECT, "ON", 0.0, "REFLECT +%d" % proj.damage_on_reflect)
+				return
+
+	for shard: ShardEnemy in active_shards:
+		if is_instance_valid(shard) and not shard.is_dead:
+			if proj.logical_pos.distance_to(shard.logical_pos) <= PrismProjectile.HIT_RADIUS + ShardEnemy.HIT_RADIUS:
+				proj.is_expired = true
+				shard.apply_damage(proj.damage_on_reflect, RhythmJudge.GRADE_PERFECT, proj.direction * 320.0, true)
+				if combat_vfx != null:
+					combat_vfx.spawn_impact_star(shard.position + Vector2(0.0, -26.0), RhythmJudge.COLOR_PERFECT, 30.0, false)
+				if beat_guide_overlay != null:
+					beat_guide_overlay.spawn_judgment_popup(shard.position, RhythmJudge.GRADE_PERFECT, "ON", 0.0, "REFLECT +%d" % proj.damage_on_reflect)
+				return
+
 
 func _apply_knight_attack_to_enemies(
 	origin_logical: Vector2,
@@ -945,14 +1093,15 @@ func _apply_knight_attack_to_enemies(
 		var res: Dictionary = shard.try_receive_attack(origin_logical, aim_dir, reach_px, half_arc_rad, judgment)
 		if bool(res.get("hit", false)):
 			hit_any = true
-			var bonus: int = int(res.get("bonus_score", 0))
-			if rhythm_judge != null and bonus > 0:
-				rhythm_judge.register_hit_bonus(bonus)
-			if combat_vfx != null:
-				var star_col: Color = RhythmJudge.get_color_for_grade(grade)
-				combat_vfx.spawn_impact_star(shard.position + Vector2(0.0, -24.0), star_col, 24.0 if grade == RhythmJudge.GRADE_PERFECT else 16.0, false)
-			if beat_guide_overlay != null:
-				beat_guide_overlay.spawn_judgment_popup(shard.position, grade, "ON", 0.0, "+%d" % int(res.get("damage", 0)))
+			_reward_enemy_hit(shard.position, grade, int(res.get("damage", 0)), int(res.get("bonus_score", 0)))
+
+	for prisma: PrismaEnemy in active_prismas:
+		if not is_instance_valid(prisma) or prisma.is_dead:
+			continue
+		var res_p: Dictionary = prisma.try_receive_attack(origin_logical, aim_dir, reach_px, half_arc_rad, judgment)
+		if bool(res_p.get("hit", false)):
+			hit_any = true
+			_reward_enemy_hit(prisma.position, grade, int(res_p.get("damage", 0)), int(res_p.get("bonus_score", 0)))
 
 	if hit_any:
 		if knight != null and knight.combat_sfx != null:
@@ -964,13 +1113,27 @@ func _apply_knight_attack_to_enemies(
 			add_camera_shake(0.14)
 
 
+func _reward_enemy_hit(screen_pos: Vector2, grade: String, dmg: int, bonus: int) -> void:
+	if rhythm_judge != null and bonus > 0:
+		rhythm_judge.register_hit_bonus(bonus)
+	if combat_vfx != null:
+		var star_col: Color = RhythmJudge.get_color_for_grade(grade)
+		combat_vfx.spawn_impact_star(screen_pos + Vector2(0.0, -26.0), star_col, 24.0 if grade == RhythmJudge.GRADE_PERFECT else 16.0, false)
+	if beat_guide_overlay != null:
+		beat_guide_overlay.spawn_judgment_popup(screen_pos, grade, "ON", 0.0, "+%d" % dmg)
+
+
 func _on_director_spawn_requested(enemy_type: String, logical_pos: Vector2, _evt: Dictionary) -> void:
 	if enemy_type == ShardEnemy.ENEMY_TYPE:
 		spawn_shard(logical_pos)
+	elif enemy_type == PrismaEnemy.ENEMY_TYPE:
+		spawn_prisma(logical_pos)
 
 
 func _on_director_enemy_attack_requested(enemy_type: String, _logical_pos: Vector2, _evt: Dictionary) -> void:
-	if enemy_type == ShardEnemy.ENEMY_TYPE and knight != null:
+	if knight == null:
+		return
+	if enemy_type == ShardEnemy.ENEMY_TYPE:
 		var best: ShardEnemy = null
 		var best_dist: float = 999999.0
 		for shard: ShardEnemy in active_shards:
@@ -981,14 +1144,51 @@ func _on_director_enemy_attack_requested(enemy_type: String, _logical_pos: Vecto
 					best = shard
 		if best != null:
 			best.request_telegraph_attack(knight.logical_pos)
+	elif enemy_type == PrismaEnemy.ENEMY_TYPE:
+		for prisma: PrismaEnemy in active_prismas:
+			if is_instance_valid(prisma) and not prisma.is_dead and prisma.request_onset_charge(knight.logical_pos):
+				break
 
 
-func _on_shard_shattered(
-	_enemy: ShardEnemy,
+func _on_director_onset_triggered(onset: Dictionary) -> void:
+	if knight == null or active_prismas.is_empty():
+		return
+	var band: String = str(onset.get("band", "MID"))
+	if band == "MID" or band == "HIGH":
+		for prisma: PrismaEnemy in active_prismas:
+			if is_instance_valid(prisma) and not prisma.is_dead and prisma.request_onset_charge(knight.logical_pos):
+				break
+
+
+func _on_prisma_projectile_fired(enemy: PrismaEnemy, start_logical: Vector2, dir_logical: Vector2) -> void:
+	spawn_prism_projectile(start_logical, dir_logical, PrismProjectile.DEFAULT_SPEED_PX, PrismProjectile.DEFAULT_PLAYER_DAMAGE, PrismProjectile.COL_EMERALD, PrismaEnemy.ENEMY_TYPE, enemy)
+	if knight != null and knight.combat_sfx != null:
+		knight.combat_sfx.play_enemy_spawn()
+
+
+func _on_projectile_reflected(_proj: PrismProjectile) -> void:
+	if rhythm_judge != null:
+		rhythm_judge.register_projectile_reflected()
+	add_camera_shake(0.24)
+	trigger_hitstop(0.014)
+	if beat_guide_overlay != null and knight != null:
+		beat_guide_overlay.spawn_judgment_popup(knight.position, RhythmJudge.GRADE_PERFECT, "ON", 0.0, "PARRY REFLECT!")
+
+
+func _on_projectile_hit_player(_proj: PrismProjectile, outcome: String) -> void:
+	if beat_guide_overlay == null or knight == null:
+		return
+	if outcome == "HIT":
+		add_camera_shake(0.22)
+		beat_guide_overlay.spawn_judgment_popup(knight.position, RhythmJudge.GRADE_OFF_BEAT, "ON", 0.0, "-%d HP" % PrismProjectile.DEFAULT_PLAYER_DAMAGE)
+
+
+func _on_enemy_shattered(
+	_enemy: Node2D,
 	enemy_type: String,
 	screen_pos: Vector2,
 	score_value: int,
-	killed_by_parry: bool
+	killed_by_special: bool
 ) -> void:
 	var awarded: int = score_value
 	if rhythm_judge != null:
@@ -1000,7 +1200,7 @@ func _on_shard_shattered(
 	if combat_vfx != null:
 		combat_vfx.spawn_impact_star(screen_pos + Vector2(0.0, -28.0), RhythmJudge.COLOR_PERFECT, 32.0, false)
 	if beat_guide_overlay != null:
-		var tag: String = "PARRY SHATTER +%d" % awarded if killed_by_parry else "SHATTER +%d" % awarded
+		var tag: String = "PARRY SHATTER +%d" % awarded if killed_by_special else "SHATTER +%d" % awarded
 		beat_guide_overlay.spawn_judgment_popup(screen_pos, RhythmJudge.GRADE_PERFECT, "ON", 0.0, tag)
 
 
