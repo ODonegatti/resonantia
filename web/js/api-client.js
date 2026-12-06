@@ -15,6 +15,14 @@ export const PLAYER_TAG_REGEX = /^[A-Za-z0-9_-]{2,32}$/;
 export const SHA256_REGEX = /^[0-9a-fA-F]{64}$/;
 export const MAX_UPLOAD_SIZE_BYTES = 20 * 1024 * 1024;
 export const ALLOWED_AUDIO_EXTENSIONS = Object.freeze([".mp3", ".wav", ".ogg"]);
+export const ALLOWED_TIKTOK_HOSTS = Object.freeze([
+  "tiktok.com",
+  "www.tiktok.com",
+  "m.tiktok.com",
+  "vm.tiktok.com",
+  "vt.tiktok.com",
+]);
+export const MAX_TIKTOK_URL_LENGTH = 512;
 export const TERMINAL_JOB_STATUSES = new Set(["COMPLETED", "FAILED"]);
 
 export class ApiError extends Error {
@@ -77,6 +85,46 @@ export function validateUploadFile(file) {
     };
   }
   return { valid: true, error: "" };
+}
+
+export function validateTikTokUrl(rawUrl) {
+  const cleaned = typeof rawUrl === "string" ? rawUrl.trim() : "";
+  if (!cleaned) {
+    return { valid: false, value: "", error: "Cole o link de um vídeo público do TikTok." };
+  }
+  if (cleaned.length > MAX_TIKTOK_URL_LENGTH) {
+    return { valid: false, value: cleaned, error: "Link muito longo (máximo 512 caracteres)." };
+  }
+  if (/\s/.test(cleaned)) {
+    return { valid: false, value: cleaned, error: "O link não deve conter espaços." };
+  }
+  let parsed;
+  try {
+    parsed = new URL(cleaned);
+  } catch {
+    return { valid: false, value: cleaned, error: "Formato de URL inválido. Use https://www.tiktok.com/..." };
+  }
+  if (parsed.protocol !== "https:") {
+    return { valid: false, value: cleaned, error: "Use um link HTTPS oficial do TikTok (https://...)." };
+  }
+  if (parsed.username || parsed.password) {
+    return { valid: false, value: cleaned, error: "Credenciais na URL não são permitidas." };
+  }
+  if (parsed.port && parsed.port !== "443") {
+    return { valid: false, value: cleaned, error: "Porta não permitida na URL." };
+  }
+  const host = parsed.hostname.toLowerCase().replace(/\.+$/, "");
+  if (!ALLOWED_TIKTOK_HOSTS.includes(host)) {
+    return {
+      valid: false,
+      value: cleaned,
+      error: "Domínio inválido. Use um link oficial do TikTok (tiktok.com, vm.tiktok.com ou vt.tiktok.com).",
+    };
+  }
+  if (!parsed.pathname || parsed.pathname === "/") {
+    return { valid: false, value: cleaned, error: "Informe o link completo de um vídeo específico do TikTok." };
+  }
+  return { valid: true, value: cleaned, error: "" };
 }
 
 export function extractRateLimitHeaders(headers) {
@@ -218,6 +266,75 @@ export function createApiClient({
       elapsedMs,
       rateLimit: extractRateLimitHeaders(response.headers),
     };
+  }
+
+  async function importTikTokTrack({ url, title = "", artist = "" }) {
+    const check = validateTikTokUrl(url);
+    if (!check.valid) {
+      throw new ApiError(check.error, { status: 400 });
+    }
+    const payload = { url: check.value };
+    if (title && title.trim()) {
+      payload.title = title.trim();
+    }
+    if (artist && artist.trim()) {
+      payload.artist = artist.trim();
+    }
+
+    const t0 = nowImpl();
+    const response = await fetchImpl(`${normalizedBase}/tracks/import-tiktok`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify(payload),
+    });
+    const elapsedMs = Math.max(0, Math.round(nowImpl() - t0));
+
+    if (!response.ok) {
+      throw await parseProblemDetailError(response);
+    }
+
+    const data = await response.json();
+    return {
+      status: response.status,
+      data,
+      cacheHit: Boolean(data.cacheHit),
+      deduplicated: Boolean(data.deduplicated),
+      readyImmediately: response.status === 200 && data.status === "COMPLETED",
+      elapsedMs,
+      rateLimit: extractRateLimitHeaders(response.headers),
+    };
+  }
+
+  async function listTracks({ q = "", page = 0, size = 20 } = {}) {
+    const safePage = Math.max(0, Math.floor(Number(page) || 0));
+    const safeSize = Math.max(1, Math.min(50, Math.floor(Number(size) || 20)));
+    const params = new URLSearchParams();
+    if (typeof q === "string" && q.trim()) {
+      params.set("q", q.trim());
+    }
+    params.set("page", String(safePage));
+    params.set("size", String(safeSize));
+
+    const t0 = nowImpl();
+    const response = await fetchImpl(`${normalizedBase}/tracks?${params.toString()}`, {
+      method: "GET",
+      headers: { Accept: "application/json" },
+      cache: "no-store",
+    });
+    const elapsedMs = Math.max(0, Math.round(nowImpl() - t0));
+    if (!response.ok) {
+      throw await parseProblemDetailError(response);
+    }
+    const data = await response.json();
+    return { status: response.status, data, elapsedMs };
+  }
+
+  function getTrackAudioUrl(sha256) {
+    const cleanSha = normalizeSha256(sha256);
+    return `${normalizedBase}/tracks/${cleanSha}/audio`;
   }
 
   async function getJob(jobId) {
@@ -441,11 +558,14 @@ export function createApiClient({
 
   return {
     checkHealth,
+    listTracks,
     uploadTrack,
+    importTikTokTrack,
     getJob,
     subscribeJobStream,
     getTrackMetadata,
     getTrackChart,
+    getTrackAudioUrl,
     submitRun,
     getLeaderboard,
   };

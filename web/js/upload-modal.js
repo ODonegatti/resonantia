@@ -1,13 +1,17 @@
 /**
- * RESONANTIA — Modal UPLOAD TRACK (Sprint 7 / Card #4)
- * - Drag & Drop / File Picker MP3/WAV/OGG <= 20 MB
- * - Exibe badge luminoso SHA-256 CACHE HIT (200 OK) ou stepper SSE ao vivo (202 Accepted)
- * - Mantem o File/Blob localmente em memoria para playback imediato via Web Audio API
- * - Degrada graciosamente em modo STATIC DEMO com guia local do docker compose.
+ * RESONANTIA — Modal UPLOAD / TIKTOK (Sprint 7)
+ * - Aba 1 (ARQUIVO LOCAL): Drag & Drop / File Picker MP3/WAV/OGG <= 20 MB
+ * - Aba 2 (LINK TIKTOK): Extrai áudio MP3 de link público do TikTok via media-extractor (yt-dlp + ffmpeg)
+ * - Ambos reutilizam o mesmo pipeline: SHA-256 CACHE HIT (200 OK) ou Stepper SSE ao vivo (202 Accepted)
+ * - Toda música analisada fica salva automaticamente no Catálogo Pesquisável (PostgreSQL + /data/uploads).
  */
 
-import { validateUploadFile } from "./api-client.js";
-import { deriveDefaultTitle, startTrackUploadFlow } from "./upload-flow.js";
+import { validateTikTokUrl, validateUploadFile } from "./api-client.js";
+import {
+  deriveDefaultTitle,
+  startTikTokImportFlow,
+  startTrackUploadFlow,
+} from "./upload-flow.js";
 
 export function initUploadModal({
   apiClient,
@@ -24,9 +28,15 @@ export function initUploadModal({
   const onlineBox = document.getElementById("upload-online-box");
   const btnOfflineDemos = document.getElementById("btn-upload-open-demos");
 
+  const tabFileBtn = document.getElementById("tab-upload-file");
+  const tabTikTokBtn = document.getElementById("tab-upload-tiktok");
+  const panelFile = document.getElementById("upload-panel-file");
+  const panelTikTok = document.getElementById("upload-panel-tiktok");
+
   const dropzone = document.getElementById("upload-dropzone");
   const fileInput = document.getElementById("upload-file-input");
   const fileInfoEl = document.getElementById("upload-file-info");
+  const tiktokUrlInput = document.getElementById("upload-tiktok-url");
   const titleInput = document.getElementById("upload-title-input");
   const artistInput = document.getElementById("upload-artist-input");
   const btnSubmit = document.getElementById("btn-upload-submit");
@@ -41,11 +51,13 @@ export function initUploadModal({
     return {
       open: () => {},
       close: () => {},
+      syncOnlineView: () => {},
       isOpen: () => false,
     };
   }
 
   let isOpenState = false;
+  let activeMode = "FILE"; // "FILE" | "TIKTOK"
   let selectedFile = null;
   let activeFlow = null;
   let readyPayload = null;
@@ -56,6 +68,13 @@ export function initUploadModal({
       window.clearInterval(retryCountdownId);
       retryCountdownId = null;
     }
+  };
+
+  const canSubmitCurrentMode = () => {
+    if (activeMode === "TIKTOK") {
+      return validateTikTokUrl(tiktokUrlInput?.value || "").valid;
+    }
+    return Boolean(selectedFile);
   };
 
   const setStepperPhase = (phase) => {
@@ -94,6 +113,20 @@ export function initUploadModal({
     statusMsgEl.dataset.tone = tone;
   };
 
+  const defaultIdleMessage = () =>
+    activeMode === "TIKTOK"
+      ? "Cole o link de um vídeo público do TikTok (https://www.tiktok.com/... ou https://vm.tiktok.com/...)."
+      : "Selecione um arquivo MP3, WAV ou OGG (até 20 MB) para analisar e salvar no Catálogo.";
+
+  const updateSubmitButtonState = () => {
+    if (!btnSubmit) {
+      return;
+    }
+    btnSubmit.textContent =
+      activeMode === "TIKTOK" ? "EXTRAIR TIKTOK & ANALISAR" : "ANALISAR COM PYTORCH";
+    btnSubmit.disabled = Boolean(activeFlow) || !canSubmitCurrentMode();
+  };
+
   const resetProgressUi = () => {
     stopRetryCountdown();
     readyPayload = null;
@@ -110,7 +143,25 @@ export function initUploadModal({
       btnLaunch.disabled = true;
     }
     setStepperPhase("IDLE");
-    setStatus("Selecione um arquivo MP3, WAV ou OGG (até 20 MB) para iniciar a análise PyTorch CPU.", "neutral");
+    setStatus(defaultIdleMessage(), "neutral");
+    updateSubmitButtonState();
+  };
+
+  const switchMode = (nextMode) => {
+    if (activeFlow) {
+      return;
+    }
+    activeMode = nextMode === "TIKTOK" ? "TIKTOK" : "FILE";
+    tabFileBtn?.classList.toggle("is-active", activeMode === "FILE");
+    tabFileBtn?.setAttribute("aria-selected", activeMode === "FILE" ? "true" : "false");
+    tabTikTokBtn?.classList.toggle("is-active", activeMode === "TIKTOK");
+    tabTikTokBtn?.setAttribute("aria-selected", activeMode === "TIKTOK" ? "true" : "false");
+    panelFile?.classList.toggle("is-hidden", activeMode !== "FILE");
+    panelTikTok?.classList.toggle("is-hidden", activeMode !== "TIKTOK");
+    resetProgressUi();
+    if (activeMode === "TIKTOK") {
+      tiktokUrlInput?.focus();
+    }
   };
 
   const applySelectedFile = (file) => {
@@ -120,9 +171,7 @@ export function initUploadModal({
       if (fileInfoEl) {
         fileInfoEl.textContent = "Arraste um MP3 / WAV / OGG aqui ou clique para escolher";
       }
-      if (btnSubmit) {
-        btnSubmit.disabled = true;
-      }
+      updateSubmitButtonState();
       return;
     }
 
@@ -132,9 +181,7 @@ export function initUploadModal({
       if (fileInfoEl) {
         fileInfoEl.textContent = file.name;
       }
-      if (btnSubmit) {
-        btnSubmit.disabled = true;
-      }
+      updateSubmitButtonState();
       setStatus(validation.error, "error");
       return;
     }
@@ -147,14 +194,81 @@ export function initUploadModal({
     if (titleInput && !titleInput.value.trim()) {
       titleInput.value = deriveDefaultTitle(file.name);
     }
-    if (btnSubmit) {
-      btnSubmit.disabled = false;
-    }
-    setStatus("Arquivo validado. Clique em ANALISAR COM PYTORCH para enviar à fila.", "neutral");
+    updateSubmitButtonState();
+    setStatus("Arquivo validado. Clique em ANALISAR COM PYTORCH para enviar e salvar no catálogo.", "neutral");
   };
 
-  const handleUploadClick = async () => {
-    if (!selectedFile || !apiClient) {
+  const handleFlowStateChange = (ev) => {
+    setStepperPhase(ev.phase);
+    if (ev.phase === "UPLOADING" || ev.phase === "QUEUED" || ev.phase === "PROCESSING") {
+      setStatus(ev.message, "active");
+      if (workerMetaEl && ev.workerId) {
+        workerMetaEl.textContent = `WORKER: ${ev.workerId} // JOB: ${(ev.jobId || "").slice(0, 8)}…`;
+        workerMetaEl.classList.remove("is-hidden");
+      }
+    } else if (ev.phase === "CACHE_HIT") {
+      setStatus(ev.message, "ready");
+      if (cacheHitBanner) {
+        cacheHitBanner.textContent = `⚡ SHA-256 CACHE HIT (${ev.uploadElapsedMs} ms) — DEDUPLICAÇÃO INSTANTÂNEA`;
+        cacheHitBanner.classList.remove("is-hidden");
+      }
+    } else if (ev.phase === "READY") {
+      readyPayload = {
+        ...ev,
+        file: activeMode === "FILE" ? selectedFile : null,
+        importSource: activeMode,
+      };
+      setStatus(ev.message, "ready");
+      if (cacheHitBanner && (ev.cacheHit || ev.deduplicated)) {
+        cacheHitBanner.textContent = ev.cacheHit
+          ? `⚡ SHA-256 CACHE HIT (${ev.uploadElapsedMs} ms) • X-Cache: ${ev.chartCacheStatus}`
+          : `⚡ DEDUP SHA-256 (${ev.uploadElapsedMs} ms) • X-Cache: ${ev.chartCacheStatus}`;
+        cacheHitBanner.classList.remove("is-hidden");
+      }
+      if (workerMetaEl) {
+        const bpm = Math.round(ev.chartParsed?.bpm || 120);
+        const beats = ev.chartParsed?.beats?.length || 0;
+        const events = ev.chartParsed?.events?.length || 0;
+        const workerPart = ev.workerId
+          ? `${ev.workerId} (${ev.processingMs} ms)`
+          : `CACHE (${ev.uploadElapsedMs} ms)`;
+        workerMetaEl.textContent = `${workerPart} • ${bpm} BPM • ${beats} BEATS • ${events} EVENTOS • SALVA NO CATÁLOGO`;
+        workerMetaEl.classList.remove("is-hidden");
+      }
+      if (btnLaunch) {
+        btnLaunch.classList.remove("is-hidden");
+        btnLaunch.disabled = false;
+      }
+      if (btnSubmit) {
+        btnSubmit.disabled = false;
+      }
+    } else if (ev.phase === "ERROR" || ev.phase === "FAILED") {
+      setStatus(ev.message, "error");
+      if (btnSubmit) {
+        btnSubmit.disabled = false;
+      }
+      if (ev.status === 429 && Number.isFinite(ev.retryAfterSec) && ev.retryAfterSec > 0) {
+        let remaining = ev.retryAfterSec;
+        if (btnSubmit) {
+          btnSubmit.disabled = true;
+        }
+        setStatus(`Rate limit atingido (429). Nova tentativa liberada em ${remaining}s...`, "error");
+        retryCountdownId = window.setInterval(() => {
+          remaining -= 1;
+          if (remaining <= 0) {
+            stopRetryCountdown();
+            updateSubmitButtonState();
+            setStatus("Janela de rate limit renovada. Você pode tentar novamente.", "neutral");
+          } else {
+            setStatus(`Rate limit atingido (429). Nova tentativa liberada em ${remaining}s...`, "error");
+          }
+        }, 1000);
+      }
+    }
+  };
+
+  const handleSubmitClick = async () => {
+    if (!apiClient || !canSubmitCurrentMode()) {
       return;
     }
     if (activeFlow) {
@@ -162,77 +276,37 @@ export function initUploadModal({
       activeFlow = null;
     }
     resetProgressUi();
-    btnSubmit.disabled = true;
+    if (btnSubmit) {
+      btnSubmit.disabled = true;
+    }
 
-    activeFlow = startTrackUploadFlow({
-      apiClient,
-      file: selectedFile,
-      title: titleInput?.value || "",
-      artist: artistInput?.value || "",
-      onStateChange: (ev) => {
-        setStepperPhase(ev.phase);
-        if (ev.phase === "UPLOADING" || ev.phase === "QUEUED" || ev.phase === "PROCESSING") {
-          setStatus(ev.message, "active");
-          if (workerMetaEl && ev.workerId) {
-            workerMetaEl.textContent = `WORKER: ${ev.workerId} // JOB: ${(ev.jobId || "").slice(0, 8)}…`;
-            workerMetaEl.classList.remove("is-hidden");
-          }
-        } else if (ev.phase === "CACHE_HIT") {
-          setStatus(ev.message, "ready");
-          if (cacheHitBanner) {
-            cacheHitBanner.textContent = `⚡ SHA-256 CACHE HIT (${ev.uploadElapsedMs} ms) — DEDUPLICAÇÃO INSTANTÂNEA`;
-            cacheHitBanner.classList.remove("is-hidden");
-          }
-        } else if (ev.phase === "READY") {
-          readyPayload = { ...ev, file: selectedFile };
-          setStatus(ev.message, "ready");
-          if (cacheHitBanner && (ev.cacheHit || ev.deduplicated)) {
-            cacheHitBanner.textContent = ev.cacheHit
-              ? `⚡ SHA-256 CACHE HIT (${ev.uploadElapsedMs} ms) • X-Cache: ${ev.chartCacheStatus}`
-              : `⚡ DEDUP SHA-256 (${ev.uploadElapsedMs} ms) • X-Cache: ${ev.chartCacheStatus}`;
-            cacheHitBanner.classList.remove("is-hidden");
-          }
-          if (workerMetaEl) {
-            const bpm = Math.round(ev.chartParsed?.bpm || 120);
-            const beats = ev.chartParsed?.beats?.length || 0;
-            const events = ev.chartParsed?.events?.length || 0;
-            const workerPart = ev.workerId ? `${ev.workerId} (${ev.processingMs} ms)` : `CACHE (${ev.uploadElapsedMs} ms)`;
-            workerMetaEl.textContent = `${workerPart} • ${bpm} BPM • ${beats} BEATS • ${events} EVENTOS • X-Cache: ${ev.chartCacheStatus}`;
-            workerMetaEl.classList.remove("is-hidden");
-          }
-          if (btnLaunch) {
-            btnLaunch.classList.remove("is-hidden");
-            btnLaunch.disabled = false;
-          }
-          btnSubmit.disabled = false;
-        } else if (ev.phase === "ERROR" || ev.phase === "FAILED") {
-          setStatus(ev.message, "error");
-          btnSubmit.disabled = false;
-          if (ev.status === 429 && Number.isFinite(ev.retryAfterSec) && ev.retryAfterSec > 0) {
-            let remaining = ev.retryAfterSec;
-            btnSubmit.disabled = true;
-            setStatus(`Rate limit atingido (429). Novo upload liberado em ${remaining}s...`, "error");
-            retryCountdownId = window.setInterval(() => {
-              remaining -= 1;
-              if (remaining <= 0) {
-                stopRetryCountdown();
-                btnSubmit.disabled = !selectedFile;
-                setStatus("Janela de rate limit renovada. Você pode tentar novamente.", "neutral");
-              } else {
-                setStatus(`Rate limit atingido (429). Novo upload liberado em ${remaining}s...`, "error");
-              }
-            }, 1000);
-          }
-        }
-      },
-    });
+    if (activeMode === "TIKTOK") {
+      activeFlow = startTikTokImportFlow({
+        apiClient,
+        url: tiktokUrlInput?.value || "",
+        title: titleInput?.value || "",
+        artist: artistInput?.value || "",
+        onStateChange: handleFlowStateChange,
+      });
+    } else {
+      activeFlow = startTrackUploadFlow({
+        apiClient,
+        file: selectedFile,
+        title: titleInput?.value || "",
+        artist: artistInput?.value || "",
+        onStateChange: handleFlowStateChange,
+      });
+    }
 
     try {
       await activeFlow.promise;
     } catch {
-      // Estado de erro ja renderizado no onStateChange
+      // Estado de erro já renderizado via handleFlowStateChange
     } finally {
       activeFlow = null;
+      if (retryCountdownId === null) {
+        updateSubmitButtonState();
+      }
     }
   };
 
@@ -242,17 +316,21 @@ export function initUploadModal({
     onlineBox?.classList.toggle("is-hidden", !online);
   };
 
-  const open = async () => {
+  const open = async (initialMode = null) => {
     if (isOpenState) {
       return;
     }
     isOpenState = true;
     syncOnlineView();
+    if (initialMode === "TIKTOK" || initialMode === "FILE") {
+      activeMode = initialMode;
+    }
+    tabFileBtn?.classList.toggle("is-active", activeMode === "FILE");
+    tabTikTokBtn?.classList.toggle("is-active", activeMode === "TIKTOK");
+    panelFile?.classList.toggle("is-hidden", activeMode !== "FILE");
+    panelTikTok?.classList.toggle("is-hidden", activeMode !== "TIKTOK");
     if (!readyPayload) {
       resetProgressUi();
-      if (btnSubmit) {
-        btnSubmit.disabled = !selectedFile;
-      }
     }
     backdrop.classList.remove("is-hidden");
     backdrop.setAttribute("aria-hidden", "false");
@@ -290,6 +368,31 @@ export function initUploadModal({
     onOpenDemos();
   });
 
+  tabFileBtn?.addEventListener("click", () => switchMode("FILE"));
+  tabTikTokBtn?.addEventListener("click", () => switchMode("TIKTOK"));
+
+  tiktokUrlInput?.addEventListener("input", () => {
+    const raw = tiktokUrlInput.value.trim();
+    if (!raw) {
+      setStatus(defaultIdleMessage(), "neutral");
+    } else {
+      const check = validateTikTokUrl(raw);
+      if (!check.valid) {
+        setStatus(check.error, "error");
+      } else {
+        setStatus("Link oficial do TikTok validado. Clique em EXTRAIR TIKTOK & ANALISAR.", "neutral");
+      }
+    }
+    updateSubmitButtonState();
+  });
+
+  tiktokUrlInput?.addEventListener("keydown", (event) => {
+    if (event.code === "Enter" && canSubmitCurrentMode()) {
+      event.preventDefault();
+      void handleSubmitClick();
+    }
+  });
+
   dropzone?.addEventListener("click", () => {
     fileInput?.click();
   });
@@ -313,7 +416,7 @@ export function initUploadModal({
   });
 
   btnSubmit?.addEventListener("click", () => {
-    void handleUploadClick();
+    void handleSubmitClick();
   });
 
   btnLaunch?.addEventListener("click", async () => {

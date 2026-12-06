@@ -7,6 +7,7 @@ import {
   createApiClient,
   normalizeSha256,
   validatePlayerTag,
+  validateTikTokUrl,
   validateUploadFile,
 } from "../js/api-client.js";
 
@@ -53,6 +54,17 @@ describe("api-client validators", () => {
       validateUploadFile({ name: "huge.wav", size: MAX_UPLOAD_SIZE_BYTES + 1 }).valid,
       false
     );
+  });
+
+  it("validates official HTTPS TikTok URLs and rejects SSRF or other domains", () => {
+    assert.equal(validateTikTokUrl("https://www.tiktok.com/@creator/video/734567890").valid, true);
+    assert.equal(validateTikTokUrl("https://vm.tiktok.com/ZM8abc123/").valid, true);
+    assert.equal(validateTikTokUrl("https://vt.tiktok.com/ZS8xyz999/").valid, true);
+    assert.equal(validateTikTokUrl("http://www.tiktok.com/@creator/video/123").valid, false);
+    assert.equal(validateTikTokUrl("https://youtube.com/watch?v=abc").valid, false);
+    assert.equal(validateTikTokUrl("https://127.0.0.1/video/123").valid, false);
+    assert.equal(validateTikTokUrl("https://tiktok.com.evil.com/@a/video/1").valid, false);
+    assert.equal(validateTikTokUrl("https://www.tiktok.com/").valid, false);
   });
 });
 
@@ -203,5 +215,53 @@ describe("createApiClient REST & SSE contracts", () => {
     const lb = await client.getLeaderboard(VALID_SHA, { page: 0, size: 20 });
     assert.equal(lb.cacheStatus, "MISS");
     assert.equal(lb.data.totalPlayers, 1);
+  });
+
+  it("searches catalog via listTracks, builds audio URL, and imports TikTok links", async () => {
+    let seenUrls = [];
+    const client = createApiClient({
+      fetchImpl: async (url, init) => {
+        seenUrls.push({ url: String(url), method: init?.method || "GET" });
+        if (String(url).includes("/tracks/import-tiktok")) {
+          return mockResponse({
+            status: 202,
+            body: {
+              trackSha256: VALID_SHA,
+              jobId: "job-tt-1",
+              status: "QUEUED",
+              deduplicated: false,
+              cacheHit: false,
+              title: "TikTok Phonk",
+              artist: "Creator",
+              streamUrl: "/api/jobs/job-tt-1/stream",
+              chartUrl: `/api/tracks/${VALID_SHA}/chart`,
+            },
+          });
+        }
+        return mockResponse({
+          status: 200,
+          body: {
+            query: "cathedral",
+            page: 0,
+            size: 20,
+            totalTracks: 1,
+            totalPages: 1,
+            items: [{ trackSha256: VALID_SHA, title: "Cathedral Battle", playersCount: 3 }],
+          },
+        });
+      },
+    });
+
+    const listRes = await client.listTracks({ q: "cathedral", page: 0, size: 20 });
+    assert.equal(listRes.data.totalTracks, 1);
+    assert.ok(seenUrls[0].url.includes("/api/tracks?q=cathedral&page=0&size=20"));
+    assert.equal(client.getTrackAudioUrl(VALID_SHA), `/api/tracks/${VALID_SHA}/audio`);
+
+    const importRes = await client.importTikTokTrack({
+      url: "https://vm.tiktok.com/ZM8abc123/",
+      title: "TikTok Phonk",
+    });
+    assert.equal(importRes.status, 202);
+    assert.equal(importRes.data.jobId, "job-tt-1");
   });
 });

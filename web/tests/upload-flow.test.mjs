@@ -2,7 +2,11 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 
 import { ApiError } from "../js/api-client.js";
-import { deriveDefaultTitle, startTrackUploadFlow } from "../js/upload-flow.js";
+import {
+  deriveDefaultTitle,
+  startTikTokImportFlow,
+  startTrackUploadFlow,
+} from "../js/upload-flow.js";
 
 const SHA = "c50e1a17e1b21a500ab1db6277c0afe5081c1fd4e2a8001b36015e54b80a9610";
 
@@ -172,5 +176,57 @@ describe("upload-flow state machine", () => {
     });
     await assert.rejects(() => flow2.promise);
     assert.equal(failedEvents[0].errorCode, "AUDIO_DECODE_FAILED");
+  });
+
+  it("executes TikTok import flow (202 -> SSE -> READY with persisted audioUrl) and rejects invalid URLs", async () => {
+    const phases = [];
+    const fakeApi = {
+      importTikTokTrack: async () => ({
+        status: 202,
+        cacheHit: false,
+        deduplicated: false,
+        readyImmediately: false,
+        elapsedMs: 1420,
+        data: {
+          trackSha256: SHA,
+          jobId: "job-tt-9",
+          status: "QUEUED",
+          title: "Cathedral Edit",
+          artist: "DJ Vitral",
+          streamUrl: "/api/jobs/job-tt-9/stream",
+        },
+      }),
+      subscribeJobStream: (_jobId, { onStatus }) => {
+        queueMicrotask(() => {
+          onStatus({ status: "PROCESSING", jobId: "job-tt-9", workerId: "worker-01" });
+          onStatus({ status: "COMPLETED", jobId: "job-tt-9", workerId: "worker-01", processingMs: 390 });
+        });
+        return { close: () => {} };
+      },
+      getTrackChart: async () => ({
+        rawJson: '{"schema_version":"1.0","bpm":142,"beats":[{"time_sec":0}]}',
+        parsed: { schema_version: "1.0", bpm: 142, beats: [{ time_sec: 0 }] },
+        cacheStatus: "HIT",
+        elapsedMs: 3,
+      }),
+      getTrackAudioUrl: (sha) => `/api/tracks/${sha}/audio`,
+    };
+
+    const flow = startTikTokImportFlow({
+      apiClient: fakeApi,
+      url: "https://vm.tiktok.com/ZM8abc123/",
+      onStateChange: (ev) => phases.push(ev.phase),
+    });
+
+    const ready = await flow.promise;
+    assert.deepEqual(phases, ["UPLOADING", "QUEUED", "PROCESSING", "READY"]);
+    assert.equal(ready.audioUrl, `/api/tracks/${SHA}/audio`);
+    assert.equal(ready.workerId, "worker-01");
+
+    const badFlow = startTikTokImportFlow({
+      apiClient: fakeApi,
+      url: "https://youtube.com/watch?v=invalid",
+    });
+    await assert.rejects(() => badFlow.promise, (err) => err instanceof ApiError && err.status === 400);
   });
 });

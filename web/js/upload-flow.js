@@ -1,15 +1,15 @@
 /**
- * RESONANTIA — Máquina de Estados Pura do Fluxo UPLOAD TRACK (Sprint 7 / Card #4)
+ * RESONANTIA — Máquina de Estados Pura dos Fluxos UPLOAD TRACK & IMPORT TIKTOK (Sprint 7)
  * Orquestra:
- *   1. Validação cliente (MP3/WAV/OGG <= 20 MB)
- *   2. POST /api/tracks:
+ *   1. Validação cliente (arquivo MP3/WAV/OGG <= 20 MB ou link HTTPS oficial do TikTok)
+ *   2. POST /api/tracks ou POST /api/tracks/import-tiktok:
  *      - 200 OK (SHA-256 CACHE HIT) -> GET /api/tracks/{sha256}/chart imediato
  *      - 202 Accepted -> SSE GET /api/jobs/{jobId}/stream (QUEUED -> PROCESSING -> COMPLETED|FAILED)
  *        -> GET /api/tracks/{sha256}/chart
- *   3. Tratamento padronizado RFC 7807 (413, 415, 429 + Retry-After, 503, FAILED).
+ *   3. Tratamento padronizado RFC 7807 (400, 413, 415, 422, 429 + Retry-After, 502/503/504, FAILED).
  */
 
-import { ApiError, validateUploadFile } from "./api-client.js";
+import { ApiError, validateTikTokUrl, validateUploadFile } from "./api-client.js";
 
 export function deriveDefaultTitle(filename = "") {
   const base = String(filename)
@@ -21,11 +21,12 @@ export function deriveDefaultTitle(filename = "") {
   return base || "Untitled Track";
 }
 
-export function startTrackUploadFlow({
+function runIngestionStateMachine({
   apiClient,
-  file,
-  title = "",
-  artist = "",
+  initialTitle,
+  initialArtist,
+  uploadingMessage,
+  submitRequest,
   onStateChange = () => {},
 }) {
   let cancelled = false;
@@ -46,30 +47,16 @@ export function startTrackUploadFlow({
   };
 
   const promise = (async () => {
-    const check = validateUploadFile(file);
-    if (!check.valid) {
-      const err = new ApiError(check.error, { status: 400 });
-      emit({ phase: "ERROR", status: 400, message: err.message, retryAfterSec: null });
-      throw err;
-    }
-
-    const effectiveTitle = title.trim() || deriveDefaultTitle(file.name);
-    const effectiveArtist = artist.trim() || "Local Upload";
-
     emit({
       phase: "UPLOADING",
-      title: effectiveTitle,
-      artist: effectiveArtist,
-      message: "Enviando áudio e calculando SHA-256 no servidor...",
+      title: initialTitle,
+      artist: initialArtist,
+      message: uploadingMessage,
     });
 
     let uploadRes;
     try {
-      uploadRes = await apiClient.uploadTrack({
-        file,
-        title: effectiveTitle,
-        artist: effectiveArtist,
-      });
+      uploadRes = await submitRequest();
     } catch (err) {
       const status = err instanceof ApiError ? err.status : 0;
       const retryAfterSec = err instanceof ApiError ? err.retryAfterSec : null;
@@ -84,8 +71,12 @@ export function startTrackUploadFlow({
 
     const uploadData = uploadRes.data;
     const sha256 = uploadData.trackSha256;
-    const resolvedTitle = uploadData.title || effectiveTitle;
-    const resolvedArtist = uploadData.artist || effectiveArtist;
+    const resolvedTitle = uploadData.title || initialTitle || "Untitled Track";
+    const resolvedArtist = uploadData.artist || initialArtist || "Unknown Artist";
+    const audioUrl =
+      typeof apiClient.getTrackAudioUrl === "function"
+        ? apiClient.getTrackAudioUrl(sha256)
+        : `/api/tracks/${sha256}/audio`;
 
     // Fast-path: 200 OK (SHA-256 Cache Hit no Redis ou Beatmap pronto no PostgreSQL)
     if (uploadRes.readyImmediately) {
@@ -94,6 +85,7 @@ export function startTrackUploadFlow({
         trackSha256: sha256,
         title: resolvedTitle,
         artist: resolvedArtist,
+        audioUrl,
         cacheHit: uploadRes.cacheHit,
         deduplicated: uploadRes.deduplicated,
         uploadElapsedMs: uploadRes.elapsedMs,
@@ -113,6 +105,7 @@ export function startTrackUploadFlow({
         trackSha256: sha256,
         title: resolvedTitle,
         artist: resolvedArtist,
+        audioUrl,
         cacheHit: uploadRes.cacheHit,
         deduplicated: uploadRes.deduplicated,
         uploadElapsedMs: uploadRes.elapsedMs,
@@ -122,7 +115,7 @@ export function startTrackUploadFlow({
         workerId: null,
         chartRawJson: chartRes.rawJson,
         chartParsed: chartRes.parsed,
-        message: "Partitura determinística pronta para combate!",
+        message: "Partitura determinística pronta e salva no catálogo!",
       };
       emit(readyState);
       return readyState;
@@ -137,6 +130,7 @@ export function startTrackUploadFlow({
       trackSha256: sha256,
       title: resolvedTitle,
       artist: resolvedArtist,
+      audioUrl,
       deduplicated: uploadRes.deduplicated,
       uploadElapsedMs: uploadRes.elapsedMs,
       rateLimit: uploadRes.rateLimit,
@@ -221,6 +215,7 @@ export function startTrackUploadFlow({
       trackSha256: sha256,
       title: resolvedTitle,
       artist: resolvedArtist,
+      audioUrl,
       cacheHit: false,
       deduplicated: uploadRes.deduplicated,
       uploadElapsedMs: uploadRes.elapsedMs,
@@ -230,11 +225,72 @@ export function startTrackUploadFlow({
       workerId: terminalDto.workerId || null,
       chartRawJson: chartRes.rawJson,
       chartParsed: chartRes.parsed,
-      message: `Análise concluída por ${terminalDto.workerId || "worker"} em ${terminalDto.processingMs ?? 0} ms!`,
+      message: `Análise concluída por ${terminalDto.workerId || "worker"} em ${terminalDto.processingMs ?? 0} ms e salva no catálogo!`,
     };
     emit(readyState);
     return readyState;
   })();
 
   return { promise, cancel };
+}
+
+export function startTrackUploadFlow({
+  apiClient,
+  file,
+  title = "",
+  artist = "",
+  onStateChange = () => {},
+}) {
+  const check = validateUploadFile(file);
+  if (!check.valid) {
+    const err = new ApiError(check.error, { status: 400 });
+    onStateChange({ phase: "ERROR", status: 400, message: err.message, retryAfterSec: null });
+    return { promise: Promise.reject(err), cancel: () => {} };
+  }
+
+  const effectiveTitle = title.trim() || deriveDefaultTitle(file.name);
+  const effectiveArtist = artist.trim() || "Local Upload";
+
+  return runIngestionStateMachine({
+    apiClient,
+    initialTitle: effectiveTitle,
+    initialArtist: effectiveArtist,
+    uploadingMessage: "Enviando áudio e calculando SHA-256 no servidor...",
+    submitRequest: () =>
+      apiClient.uploadTrack({
+        file,
+        title: effectiveTitle,
+        artist: effectiveArtist,
+      }),
+    onStateChange,
+  });
+}
+
+export function startTikTokImportFlow({
+  apiClient,
+  url,
+  title = "",
+  artist = "",
+  onStateChange = () => {},
+}) {
+  const check = validateTikTokUrl(url);
+  if (!check.valid) {
+    const err = new ApiError(check.error, { status: 400 });
+    onStateChange({ phase: "ERROR", status: 400, message: err.message, retryAfterSec: null });
+    return { promise: Promise.reject(err), cancel: () => {} };
+  }
+
+  return runIngestionStateMachine({
+    apiClient,
+    initialTitle: title.trim() || "TikTok Track",
+    initialArtist: artist.trim() || "TikTok Import",
+    uploadingMessage: "Extraindo áudio MP3 do link do TikTok (yt-dlp + ffmpeg)...",
+    submitRequest: () =>
+      apiClient.importTikTokTrack({
+        url: check.value,
+        title: title.trim(),
+        artist: artist.trim(),
+      }),
+    onStateChange,
+  });
 }

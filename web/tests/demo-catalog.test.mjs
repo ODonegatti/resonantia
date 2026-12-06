@@ -5,9 +5,11 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import {
+  filterCatalogTracks,
   formatDurationSec,
   loadLocalBest,
   loadSavedPlayerTag,
+  mergeCatalogTracks,
   saveLocalBest,
   savePlayerTag,
 } from "../js/demo-catalog.js";
@@ -83,5 +85,80 @@ describe("demo-catalog & local best persistence", () => {
       assert.ok(track.audio_url.endsWith(".mp3"));
       assert.ok(track.chart_url.endsWith(".chart.json"));
     }
+  });
+
+  it("merges API library tracks with CC0 demos without duplicate SHA-256 and filters by name/artist", () => {
+    const shaDemo = "1".repeat(64);
+    const shaUpload = "2".repeat(64);
+    const merged = mergeCatalogTracks({
+      apiItems: [
+        {
+          trackSha256: shaUpload,
+          title: "Phonk Cathedral",
+          artist: "TikTok DJ",
+          bpm: 140,
+          durationSec: 65,
+          playersCount: 5,
+          topScore: 42000,
+          audioUrl: `/api/tracks/${shaUpload}/audio`,
+          chartUrl: `/api/tracks/${shaUpload}/chart`,
+        },
+        {
+          trackSha256: shaDemo,
+          title: "Battle Theme",
+          artist: "Wolfgang_",
+          bpm: 132,
+          durationSec: 120,
+          playersCount: 9,
+          topScore: 88000,
+          audioUrl: `/api/tracks/${shaDemo}/audio`,
+          chartUrl: `/api/tracks/${shaDemo}/chart`,
+        },
+      ],
+      demoTracks: [
+        {
+          id: "cathedral-battle",
+          sha256: shaDemo,
+          title: "Battle Theme",
+          artist: "Wolfgang_",
+          bpm: 132,
+          duration_sec: 120,
+          audio_url: "./assets/demos/cathedral-battle.mp3",
+          chart_url: "./assets/demos/cathedral-battle.chart.json",
+          license: "CC0-1.0",
+        },
+        {
+          id: "astral",
+          sha256: "3".repeat(64),
+          title: "Astral Synthwave",
+          artist: "CC0 Composer",
+          bpm: 118,
+          duration_sec: 95,
+          audio_url: "./assets/demos/astral.mp3",
+          chart_url: "./assets/demos/astral.chart.json",
+          license: "CC0-1.0",
+        },
+      ],
+    });
+
+    assert.equal(merged.length, 3);
+    assert.equal(merged[0].sourceType, "API");
+    assert.equal(merged[0].audio_url, `/api/tracks/${shaUpload}/audio`);
+    assert.equal(merged[1].inApi, true);
+    assert.equal(merged[1].playersCount, 9);
+
+    const byName = filterCatalogTracks(merged, { query: "phonk" });
+    assert.equal(byName.length, 1);
+    assert.equal(byName[0].sha256, shaUpload);
+
+    const byArtist = filterCatalogTracks(merged, { query: "wolfgang" });
+    assert.equal(byArtist.length, 1);
+    assert.equal(byArtist[0].sha256, shaDemo);
+
+    const libraryOnly = filterCatalogTracks(merged, { filter: "LIBRARY" });
+    assert.equal(libraryOnly.length, 2);
+
+    const demosOnly = filterCatalogTracks(merged, { filter: "DEMO" });
+    assert.equal(demosOnly.length, 2);
   });
 });

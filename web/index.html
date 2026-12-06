@@ -50,9 +50,10 @@
               class="gothic-btn gothic-btn-primary"
               disabled
               aria-describedby="engine-hint"
+              title="Pesquise qualquer música salva ou demo CC0, veja o ranking e jogue"
             >
               <span class="btn-diamond btn-diamond-left" aria-hidden="true"></span>
-              <span class="btn-label">PLAY DEMO</span>
+              <span class="btn-label">TRACK CATALOG</span>
               <span class="btn-diamond btn-diamond-right" aria-hidden="true"></span>
             </button>
 
@@ -61,10 +62,10 @@
               type="button"
               class="gothic-btn gothic-btn-secondary"
               disabled
-              title="Envie qualquer MP3, WAV ou OGG para análise PyTorch CPU + fila Redis"
+              title="Envie MP3/WAV/OGG ou importe áudio direto por link de vídeo do TikTok"
             >
               <span class="btn-diamond btn-diamond-left" aria-hidden="true"></span>
-              <span class="btn-label">UPLOAD TRACK</span>
+              <span class="btn-label">UPLOAD / TIKTOK</span>
               <span class="btn-diamond btn-diamond-right" aria-hidden="true"></span>
             </button>
 
@@ -182,7 +183,7 @@
     </div>
   </div>
 
-  <!-- Modal Seletor de Demos CC0 (Sprint 7 / Card #3) -->
+  <!-- Modal Catálogo Pesquisável com Ranking ao Selecionar (Sprint 7) -->
   <div
     id="demo-catalog-modal"
     class="calib-modal-backdrop is-hidden"
@@ -191,26 +192,107 @@
     aria-labelledby="demo-catalog-title"
     aria-hidden="true"
   >
-    <div class="calib-modal-card modal-card-wide">
+    <div class="calib-modal-card modal-card-catalog">
       <header class="calib-modal-header">
         <div>
-          <p class="calib-kicker">RESONANTIA TCN v1 // CC0 1.0 PUBLIC DOMAIN</p>
-          <h2 id="demo-catalog-title" class="calib-title">SELECT DEMO TRACK</h2>
+          <p class="calib-kicker">RESONANTIA TCN v1 // BIBLIOTECA PERSISTENTE &amp; DEMOS CC0</p>
+          <h2 id="demo-catalog-title" class="calib-title">TRACK CATALOG</h2>
         </div>
-        <button id="btn-demo-close" type="button" class="calib-close-btn" aria-label="Fechar seletor de demos">
-          &times;
-        </button>
+        <div class="catalog-header-actions">
+          <button id="btn-catalog-open-upload" type="button" class="calib-ghost-btn">
+            + UPLOAD / TIKTOK
+          </button>
+          <button id="btn-demo-close" type="button" class="calib-close-btn" aria-label="Fechar catálogo de músicas">
+            &times;
+          </button>
+        </div>
       </header>
 
       <div id="demo-catalog-mode-note" class="calib-gamepad-badge" data-online="false">
-        STATIC DEMO // 100% JOGÁVEL OFFLINE • 5 FAIXAS CC0 ANALISADAS PELA TCN
+        STATIC DEMO // 100% JOGÁVEL OFFLINE • PESQUISE E SELECIONE UMA DAS 5 FAIXAS CC0
       </div>
 
-      <div id="demo-catalog-list" class="demo-catalog-list" role="list"></div>
+      <div class="catalog-toolbar">
+        <div class="catalog-search-wrap">
+          <input
+            id="catalog-search-input"
+            type="search"
+            maxlength="120"
+            class="gothic-input catalog-search-input"
+            placeholder="Pesquisar música ou artista pelo nome..."
+            aria-label="Pesquisar música pelo nome"
+          />
+        </div>
+        <div class="catalog-filter-tabs" role="tablist" aria-label="Filtrar catálogo">
+          <button type="button" class="catalog-filter-btn is-active" data-catalog-filter="ALL">TODAS</button>
+          <button type="button" class="catalog-filter-btn" data-catalog-filter="LIBRARY">SALVAS (API)</button>
+          <button type="button" class="catalog-filter-btn" data-catalog-filter="DEMO">DEMOS CC0</button>
+        </div>
+      </div>
+
+      <div class="catalog-layout">
+        <div id="demo-catalog-list" class="demo-catalog-list catalog-list-pane" role="list"></div>
+
+        <aside class="catalog-detail-pane" aria-label="Detalhes e Ranking da música selecionada">
+          <div id="catalog-detail-empty" class="catalog-detail-empty">
+            Selecione uma música à esquerda para ver seu ranking e jogar.
+          </div>
+
+          <div id="catalog-detail-content" class="catalog-detail-content is-hidden">
+            <div class="catalog-detail-head">
+              <span id="catalog-detail-source" class="catalog-source-pill" data-source="demo">DEMO CC0</span>
+              <h3 id="catalog-detail-title" class="catalog-detail-title"></h3>
+              <p id="catalog-detail-artist" class="catalog-detail-artist"></p>
+              <p id="catalog-detail-meta" class="catalog-detail-meta"></p>
+            </div>
+
+            <button id="btn-catalog-play-selected" type="button" class="gothic-btn gothic-btn-primary catalog-play-cta">
+              <span class="btn-diamond btn-diamond-left" aria-hidden="true"></span>
+              <span id="catalog-play-label" class="btn-label">JOGAR ESTA MÚSICA</span>
+              <span class="btn-diamond btn-diamond-right" aria-hidden="true"></span>
+            </button>
+
+            <div class="catalog-detail-ranking">
+              <div id="catalog-detail-cache" class="calib-gamepad-badge catalog-detail-cache is-hidden" data-cache="STATIC"></div>
+              <p id="catalog-detail-lb-feedback" class="calib-tap-feedback is-hidden" data-tone="neutral"></p>
+
+              <button id="btn-catalog-sync-demo" type="button" class="gothic-btn gothic-btn-secondary calib-inline-btn is-hidden">
+                ATIVAR RANKING NA API
+              </button>
+
+              <div id="catalog-detail-static" class="lb-static-box is-hidden">
+                <p id="catalog-detail-static-best" class="lb-static-best"></p>
+              </div>
+
+              <div id="catalog-detail-online" class="lb-online-box is-hidden">
+                <div class="lb-table-wrap catalog-lb-wrap">
+                  <table class="lb-table">
+                    <thead>
+                      <tr>
+                        <th>#</th>
+                        <th>PLAYER</th>
+                        <th>SCORE</th>
+                        <th>ACC</th>
+                        <th>COMBO</th>
+                      </tr>
+                    </thead>
+                    <tbody id="catalog-detail-lb-body"></tbody>
+                  </table>
+                </div>
+                <footer class="lb-pagination">
+                  <button id="btn-catalog-lb-prev" type="button" class="calib-ghost-btn" disabled>&larr; ANT</button>
+                  <span id="catalog-detail-lb-page" class="lb-page-info">PÁG 1/1</span>
+                  <button id="btn-catalog-lb-next" type="button" class="calib-ghost-btn" disabled>PRÓX &rarr;</button>
+                </footer>
+              </div>
+            </div>
+          </div>
+        </aside>
+      </div>
     </div>
   </div>
 
-  <!-- Modal UPLOAD TRACK + SSE Stepper (Sprint 7 / Card #4) -->
+  <!-- Modal UPLOAD TRACK + IMPORT TIKTOK + SSE Stepper (Sprint 7) -->
   <div
     id="upload-modal"
     class="calib-modal-backdrop is-hidden"
@@ -222,8 +304,8 @@
     <div class="calib-modal-card modal-card-wide">
       <header class="calib-modal-header">
         <div>
-          <p class="calib-kicker">PYTORCH CPU TCN // REDIS STREAMS + SSE</p>
-          <h2 id="upload-modal-title" class="calib-title">UPLOAD TRACK</h2>
+          <p class="calib-kicker">PYTORCH CPU TCN // REDIS STREAMS + SSE + TIKTOK</p>
+          <h2 id="upload-modal-title" class="calib-title">UPLOAD / IMPORTAR TIKTOK</h2>
         </div>
         <button id="btn-upload-close" type="button" class="calib-close-btn" aria-label="Fechar upload">
           &times;
@@ -232,7 +314,7 @@
 
       <div id="upload-offline-box" class="upload-offline-box is-hidden">
         <p class="calib-desc">
-          Você está no modo <strong>STATIC DEMO</strong> (site estático 24/7 sem back-end). Para enviar qualquer música <code>MP3 / WAV / OGG</code> e acompanhar a fila Redis + workers PyTorch em tempo real via SSE, suba o stack completo localmente:
+          Você está no modo <strong>STATIC DEMO</strong> (site estático 24/7 sem back-end). Para enviar arquivos <code>MP3 / WAV / OGG</code> ou importar áudio direto de links do <strong>TikTok</strong> com salvamento no catálogo e workers PyTorch via SSE, suba o stack completo localmente:
         </p>
         <pre class="gothic-code-block">docker compose up -d --build --scale worker=4</pre>
         <div class="calib-modal-footer">
@@ -243,13 +325,52 @@
       </div>
 
       <div id="upload-online-box">
-        <div id="upload-dropzone" class="upload-dropzone" role="button" tabindex="0">
-          <input id="upload-file-input" type="file" accept=".mp3,.wav,.ogg,audio/mpeg,audio/wav,audio/ogg" hidden />
-          <span class="upload-drop-icon" aria-hidden="true">&#9835;</span>
-          <p id="upload-file-info" class="upload-file-info">
-            Arraste um MP3 / WAV / OGG aqui ou clique para escolher
+        <div class="upload-mode-tabs" role="tablist" aria-label="Método de importação de música">
+          <button
+            id="tab-upload-file"
+            type="button"
+            role="tab"
+            aria-selected="true"
+            class="upload-tab-btn is-active"
+          >
+            ARQUIVO LOCAL (MP3 / WAV / OGG)
+          </button>
+          <button
+            id="tab-upload-tiktok"
+            type="button"
+            role="tab"
+            aria-selected="false"
+            class="upload-tab-btn"
+          >
+            LINK DE VÍDEO DO TIKTOK
+          </button>
+        </div>
+
+        <div id="upload-panel-file">
+          <div id="upload-dropzone" class="upload-dropzone" role="button" tabindex="0">
+            <input id="upload-file-input" type="file" accept=".mp3,.wav,.ogg,audio/mpeg,audio/wav,audio/ogg" hidden />
+            <span class="upload-drop-icon" aria-hidden="true">&#9835;</span>
+            <p id="upload-file-info" class="upload-file-info">
+              Arraste um MP3 / WAV / OGG aqui ou clique para escolher
+            </p>
+            <span class="upload-drop-sub">Limite 20 MB &bull; Salvo automaticamente no Catálogo (SHA-256)</span>
+          </div>
+        </div>
+
+        <div id="upload-panel-tiktok" class="tiktok-input-box is-hidden">
+          <label class="gothic-field">
+            <span class="gothic-field-label">LINK PÚBLICO DO VÍDEO NO TIKTOK (HTTPS)</span>
+            <input
+              id="upload-tiktok-url"
+              type="url"
+              maxlength="512"
+              class="gothic-input"
+              placeholder="https://www.tiktok.com/@usuario/video/... ou https://vm.tiktok.com/..."
+            />
+          </label>
+          <p class="tiktok-helper-note">
+            Extrai o áudio MP3 automaticamente via <code>yt-dlp + ffmpeg</code>, gera o beatmap na PyTorch TCN e salva a música permanentemente no Catálogo Pesquisável.
           </p>
-          <span class="upload-drop-sub">Limite 20 MB &bull; Deduplicação SHA-256 instantânea</span>
         </div>
 
         <div class="upload-fields-grid">
@@ -266,7 +387,7 @@
         <div id="upload-cache-hit-banner" class="upload-cache-hit-banner is-hidden" role="status"></div>
 
         <ol id="upload-stepper" class="upload-stepper" aria-label="Progresso da análise">
-          <li data-step="UPLOADING" class="stepper-item"><span class="stepper-dot"></span><span>UPLOAD</span></li>
+          <li data-step="UPLOADING" class="stepper-item"><span class="stepper-dot"></span><span>IMPORT / UPLOAD</span></li>
           <li data-step="QUEUED" class="stepper-item"><span class="stepper-dot"></span><span>REDIS QUEUE</span></li>
           <li data-step="PROCESSING" class="stepper-item"><span class="stepper-dot"></span><span>PYTORCH TCN</span></li>
           <li data-step="READY" class="stepper-item"><span class="stepper-dot"></span><span>READY</span></li>
@@ -274,7 +395,7 @@
 
         <p id="upload-worker-meta" class="upload-worker-meta is-hidden"></p>
         <p id="upload-status-msg" class="calib-tap-feedback" data-tone="neutral" role="status" aria-live="polite">
-          Selecione um arquivo MP3, WAV ou OGG (até 20 MB) para iniciar a análise PyTorch CPU.
+          Selecione um arquivo MP3, WAV ou OGG (até 20 MB) para analisar e salvar no Catálogo.
         </p>
 
         <footer class="calib-modal-footer">

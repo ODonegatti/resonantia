@@ -460,7 +460,7 @@ async function launchTrackSession({
       await audioEngine.play({ loop: state.activeTrackLoop, offsetSec: 0 });
       state.demoStarted = true;
       dom.btnPlayDemo.classList.add("is-active");
-      dom.btnPlayDemoLabel.textContent = "SELECT DEMO";
+      dom.btnPlayDemoLabel.textContent = "TRACK CATALOG";
       updatePlaybackButton(true, false);
       startExternalClockSyncLoop();
       dom.canvas.focus();
@@ -489,8 +489,28 @@ async function launchTrackSession({
   }
 }
 
-async function selectAndPlayDemoTrack(track) {
+async function selectAndPlayCatalogTrack(track) {
   setEngineHint(`Carregando partitura TCN de "${track.title}"...`, "");
+
+  if (track.sourceType === "API") {
+    const chartRes = await apiClient.getTrackChart(track.sha256);
+    const localBlob = state.uploadedFileMap.get(track.sha256) || null;
+    const resolvedAudioUrl = track.audio_url || apiClient.getTrackAudioUrl(track.sha256);
+    return launchTrackSession({
+      track: {
+        ...track,
+        audio_url: resolvedAudioUrl,
+        sourceType: "API",
+      },
+      chartRawJson: chartRes.rawJson,
+      audioUrl: localBlob ? "" : resolvedAudioUrl,
+      audioBlob: localBlob,
+      loop: false,
+      cacheBadgeText: `LIBRARY • X-Cache: ${chartRes.cacheStatus}`,
+      cacheBadgeTone: chartRes.cacheStatus === "HIT" ? "emerald" : "cyan",
+    });
+  }
+
   const response = await fetch(track.chart_url, { cache: "no-store" });
   if (!response.ok) {
     setEngineHint(`Chart ${track.chart_url} retornou HTTP ${response.status}.`, "is-error");
@@ -521,7 +541,7 @@ function registerGlobalCallbacks() {
     }
     setBridgeBadge("READY", "ready");
     setEngineHint(
-      `Pronto! Escolha uma das ${state.demoTracks.length} faixas CC0 em PLAY DEMO (offset ${formatOffsetMs(state.calibrationOffsetMs)}).`,
+      `Pronto! Abra TRACK CATALOG para pesquisar músicas e rankings, ou UPLOAD / TIKTOK (offset ${formatOffsetMs(state.calibrationOffsetMs)}).`,
       "is-ready"
     );
 
@@ -819,15 +839,19 @@ async function init() {
   });
 
   state.demoCatalogController = initDemoCatalogModal({
+    apiClient,
     getTracks: () => state.demoTracks,
     getActiveSha256: () => state.activeTrack?.sha256 || "",
     isApiOnline: () => state.apiOnline,
     onSelectTrack: async (track) => {
       state.wasPlayingBeforeModal = false;
-      await selectAndPlayDemoTrack(track);
+      await selectAndPlayCatalogTrack(track);
+    },
+    onOpenUpload: () => {
+      void state.uploadController?.open();
     },
     onOpen: () => onModalOpened(),
-    onClose: () => onModalClosed({ resumeIfWasPlaying: true }),
+    onClose: (opts) => onModalClosed(opts),
   });
 
   state.uploadController = initUploadModal({
@@ -838,10 +862,16 @@ async function init() {
     },
     onTrackReady: async (readyPayload) => {
       state.wasPlayingBeforeModal = false;
-      state.uploadedFileMap.set(readyPayload.trackSha256, readyPayload.file);
+      if (readyPayload.file) {
+        state.uploadedFileMap.set(readyPayload.trackSha256, readyPayload.file);
+      }
       const badgeText = readyPayload.cacheHit
         ? `SHA-256 HIT (${readyPayload.uploadElapsedMs}ms)`
-        : `TCN • ${readyPayload.processingMs || 0}ms`;
+        : readyPayload.importSource === "TIKTOK"
+          ? `TIKTOK • ${readyPayload.processingMs || 0}ms`
+          : `TCN • ${readyPayload.processingMs || 0}ms`;
+      const persistedAudioUrl =
+        readyPayload.audioUrl || apiClient.getTrackAudioUrl(readyPayload.trackSha256);
       await launchTrackSession({
         track: {
           id: readyPayload.trackSha256.slice(0, 12),
@@ -850,10 +880,13 @@ async function init() {
           artist: readyPayload.artist,
           bpm: readyPayload.chartParsed?.bpm || 120,
           duration_sec: readyPayload.chartParsed?.track?.duration_sec || 0,
-          sourceType: "UPLOAD",
+          audio_url: persistedAudioUrl,
+          sourceType: "API",
+          inApi: true,
         },
         chartRawJson: readyPayload.chartRawJson,
-        audioBlob: readyPayload.file,
+        audioUrl: readyPayload.file ? "" : persistedAudioUrl,
+        audioBlob: readyPayload.file || null,
         loop: false,
         cacheBadgeText: badgeText,
         cacheBadgeTone: readyPayload.cacheHit ? "emerald" : "cyan",
