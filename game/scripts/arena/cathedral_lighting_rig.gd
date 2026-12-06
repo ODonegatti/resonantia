@@ -94,6 +94,11 @@ func register_entity_material(mat: ShaderMaterial) -> void:
 		mat.set_shader_parameter("u_lighting_enabled", 1.0 if lighting_enabled else 0.0)
 
 
+func unregister_entity_material(mat: ShaderMaterial) -> void:
+	if mat != null:
+		_entity_materials.erase(mat)
+
+
 func clear_entity_materials() -> void:
 	_entity_materials.clear()
 

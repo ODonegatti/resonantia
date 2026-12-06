@@ -13,11 +13,19 @@ const COLOR_PAUSE_BACKDROP: Color = Color(0.024, 0.024, 0.043, 0.80)
 const COLOR_BRASS: Color = Color(0.851, 0.643, 0.255, 0.85)
 const COLOR_BRASS_SOFT: Color = Color(0.851, 0.643, 0.255, 0.45)
 const COLOR_CYAN: Color = Color(0.0, 0.898, 1.0, 1.0)
+const COLOR_AMBER: Color = Color(0.961, 0.620, 0.043, 1.0)
+const COLOR_RUBY: Color = Color(0.957, 0.247, 0.369, 1.0)
 const COLOR_TEXT: Color = Color(0.94, 0.95, 0.98, 1.0)
 const COLOR_MUTED: Color = Color(0.68, 0.72, 0.82, 0.92)
 
 var _score_label: Label = null
 var _meta_label: Label = null
+var _hp_label: Label = null
+var _hp_bar: ProgressBar = null
+var _hp_fill_style: StyleBoxFlat = null
+var _boss_panel: PanelContainer = null
+var _boss_title_label: Label = null
+var _boss_hp_bar: ProgressBar = null
 var _combo_label: Label = null
 var _counts_label: Label = null
 var _device_label: Label = null
@@ -55,9 +63,31 @@ func update_hud(snapshot: Dictionary) -> void:
 	var cal_ms: int = int(round(float(snapshot.get("calibration_offset_ms", 0.0))))
 	var mode_str: String = str(snapshot.get("input_mode", InputBindings.MODE_KEYBOARD_MOUSE))
 	var crystal_on: bool = bool(snapshot.get("training_crystal_enabled", true))
+	var player_hp: int = int(snapshot.get("player_hp", PrismaticKnight.MAX_HP))
+	var player_max_hp: int = maxi(1, int(snapshot.get("player_max_hp", PrismaticKnight.MAX_HP)))
+	var enemies_killed: int = int(snapshot.get("enemies_defeated", 0))
+	var boss_active: bool = bool(snapshot.get("boss_active", false))
+	var boss_hp: int = int(snapshot.get("boss_hp", 0))
+	var boss_max_hp: int = maxi(1, int(snapshot.get("boss_max_hp", 1000)))
+	var boss_phase_txt: String = str(snapshot.get("boss_phase", "CALM"))
 
 	_score_label.text = "%06d" % score_val
 	_meta_label.text = "ACC %.1f%%  |  BAR %d.%d  |  %s" % [acc_val, bar_val, beat_val, section_val]
+
+	if _hp_bar != null and _hp_label != null:
+		_hp_bar.max_value = float(player_max_hp)
+		_hp_bar.value = float(player_hp)
+		_hp_label.text = "ORFEU HP  %d / %d   •   KILLS: %d" % [player_hp, player_max_hp, enemies_killed]
+		if _hp_fill_style != null:
+			var hp_ratio: float = float(player_hp) / float(player_max_hp)
+			_hp_fill_style.bg_color = COLOR_RUBY if hp_ratio <= 0.25 else (COLOR_AMBER if hp_ratio <= 0.50 else COLOR_CYAN)
+
+	if _boss_panel != null:
+		_boss_panel.visible = boss_active
+		if boss_active and _boss_hp_bar != null and _boss_title_label != null:
+			_boss_hp_bar.max_value = float(boss_max_hp)
+			_boss_hp_bar.value = float(boss_hp)
+			_boss_title_label.text = "SERAFIM DA ROSACEA  //  %s  (%d / %d)" % [boss_phase_txt, boss_hp, boss_max_hp]
 
 	if combo_val > 0:
 		_combo_label.text = "%d COMBO  (x%d)" % [combo_val, mult_val]
@@ -118,9 +148,54 @@ func _build_hud_ui() -> void:
 	var score_caption: Label = _make_label("RESONANCE SCORE", 11, COLOR_BRASS)
 	_score_label = _make_label("000000", 26, COLOR_TEXT)
 	_meta_label = _make_label("ACC 0.0%  |  BAR 1.1  |  CALM", 12, COLOR_MUTED)
+	_hp_label = _make_label("ORFEU HP  100 / 100   •   KILLS: 0", 11, COLOR_CYAN)
+	_hp_bar = ProgressBar.new()
+	_hp_bar.custom_minimum_size = Vector2(246.0, 10.0)
+	_hp_bar.max_value = 100.0
+	_hp_bar.value = 100.0
+	_hp_bar.show_percentage = false
+	var hp_bg: StyleBoxFlat = StyleBoxFlat.new()
+	hp_bg.bg_color = Color(0.08, 0.08, 0.14, 0.95)
+	hp_bg.border_color = COLOR_BRASS_SOFT
+	hp_bg.set_border_width_all(1)
+	hp_bg.set_corner_radius_all(2)
+	_hp_fill_style = StyleBoxFlat.new()
+	_hp_fill_style.bg_color = COLOR_CYAN
+	_hp_fill_style.set_corner_radius_all(1)
+	_hp_bar.add_theme_stylebox_override("background", hp_bg)
+	_hp_bar.add_theme_stylebox_override("fill", _hp_fill_style)
 	left_box.add_child(score_caption)
 	left_box.add_child(_score_label)
 	left_box.add_child(_meta_label)
+	left_box.add_child(_hp_label)
+	left_box.add_child(_hp_bar)
+
+	# Painel Superior Central (oculto ate o Boss Serafim da Rosacea entrar na arena)
+	_boss_panel = _make_card_panel(6, 16)
+	_boss_panel.position = Vector2(410.0, 18.0)
+	_boss_panel.custom_minimum_size = Vector2(460.0, 0.0)
+	_boss_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_boss_panel.visible = false
+	root_ctrl.add_child(_boss_panel)
+
+	var boss_box: VBoxContainer = VBoxContainer.new()
+	boss_box.add_theme_constant_override("separation", 4)
+	_boss_panel.add_child(boss_box)
+	_boss_title_label = _make_label("SERAFIM DA ROSACEA", 12, COLOR_AMBER)
+	_boss_title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_boss_hp_bar = ProgressBar.new()
+	_boss_hp_bar.custom_minimum_size = Vector2(428.0, 12.0)
+	_boss_hp_bar.max_value = 1000.0
+	_boss_hp_bar.value = 1000.0
+	_boss_hp_bar.show_percentage = false
+	var boss_bg: StyleBoxFlat = hp_bg.duplicate() as StyleBoxFlat
+	var boss_fill: StyleBoxFlat = StyleBoxFlat.new()
+	boss_fill.bg_color = COLOR_RUBY
+	boss_fill.set_corner_radius_all(1)
+	_boss_hp_bar.add_theme_stylebox_override("background", boss_bg)
+	_boss_hp_bar.add_theme_stylebox_override("fill", boss_fill)
+	boss_box.add_child(_boss_title_label)
+	boss_box.add_child(_boss_hp_bar)
 
 	# Painel Superior Direito: Combo + Contadores + Dispositivo
 	var right_panel: PanelContainer = _make_card_panel()

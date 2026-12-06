@@ -25,6 +25,7 @@ const SHAKE_DECAY_RATE: float = 24.0
 @onready var abyss_mist_rect: ColorRect = $AbyssMist as ColorRect
 @onready var arena_floor: ArenaFloor = $ArenaFloor as ArenaFloor
 @onready var lighting_rig: CathedralLightingRig = $CathedralLightingRig as CathedralLightingRig
+@onready var encounter_director: EncounterDirector = $EncounterDirector as EncounterDirector
 @onready var post_fx_rect: ColorRect = $CathedralPostFx as ColorRect
 @onready var combat_layer: Node2D = $CombatLayer as Node2D
 @onready var training_crystal: TrainingCrystal = $CombatLayer/TrainingCrystal as TrainingCrystal
@@ -96,8 +97,17 @@ func _ready() -> void:
 			rhythm_clock.beat_triggered.connect(_on_beat_triggered)
 		if not rhythm_clock.section_changed.is_connected(_on_section_changed):
 			rhythm_clock.section_changed.connect(_on_section_changed)
+		if not rhythm_clock.track_looped.is_connected(_on_track_looped):
+			rhythm_clock.track_looped.connect(_on_track_looped)
 		if not rhythm_clock.track_finished.is_connected(_on_track_finished):
 			rhythm_clock.track_finished.connect(_on_track_finished)
+
+	if encounter_director != null:
+		encounter_director.setup(geometry, rhythm_clock.chart if rhythm_clock != null else null)
+		if not encounter_director.arena_pulse_resolved.is_connected(_on_arena_pulse_resolved):
+			encounter_director.arena_pulse_resolved.connect(_on_arena_pulse_resolved)
+		if not encounter_director.event_triggered.is_connected(_on_director_event_triggered):
+			encounter_director.event_triggered.connect(_on_director_event_triggered)
 
 	if rhythm_judge != null:
 		rhythm_judge.bind_clock(rhythm_clock)
@@ -135,6 +145,8 @@ func _ready() -> void:
 			knight.parry_succeeded.connect(_on_knight_parry_succeeded)
 		if not knight.input_mode_changed.is_connected(_on_knight_input_mode_changed):
 			knight.input_mode_changed.connect(_on_knight_input_mode_changed)
+		if not knight.knight_defeated.is_connected(_on_knight_defeated):
+			knight.knight_defeated.connect(_on_knight_defeated)
 
 	_setup_lighting_pipeline()
 
@@ -197,9 +209,11 @@ func _process(delta: float) -> void:
 	var combat_frozen: bool = rhythm_clock.is_paused or is_hitstop_active()
 	if knight != null:
 		# Hitstop micro nunca bloqueia inputs/movimento do jogador (evita sensacao de travamento!)
-		knight.input_enabled = (not rhythm_clock.is_paused) and (_resume_input_grace_sec <= 0.0)
+		knight.input_enabled = (not rhythm_clock.is_paused) and (not knight.is_defeated) and (_resume_input_grace_sec <= 0.0)
 		set_player_focus_logical(knight.logical_pos, knight.get_glow_strength())
 
+	if encounter_director != null and not combat_frozen and (_is_track_running() or rhythm_clock.manual_clock_enabled):
+		encounter_director.step_director(rhythm_clock.song_time_sec, safe_delta, knight)
 	if training_crystal != null and not combat_frozen:
 		training_crystal.step_crystal(safe_delta, knight)
 	if vitral_shatter_fx != null and not rhythm_clock.is_paused:
@@ -221,6 +235,12 @@ func start_playback() -> void:
 		set_player_focus_logical(knight.logical_pos, knight.get_glow_strength())
 	if training_crystal != null:
 		training_crystal.reset_state()
+		# Em faixas com eventos de combate da Sprint 6, oculta o Eco de Cristal por padrao (re-ativavel com T / Triangulo)
+		if rhythm_clock != null and rhythm_clock.chart != null and not rhythm_clock.chart.events.is_empty():
+			_training_crystal_enabled = false
+			training_crystal.set_crystal_enabled(false)
+	if encounter_director != null:
+		encounter_director.set_chart(rhythm_clock.chart if rhythm_clock != null else null)
 	if vitral_shatter_fx != null:
 		vitral_shatter_fx.reset_fx()
 	if combat_vfx != null:
@@ -353,6 +373,8 @@ func load_encounter_chart_json(json_text: String) -> bool:
 		return false
 	_last_chart_error = ""
 	rhythm_clock.set_chart(parsed)
+	if encounter_director != null:
+		encounter_director.set_chart(parsed)
 	_beats_received_count = 0
 	_current_accent_color = _color_for_section(rhythm_clock.current_section_type)
 	_display_accent_color = _current_accent_color
@@ -392,6 +414,8 @@ func load_chart_from_bridge(json_text: String, auto_start: bool = true) -> Dicti
 func step_manual_clock(raw_song_time_sec: float, delta: float) -> void:
 	rhythm_clock.manual_clock_enabled = true
 	rhythm_clock.update_clock(raw_song_time_sec, delta)
+	if encounter_director != null and not rhythm_clock.is_paused and not is_hitstop_active():
+		encounter_director.step_director(rhythm_clock.song_time_sec, delta, knight)
 	if training_crystal != null and not rhythm_clock.is_paused and not is_hitstop_active():
 		training_crystal.step_crystal(delta, knight)
 	if vitral_shatter_fx != null and not rhythm_clock.is_paused:
@@ -436,6 +460,15 @@ func get_telemetry_snapshot() -> Dictionary:
 		"great_count": rhythm_judge.great_count if rhythm_judge != null else 0,
 		"off_beat_count": rhythm_judge.off_beat_count if rhythm_judge != null else 0,
 		"last_judgment": rhythm_judge.last_grade if rhythm_judge != null else "",
+		"player_hp": knight.current_hp if knight != null else PrismaticKnight.MAX_HP,
+		"player_max_hp": PrismaticKnight.MAX_HP,
+		"player_defeated": knight.is_defeated if knight != null else false,
+		"enemies_defeated": rhythm_judge.enemies_defeated if rhythm_judge != null else 0,
+		"director_triggered_events": encounter_director.triggered_count if encounter_director != null else 0,
+		"boss_active": false,
+		"boss_hp": 0,
+		"boss_max_hp": 1000,
+		"boss_phase": "CALM",
 		"beats_received": _beats_received_count,
 		"beats_total": beats_total,
 		"sections_total": sections_total,
@@ -473,6 +506,45 @@ func _on_section_changed(section_type: String, _intensity: float) -> void:
 	_current_accent_color = _color_for_section(section_type)
 	if web_bridge != null:
 		web_bridge.push_telemetry()
+
+
+func _on_track_looped(loop_count: int) -> void:
+	if encounter_director != null:
+		encounter_director.on_loop_wrapped(loop_count)
+
+
+func _on_director_event_triggered(evt: Dictionary) -> void:
+	if knight == null or knight.combat_sfx == null:
+		return
+	var etype: String = str(evt.get("type", ""))
+	if etype == "ARENA_PULSE":
+		knight.combat_sfx.play_arena_pulse()
+		add_camera_shake(0.18)
+	elif etype == "SPAWN_ENEMY":
+		knight.combat_sfx.play_enemy_spawn()
+	elif etype == "BOSS_PHASE":
+		knight.combat_sfx.play_boss_roar()
+		add_camera_shake(0.32)
+
+
+func _on_arena_pulse_resolved(outcome: String, _origin_logical: Vector2) -> void:
+	if beat_guide_overlay == null or knight == null:
+		return
+	if outcome == "DODGED":
+		beat_guide_overlay.spawn_judgment_popup(knight.position, RhythmJudge.GRADE_PERFECT, "ON", 0.0, "PULSE DODGE!")
+	elif outcome == "HIT":
+		add_camera_shake(0.24)
+		beat_guide_overlay.spawn_judgment_popup(knight.position, RhythmJudge.GRADE_OFF_BEAT, "ON", 0.0, "-%d HP" % EncounterDirector.PULSE_DAMAGE)
+
+
+func _on_knight_defeated() -> void:
+	add_camera_shake(0.45)
+	if vitral_shatter_fx != null and knight != null:
+		vitral_shatter_fx.spawn_shatter(knight.position, [PrismaticKnight.COLOR_CYAN, Color.WHITE, COLOR_CALM], 26, 1.25, 34.0)
+	if knight != null and knight.combat_sfx != null:
+		knight.combat_sfx.play_shatter()
+	if web_bridge != null and rhythm_judge != null:
+		web_bridge.notify_track_finished(rhythm_judge.build_run_summary(_input_mode))
 
 
 func _on_track_finished() -> void:

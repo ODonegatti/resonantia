@@ -44,7 +44,7 @@
 
 ## Backlog Detalhado
 
-- [ ] **Card #1:** `EncounterChart` (`onsets[]` + eventos demo padrão), `EncounterDirector`, ondas `ARENA_PULSE`, HP/Dano/Rally do Orfeu, barra de vida no `ArenaHud` + `test_s6_card01_director_hp.gd`.
+- [x] **Card #1:** `EncounterChart` (`onsets[]` + eventos demo padrão), `EncounterDirector`, ondas `ARENA_PULSE`, HP/Dano/Rally do Orfeu, barra de vida no `ArenaHud` + `test_s6_card01_director_hp.gd`.
 - [ ] **Card #2:** Inimigo Melee `ShardEnemy` (`game/scripts/enemies/shard_enemy.gd`) + SFX de vidro/estocada + `test_s6_card02_shard_melee.gd`.
 - [ ] **Card #3:** Inimigo Ranged `PrismaEnemy` + `PrismProjectile` (`game/scripts/enemies/prisma_enemy.gd`, `prism_projectile.gd`) com reflexão via `Perfect Parry` + `test_s6_card03_prisma_ranged.gd`.
 - [ ] **Card #4:** Boss `SeraphBoss` (`game/scripts/boss/seraph_boss.gd`) + barra de HP monumental no `ArenaHud` + padrões musicais de `DROP` + `test_s6_card04_seraph_boss.gd`.

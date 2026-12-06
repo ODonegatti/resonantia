@@ -44,6 +44,13 @@ var late_count: int = 0
 var perfect_parry_count: int = 0
 var dashes_on_beat: int = 0
 var attacks_on_beat: int = 0
+var enemies_defeated: int = 0
+var shards_defeated: int = 0
+var prismas_defeated: int = 0
+var seraph_defeated: int = 0
+var projectiles_reflected: int = 0
+var damage_taken: int = 0
+var hits_taken: int = 0
 var last_grade: String = ""
 var last_delta_ms: float = 0.0
 var last_timing_hint: String = ""
@@ -71,6 +78,13 @@ func reset_stats() -> void:
 	perfect_parry_count = 0
 	dashes_on_beat = 0
 	attacks_on_beat = 0
+	enemies_defeated = 0
+	shards_defeated = 0
+	prismas_defeated = 0
+	seraph_defeated = 0
+	projectiles_reflected = 0
+	damage_taken = 0
+	hits_taken = 0
 	last_grade = ""
 	last_delta_ms = 0.0
 	last_timing_hint = ""
@@ -216,6 +230,33 @@ func register_hit_bonus(points: int) -> void:
 		score += points
 
 
+func register_enemy_defeated(enemy_type: String, base_points: int = 200) -> int:
+	enemies_defeated += 1
+	match enemy_type:
+		"SHARD":
+			shards_defeated += 1
+		"PRISMA":
+			prismas_defeated += 1
+		"SERAPH_ROSACEA":
+			seraph_defeated += 1
+	var awarded: int = maxi(0, base_points) * get_multiplier()
+	score += awarded
+	return awarded
+
+
+func register_projectile_reflected(base_points: int = 120) -> int:
+	projectiles_reflected += 1
+	var awarded: int = maxi(0, base_points) * get_multiplier()
+	score += awarded
+	return awarded
+
+
+func register_player_hit(damage: int) -> void:
+	hits_taken += 1
+	damage_taken += maxi(0, damage)
+	combo = 0
+
+
 func build_run_summary(input_mode: String = InputBindings.MODE_KEYBOARD_MOUSE) -> Dictionary:
 	var sha256: String = ""
 	var bpm_val: float = 0.0
@@ -240,6 +281,13 @@ func build_run_summary(input_mode: String = InputBindings.MODE_KEYBOARD_MOUSE) -
 			"perfectParries": perfect_parry_count,
 			"dashesOnBeat": dashes_on_beat,
 			"attacksOnBeat": attacks_on_beat,
+			"enemiesDefeated": enemies_defeated,
+			"shardsDefeated": shards_defeated,
+			"prismasDefeated": prismas_defeated,
+			"seraphDefeated": seraph_defeated,
+			"projectilesReflected": projectiles_reflected,
+			"damageTaken": damage_taken,
+			"hitsTaken": hits_taken,
 			"calibrationOffsetMs": cal_ms,
 			"inputMode": input_mode,
 			"trackSha256": sha256,

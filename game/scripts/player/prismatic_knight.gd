@@ -11,11 +11,16 @@ signal dash_performed(start_logical: Vector2, dir: Vector2, judgment: Dictionary
 signal shield_activated(judgment: Dictionary, is_perfect_parry: bool)
 signal parry_succeeded(is_perfect_parry: bool, source_logical: Vector2)
 signal hit_taken(source_logical: Vector2)
+signal hp_changed(current_hp: int, max_hp: int, delta_hp: int)
+signal knight_defeated()
 signal input_mode_changed(new_mode: String)
 
 const COLOR_CYAN: Color = Color(0.0, 0.898, 1.0, 1.0)
 
 const BODY_RADIUS: float = 22.0
+const MAX_HP: int = 100
+const POST_HIT_IFRAMES_SEC: float = 0.65
+const PARRY_HEAL_HP: int = 4
 const MOVE_SPEED: float = 280.0
 const ACCEL_RATE: float = 2500.0
 const FRICTION_RATE: float = 2200.0
@@ -36,6 +41,10 @@ var velocity_logical: Vector2 = Vector2.ZERO
 var aim_dir: Vector2 = Vector2(0.0, -1.0)
 var input_enabled: bool = true
 var input_mode: String = InputBindings.MODE_KEYBOARD_MOUSE
+var current_hp: int = MAX_HP
+var is_defeated: bool = false
+var total_damage_taken: int = 0
+var hits_taken_count: int = 0
 
 var _use_mouse_aim: bool = false
 var _last_mouse_screen: Vector2 = Vector2.ZERO
@@ -131,10 +140,15 @@ func reset_to_spawn() -> void:
 	_shield_is_perfect_parry = false
 	_action_flash_timer = 0.0
 	_hurt_flash_timer = 0.0
+	current_hp = MAX_HP
+	is_defeated = false
+	total_damage_taken = 0
+	hits_taken_count = 0
 	_sync_screen_position()
 	if visual_rig != null:
 		visual_rig.reset_chains(global_position)
 		_push_rig_state(0.0)
+	hp_changed.emit(current_hp, MAX_HP, 0)
 
 
 func pulse_on_beat(strength: float) -> void:
@@ -366,10 +380,25 @@ func get_glow_strength() -> float:
 	return 0.55 + 0.28 * _beat_bob
 
 
-func consume_incoming_hit(source_logical: Vector2) -> String:
+func heal(amount: int) -> int:
+	if is_defeated or amount <= 0:
+		return 0
+	var prev_hp: int = current_hp
+	current_hp = mini(MAX_HP, current_hp + amount)
+	var healed: int = current_hp - prev_hp
+	if healed > 0:
+		hp_changed.emit(current_hp, MAX_HP, healed)
+	return healed
+
+
+func consume_incoming_hit(source_logical: Vector2, damage: int = 15) -> String:
+	if is_defeated:
+		return "DEFEATED"
+
 	if is_parry_active():
 		_action_flash_timer = 0.24
 		_action_flash_color = COLOR_CYAN
+		heal(PARRY_HEAL_HP)
 		if visual_rig != null:
 			visual_rig.trigger_parry_flare()
 		if combat_vfx != null:
@@ -390,10 +419,24 @@ func consume_incoming_hit(source_logical: Vector2) -> String:
 	if is_invulnerable():
 		return "DODGED"
 
+	var applied_dmg: int = maxi(0, damage)
 	_hurt_flash_timer = 0.28
+	_iframe_timer = maxf(_iframe_timer, POST_HIT_IFRAMES_SEC)
+	current_hp = maxi(0, current_hp - applied_dmg)
+	total_damage_taken += applied_dmg
+	hits_taken_count += 1
+	if rhythm_judge != null:
+		rhythm_judge.register_player_hit(applied_dmg)
+	if combat_sfx != null:
+		combat_sfx.play_player_hurt()
 	if combat_vfx != null:
 		combat_vfx.spawn_impact_star(position + Vector2(0.0, -26.0), RhythmJudge.COLOR_OFF_BEAT, 20.0, false)
+	hp_changed.emit(current_hp, MAX_HP, -applied_dmg)
 	hit_taken.emit(source_logical)
+	if current_hp <= 0:
+		is_defeated = true
+		input_enabled = false
+		knight_defeated.emit()
 	return "HIT"
 
 
