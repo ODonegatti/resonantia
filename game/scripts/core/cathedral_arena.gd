@@ -13,8 +13,8 @@ const COLOR_COOLDOWN: Color = Color(0.0, 0.898, 1.0, 1.0)      # #00E5FF Ciano
 
 const CAMERA_BASE_POS: Vector2 = Vector2(640.0, 360.0)
 const ROSACEA_BASE_POS: Vector2 = Vector2(640.0, 206.0)
-const MAX_SHAKE_PX: float = 16.0
-const SHAKE_DECAY_RATE: float = 14.0
+const MAX_SHAKE_PX: float = 5.5
+const SHAKE_DECAY_RATE: float = 24.0
 
 @export var auto_start_audio: bool = true
 
@@ -196,7 +196,8 @@ func _process(delta: float) -> void:
 
 	var combat_frozen: bool = rhythm_clock.is_paused or is_hitstop_active()
 	if knight != null:
-		knight.input_enabled = (not combat_frozen) and (_resume_input_grace_sec <= 0.0)
+		# Hitstop micro nunca bloqueia inputs/movimento do jogador (evita sensacao de travamento!)
+		knight.input_enabled = (not rhythm_clock.is_paused) and (_resume_input_grace_sec <= 0.0)
 		set_player_focus_logical(knight.logical_pos, knight.get_glow_strength())
 
 	if training_crystal != null and not combat_frozen:
@@ -488,8 +489,6 @@ func _on_knight_attack_performed(
 ) -> void:
 	var grade: String = str(judgment.get("grade", RhythmJudge.GRADE_OFF_BEAT))
 	_emit_knight_judgment_feedback(judgment, "")
-	if grade == RhythmJudge.GRADE_PERFECT:
-		add_camera_shake(0.18)
 
 	if training_crystal != null and _training_crystal_enabled:
 		var hit_res: Dictionary = training_crystal.try_receive_attack(
@@ -506,15 +505,14 @@ func _on_knight_attack_performed(
 			if knight != null and knight.combat_sfx != null:
 				knight.combat_sfx.play_crystal_hit(grade)
 			if grade == RhythmJudge.GRADE_PERFECT:
-				trigger_hitstop(0.035)
-				add_camera_shake(0.34)
+				trigger_hitstop(0.012)
+				add_camera_shake(0.32)
 				if combat_vfx != null:
-					combat_vfx.spawn_impact_star(training_crystal.position + Vector2(0.0, -26.0), RhythmJudge.COLOR_PERFECT, 34.0, false)
+					combat_vfx.spawn_impact_star(training_crystal.position + Vector2(0.0, -26.0), RhythmJudge.COLOR_PERFECT, 26.0, false)
 			elif grade == RhythmJudge.GRADE_GREAT:
-				trigger_hitstop(0.020)
-				add_camera_shake(0.18)
+				add_camera_shake(0.14)
 				if combat_vfx != null:
-					combat_vfx.spawn_impact_star(training_crystal.position + Vector2(0.0, -26.0), RhythmJudge.COLOR_GREAT, 22.0, false)
+					combat_vfx.spawn_impact_star(training_crystal.position + Vector2(0.0, -26.0), RhythmJudge.COLOR_GREAT, 18.0, false)
 			if beat_guide_overlay != null:
 				var dmg: int = int(hit_res.get("damage", 0))
 				beat_guide_overlay.spawn_judgment_popup(
@@ -553,8 +551,8 @@ func _on_knight_parry_succeeded(is_perfect_parry: bool, _source_logical: Vector2
 		var label_str: String = "PERFECT PARRY!" if is_perfect_parry else "BLOCKED"
 		beat_guide_overlay.spawn_judgment_popup(knight.position, grade_str, "ON", 0.0, label_str)
 	if is_perfect_parry:
-		add_camera_shake(0.42)
-		trigger_hitstop(0.035)
+		add_camera_shake(0.28)
+		trigger_hitstop(0.016)
 	if web_bridge != null:
 		web_bridge.push_telemetry()
 
@@ -576,10 +574,10 @@ func _on_training_wave_resolved(outcome: String) -> void:
 
 
 func _on_crystal_shattered() -> void:
-	trigger_hitstop(0.050)
-	add_camera_shake(0.55)
+	trigger_hitstop(0.018)
+	add_camera_shake(0.36)
 	if combat_vfx != null and training_crystal != null:
-		combat_vfx.spawn_impact_star(training_crystal.position + Vector2(0.0, -34.0), RhythmJudge.COLOR_PERFECT, 44.0, true)
+		combat_vfx.spawn_impact_star(training_crystal.position + Vector2(0.0, -34.0), RhythmJudge.COLOR_PERFECT, 34.0, false)
 	if beat_guide_overlay != null and training_crystal != null:
 		beat_guide_overlay.spawn_judgment_popup(training_crystal.position, RhythmJudge.GRADE_PERFECT, "ON", 0.0, "SHATTERED!")
 

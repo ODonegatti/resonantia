@@ -241,7 +241,7 @@ func _apply_damage(damage: int, grade: String, flash_col: Color, recoil_dir: Vec
 	current_hp = maxi(0, current_hp - damage)
 	_hit_flash_timer = 0.22 if is_counter else 0.16
 	_hit_flash_color = COLOR_WHITE if grade == RhythmJudge.GRADE_PERFECT else flash_col
-	_recoil_offset = recoil_dir * (16.0 if grade == RhythmJudge.GRADE_PERFECT else 9.0)
+	_recoil_offset = recoil_dir * (9.5 if grade == RhythmJudge.GRADE_PERFECT else 5.5)
 
 	if shatter_fx != null:
 		var chip_palette: Array[Color] = [COLOR_RUBY, COLOR_AMETHYST, flash_col]
