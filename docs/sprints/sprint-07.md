@@ -1,0 +1,237 @@
+# Sprint 7 — Integração E2E, Faixas CC0 & Testes de Carga k6 (Semana 7)
+
+> **Meta da Sprint:** Fechar o ciclo **End-to-End completo** do **RESONANTIA** conectando todas as camadas construídas nas Sprints 1–6 (**Web Shell + Godot 4 WebGL2 + Spring Boot 3 API + Redis 7 + PostgreSQL 16 + Pool Horizontal de Workers PyTorch CPU**): evoluir o jogo para o **Modo Faixa Completa** (vitória ao fim da música, barra de progresso musical por seções, ciclo do Boss **Serafim da Rosácea** nos `DROP`s com `+1.500 BOSS SHATTER BONUS` e recuo no `COOLDOWN`), curar e pré-processar **4–5 faixas CC0/Public Domain** com o modelo PyTorch real (`resonantia_tcn_v1.pt`), habilitar no Web Shell o **Seletor de Demos (`PLAY DEMO`)**, o fluxo **`UPLOAD TRACK`** com **SSE em tempo real** e badge **`SHA-256 CACHE HIT`**, a submissão pós-partida (`player_tag` sem login/JWT) com **Leaderboard ao vivo (`Redis ZSET`)** e fallback automático **`STATIC DEMO`**, e executar **provas reais e reproduzíveis de escalabilidade em `/loadtests` com k6** (`1 vs 2 vs 4 workers`, `200` uploads concorrentes em cache hit `< 25 ms p95` e `150–300 VUs` em rankings + validação real de `429`), consolidando todas as métricas reais em `web/assets/benchmarks/benchmarks.v1.json` para a aba `BENCHMARKS` da Sprint 8.  
+> **Orçamento estimado:** 13h 30m (8 cards de 1h15–2h00 · dentro da janela de 12–14h do Blueprint)  
+> **Branch ativa:** `sprint/07-e2e-integration-k6` (criada a partir da `main` pós-PR #7 `52e9ede`)  
+> **Status da Sprint 7:** **EM ANDAMENTO (0/8 cards concluídos)**
+
+---
+
+## Mapa de Checkpoints & Autonomia
+
+A Sprint 7 combina entregas de **integração full-stack determinística**, **curadoria musical CC0** e **benchmarks reais de carga em Docker (`grafana/k6`)**. O trabalho segue com autonomia do agente nas implementações e testes automatizados, com **2 Checkpoints Presenciais Estratégicos**:
+
+### Checkpoint #1 — Curadoria CC0 (Início do Card #2) & Playtest E2E (Fim do Card #5 · ~15 min)
+- **Por que depende de você:**
+  1. No **Card #2**, as **4–5 faixas CC0** são o cartão de visitas do site público 24/7 — escolha/aprovação musical alinhada à estética **Vitral Gótico Luminoso** garante impacto real de portfólio (e respeito estrito à licença CC0 1.0).
+  2. No **Card #5**, apenas um playtest humano valida o ritmo e a emoção de jogar uma **faixa real de 2–3 minutos** do início ao fim (Serafim descendo nos `DROP`s, `+1.500 BOSS SHATTER BONUS`, recuo no `COOLDOWN`, barra de progresso musical) e a fluidez real do fluxo **`UPLOAD TRACK` → SSE → `SHA-256 CACHE HIT` → `LEADERBOARD`** no navegador (Teclado+Mouse e/ou Controle PS5 DualSense).
+
+### Checkpoint #2 — Fechamento da Sprint (Card #8 · ~10–15 min · Full Stack vs Static Demo + Auditoria k6 + PR)
+- **Por que depende de você:** revisar os resultados reais dos 3 cenários k6 (`loadtests/results/BENCHMARK_REPORT.md` + `web/assets/benchmarks/benchmarks.v1.json`), validar os 2 modos de execução no navegador (`API ONLINE` com `--scale worker=4` e `STATIC DEMO` com API desligada), e aprovar/mergear a PR `sprint/07-e2e-integration-k6` → `main`.
+
+### Matriz de Autonomia por Card
+
+| Card | Foco | Quem executa | Sua participação |
+| :---: | :--- | :--- | :--- |
+| **#1** | `/game`: Modo Faixa Completa (`loop=false`), Barra de Progresso Musical, Ciclo do Serafim nos `DROP`s (`+1.500`), cursor `O(1)` no `EncounterDirector`, `WebBridge` v2.1 & Re-export Web | Agente + testes headless | Nenhuma (validado no Checkpoint #1) |
+| **#2** | `/web/assets/demos`: Curadoria de **4–5 faixas CC0**, pré-processamento real via CLI PyTorch (`generate-chart`), validação Schema Draft 2020-12 & `catalog.json` | Agente + **aprovação da curadoria CC0** | **MÉDIA — Aprovar/escolher as 4–5 faixas CC0** |
+| **#3** | `/web`: Cliente REST/SSE (`api-client.js`), Seletor de Demos CC0 (`PLAY DEMO`), troca limpa de faixas, gestão de foco de modais & testes JS (`node:test` em Docker) | Agente + testes JS | Nenhuma (validado no Checkpoint #1) |
+| **#4** | `/web`: Modal **`UPLOAD TRACK`** (`MP3/WAV/OGG` ≤ 20 MB), badge **`SHA-256 CACHE HIT`** (`200 OK`), stepper **SSE** (`QUEUED → PROCESSING → COMPLETED`) & tratamento RFC 7807 | Agente + testes JS | Nenhuma (validado no Checkpoint #1) |
+| **#5** | `/web`: Submissão Pós-Partida (`player_tag` sem login/JWT), Modal **`LEADERBOARD`** paginado (`Redis ZSET`), local best em `STATIC DEMO` & **Checkpoint #1** | Agente implementa → **Pausa para você** | **ALTA — Playtest Faixa Completa + Fluxo Upload/SSE/Ranking** |
+| **#6** | `/loadtests`: Gerador determinístico de fixtures WAV + 3 scripts oficiais k6 (`scale-workers.js`, `dedup-cache.js`, `leaderboard-stress.js`) + runner Docker `grafana/k6` | Agente + smoke k6 | Nenhuma |
+| **#7** | `/loadtests`: Execução real dos **3 cenários k6** (`1 vs 2 vs 4 workers`, `200 VUs` dedup, `150–300 VUs` leaderboard + `429`) + agregação real em `web/assets/benchmarks/benchmarks.v1.json` | Agente + execução real Docker | Nenhuma (auditoria no Checkpoint #2) |
+| **#8** | Conferência completa do monorepo (`api`, `worker`, `contracts`, `ml`, `game`, `web`), validação `API ONLINE` vs `STATIC DEMO`, **Checkpoint #2** & PR `sprint/07-e2e-integration-k6` → `main` | Agente valida → **Pausa para você** | **ALTA — Revisão Final, Auditoria k6 & Merge da PR** |
+
+---
+
+## Decisões Arquiteturais Definidas no Planejamento
+
+1. **Modo Faixa Completa no Godot 4 (`/game` — Decisões de Game Design Aprovadas na Sprint 6):**
+   - **Separação explícita `FULL_TRACK` vs `SPIKE_LOOP`:** `RhythmClock` e `CathedralArena` passam a operar em modo **`FULL_TRACK` (`loop_enabled = false`)** para todas as faixas CC0 e uploads reais (`MP3/WAV/OGG`), preservando **`SPIKE_LOOP` (`loop_enabled = true`)** exclusivamente para a fixture curta de 16 s (`spike-120bpm`) e regressão das 40 suítes da Sprint 6.
+   - **Vitória ao fim da música:** em `FULL_TRACK`, a vitória ocorre exclusivamente quando `RhythmClock.track_finished` (ou `WebBridge.notifyAudioEnded()` disparado por `ResonantiaAudioEngine.setOnEnded`) fecha a faixa com `knight.current_hp > 0`.
+   - **Barra de Progresso Musical no `ArenaHud`:** no topo central, exibir a linha do tempo da música (`MM:SS / MM:SS`) segmentada pelas cores oficiais das seções do chart (`CALM` `#A855F7`, `BUILDUP` `#10B981`, `DROP` `#F43F5E`, `COOLDOWN` `#00E5FF`) com cursor de posição; quando o **Serafim da Rosácea** estiver ativo, sua barra de HP monumental é exibida integrada sem ocultar o tempo restante da faixa (mantendo dirty-check estrito para 60 FPS no WebGL2).
+   - **Ciclo do Boss `Serafim da Rosácea` nos `DROP`s:** em `FULL_TRACK`, o Serafim desce a cada evento `BOSS_PHASE` (abertura de cada seção `DROP` gerada por `worker/src/resonantia_worker/chart/generator.py`). Zerar seu HP **não interrompe a música**: ele estilhaça em 36 cacos, concede **`+1.500` de *BOSS SHATTER BONUS*** (contabilizado em `rhythm_judge` e em `telemetryJson.bossShatterBonus` / `bossShatterCount`) e recua até o próximo `DROP`. Se a seção `DROP` terminar (`COOLDOWN`/`CALM`) enquanto ele ainda estiver vivo, o Serafim executa um recuo gracioso (`retreat_from_arena()`, desregistrando materiais PBR do `CathedralLightingRig` com zero vazamentos de `ObjectDB`).
+   - **Spawns determinísticos + otimização `O(1)` do `EncounterDirector`:** todos os `SPAWN_ENEMY` seguem rigorosamente os timestamps do `EncounterChart JSON v1` (mesma partitura para todos no ranking `ZSET`; derrotar inimigos rápido libera espaço tático e multiplica score sem punir com spawns extras). Substituir a varredura linear `for idx in range(chart.events.size())` por cursor monotônico (`_event_scan_idx`) mantendo custo `O(1)` por frame mesmo em charts de 3 min com 500+ eventos em WASM Single-Thread.
+
+2. **Curadoria Licenciada de 4–5 Faixas CC0 & Pré-Processamento Real com PyTorch (`/web/assets/demos/`):**
+   - **Regra estrita de direitos autorais:** **NUNCA** redistribuir excertos acadêmicos de `Ballroom` ou `GTZAN` (usados exclusivamente para treino/avaliação MIR em `/ml`). Todas as 4–5 faixas do catálogo público devem possuir licença **CC0 1.0 Universal (Public Domain)** documentada com fonte, autor, URL e `SHA-256` em `web/assets/demos/CREDITS.md`.
+   - **Formato e orçamento de peso para o Site Estático 24/7:** formato **`MP3` (`128 kbps`, ~1:30–2:30 min, ~1,5–2,2 MB/faixa, teto total ≤ 12 MB)** para compatibilidade universal de `AudioContext.decodeAudioData()` em Chrome, Edge, Opera GX, Brave, Firefox e Safari, com variedade real de BPMs (`95–155 BPM`) e dinâmica clara `CALM → BUILDUP → DROP → COOLDOWN`.
+   - **Geração 100% real pela TCN:** cada faixa passa pela CLI real do worker (`docker run --rm ... python -m resonantia_worker generate-chart ... --pretty`) usando `worker/models/resonantia_tcn_v1.pt` (`SHA-256: 38afda28...`), gerando `web/assets/demos/<slug>.chart.json` validado contra `docs/contracts/encounter-chart.v1.schema.json` e indexado em `web/assets/demos/catalog.json`. A fixture `spike-120bpm.{wav,chart.json}` permanece preservada para regressão das Sprints 1/5/6.
+
+3. **Zero Alterações Quebrantes na API Java (`/api`) & Reprodução Local Sem Redownload de Áudio:**
+   - Todos os 8 endpoints REST/SSE entregues na Sprint 4 (`GET /api/health`, `POST /api/tracks`, `GET /api/jobs/{jobId}`, `GET /api/jobs/{jobId}/stream`, `GET /api/tracks/{sha256}`, `GET /api/tracks/{sha256}/chart`, `POST /api/tracks/{sha256}/runs`, `GET /api/tracks/{sha256}/leaderboard`) já cobrem integralmente o fluxo E2E.
+   - Para uploads do usuário (`UPLOAD TRACK`), o Web Shell mantém o objeto `File` (`Blob`) localmente em memória indexado por `trackSha256` e decodifica diretamente via `ResonantiaAudioEngine.loadAudioBlob(file, trackSha256)` — eliminando tráfego redundante de download de áudio após a análise do worker.
+   - Para faixas demo CC0 jogadas em modo `API ONLINE`, caso `GET /api/tracks/{sha256}` retorne `404` (banco local vazio), o Web Shell permite jogar imediatamente usando o chart local **e** oferece ação explícita **"Sincronizar Demo na API (Ativar Ranking)"** (enviando o MP3 da demo via `POST /api/tracks` para habilitar `POST /runs` e `GET /leaderboard` ao vivo em PostgreSQL + Redis `ZSET`).
+
+4. **Sem Login/JWT (`player_tag`) & Isolamento Seguro de Foco de Teclado (`/web`):**
+   - Respeitando a trava rígida de escopo do MVP, a identificação no ranking utiliza apenas **`player_tag`** (`^[A-Za-z0-9_-]{2,32}$`, idêntico a `SubmitRunRequest.java`) persistido em `localStorage["resonantia.playerTag"]` + Rate Limit distribuído no Redis.
+   - Em modo `STATIC DEMO` (API offline), nenhuma requisição `/api/...` extra é disparada após o check inicial de `/api/health`; a melhor pontuação da faixa é salva localmente em `localStorage["resonantia.localBest.<sha256>"]`.
+   - **Gestor de Foco de Modais (`activeModalCount`):** sempre que qualquer modal HTML (`PLAY DEMO`, `UPLOAD TRACK`, `LEADERBOARD / POST-RUN`, `CALIBRATE AUDIO`) estiver aberto, o Web Shell remove o foco de `#godot-canvas` e desativa o `preventDefault()` global de `Space`, garantindo que digitar `player_tag`, `title`/`artist` ou pressionar `Enter`/`Esc`/`Space` em inputs HTML nunca dispare ataques, dashes ou restarts na Godot.
+   - **Testes automatizados JS sem dependências no host Windows:** executar testes unitários dos módulos ES6 de `/web/js/` via container `node:22-alpine` (`node --test /web/tests/*.test.mjs`), bloqueando `^/tests/` em `web/nginx.conf` e removendo `/usr/share/nginx/html/tests` no `web/Dockerfile`.
+
+5. **Provas Reais de Escalabilidade em Docker `grafana/k6` (Zero Simulação · `/loadtests`):**
+   - Como o host Windows não possui `k6` nem `ffmpeg` nativos, toda a suíte `/loadtests` roda via container oficial **`grafana/k6:latest`** na rede **`resonantia-net`**, disparando tráfego **através do proxy Nginx (`http://web:80/api/...`)** — validando o caminho completo de produção (`Nginx → Spring Boot API → Redis 7 + PostgreSQL 16 → Pool de Workers PyTorch`).
+   - **Separação transparente de perfil de Rate Limit (alinhada à Sprint 4):**
+     - `scale-workers.js` (**1 vs 2 vs 4 workers PyTorch** em rajada de 12 faixas distintas de 60 s cada, geradas deterministicamente por seed fixa em `loadtests/fixtures/` para que a carga CPU da TCN seja real e comparável) e `dedup-cache.js` (**200 uploads concorrentes repetidos**, meta `p95 < 25 ms`, + `GET /chart` `p95 < 20 ms`) executam com `RATE_LIMIT_ENABLED=false` (documentado transparentemente no relatório como perfil de throughput/latência pura).
+     - `leaderboard-stress.js` (**150–300 VUs**) executa com **`RATE_LIMIT_ENABLED=true`** (`RATE_LIMIT_RUNS_PER_MIN=30`), combinando leitura massiva paginada em `GET /api/tracks/{sha256}/leaderboard` (`X-Cache: HIT` no `Redis ZSET`, `p95 < 50 ms`, `0%` erro) com escrita concorrente em `POST /api/tracks/{sha256}/runs` provando simultaneamente `201 Created` (persistência PostgreSQL + Lua `ZSET` rank) **e** o bloqueio real **`429 Too Many Requests`** (`application/problem+json`, `Retry-After >= 1`, `X-RateLimit-Remaining: 0`).
+   - **Pipeline auditável de métricas (`benchmarks.v1.json`):** todos os resultados brutos (`loadtests/results/*.json`) + `ml/reports/tcn_v1_eval.json` são consolidados por um script determinístico em **`web/assets/benchmarks/benchmarks.v1.json`** e **`loadtests/results/BENCHMARK_REPORT.md`**, alimentando a aba `BENCHMARKS` na Sprint 8 sem nenhum número inventado.
+
+---
+
+## Contratos de Fronteira (Sprint 7 ↔ Sprint 8)
+
+### 1. Extensão `window.ResonantiaBridge` v2.1 (Retrocompatível com v2.0)
+
+| Método / Callback / Campo | Direção | Contrato & Semântica |
+| :--- | :---: | :--- |
+| `setLoopEnabled(enabled: boolean)` | JS → Godot | Alterna `RhythmClock.loop_enabled` e o modo da arena (`false` = `FULL_TRACK`, `true` = `SPIKE_LOOP`) |
+| `loadChartAndStart(json: string, loopEnabled?: boolean)` | JS → Godot | Carrega `EncounterChart JSON v1`, aplica `loopEnabled` (se informado; padrão inferido `duration <= 20s` → `true`, `> 20s` → `false`) e inicia |
+| `notifyAudioEnded()` | JS → Godot | Notifica fim natural do `AudioBufferSourceNode` (`loop: false`), garantindo disparo determinístico de `track_finished` → Vitória |
+| Telemetry snapshot (`onResonantiaTelemetry`) | Godot → JS | Acrescenta `track_duration_sec`, `track_progress_norm`, `track_mode`, `boss_shatter_count`, `boss_shatter_bonus` |
+| Run summary (`onResonantiaTrackFinished`) | Godot → JS | Mantém paridade 1:1 com `SubmitRunRequest` + adiciona `telemetryJson.bossShatterCount`, `telemetryJson.bossShatterBonus`, `telemetryJson.trackMode` (`<= 16 KB`) |
+
+### 2. Contrato do Catálogo Estático de Demos (`web/assets/demos/catalog.json`)
+
+```json
+{
+  "schema_version": "1.0",
+  "generated_by": "resonantia_tcn_v1",
+  "tracks": [
+    {
+      "id": "cathedral-pulse",
+      "title": "Título da Faixa",
+      "artist": "Autor CC0",
+      "license": "CC0-1.0",
+      "source_url": "https://...",
+      "sha256": "<64-hex-sha256-do-mp3>",
+      "bpm": 128.0,
+      "duration_sec": 132.4,
+      "difficulty": "MEDIUM",
+      "drop_count": 2,
+      "audio_url": "./assets/demos/<slug>.mp3",
+      "chart_url": "./assets/demos/<slug>.chart.json"
+    }
+  ]
+}
+```
+
+### 3. Contrato Consolidado de Benchmarks (`web/assets/benchmarks/benchmarks.v1.json` → Sprint 8)
+
+```json
+{
+  "schema_version": "1.0",
+  "generated_at_utc": "2026-12-XXT00:00:00Z",
+  "environment": {
+    "host_os": "Windows",
+    "docker_cpus": 12,
+    "torch_num_threads": 2,
+    "target_proxy": "http://web:80/api"
+  },
+  "ml_tcn_v1": {
+    "model_file": "worker/models/resonantia_tcn_v1.pt",
+    "model_size_mb": 1.4943,
+    "total_parameters": 358979,
+    "dataset_macro_f1": { "beat": 0.9078, "downbeat": 0.7369, "onset": 0.9990 },
+    "cpu_latency_3min_ms": { "threads_1": 1071.1, "threads_2": 662.9, "threads_4": 472.1 }
+  },
+  "k6": {
+    "scale_workers": { "batch_size": 12, "track_duration_sec": 60, "runs": [] },
+    "dedup_cache": { "vus": 200, "upload_p95_ms": 0.0, "chart_hit_p95_ms": 0.0, "cache_hit_rate": 1.0 },
+    "leaderboard_stress": { "max_vus": 300, "read_p95_ms": 0.0, "write_201_count": 0, "rate_limit_429_count": 0 }
+  }
+}
+```
+
+---
+
+## Backlog Detalhado da Sprint 7
+
+- [ ] **Card #1:** `[Game/FullTrack] #01 - Modo Faixa Completa (loop=false), Barra de Progresso Musical, Ciclo do Serafim nos DROPs (+1.500 Bonus), Otimização O(1) do EncounterDirector & WebBridge v2.1`
+  - *Critérios:* Evoluir `game/scripts/core/cathedral_arena.gd`, `game/scripts/audio/rhythm_clock.gd`, `game/scripts/combat/rhythm_judge.gd`, `game/scripts/boss/seraph_boss.gd`, `game/scripts/ui/arena_hud.gd`, `game/scripts/combat/encounter_director.gd` e `game/scripts/core/web_bridge.gd`:
+    1. Suportar modo `FULL_TRACK` (`loop_enabled = false`) e `SPIKE_LOOP` (`loop_enabled = true`), preservando 100% da regressão da Sprint 6;
+    2. Em `FULL_TRACK`, vitória ocorre ao chegar ao fim da música vivo (`track_finished` / `WebBridge.notifyAudioEnded()`);
+    3. Em `FULL_TRACK`, zerar o HP do `SeraphBoss` **não encerra a música** — dispara estilhaço de 36 cacos, concede **`+1.500` de *BOSS SHATTER BONUS*** (`bossShatterCount` / `bossShatterBonus` na telemetria e popup dedicado) e o Boss retorna no próximo `DROP`; se o `DROP` encerrar (`COOLDOWN`/`CALM`) com o Boss vivo, ele recua graciosamente desregistrando materiais PBR sem vazamento de `ObjectDB`;
+    4. Adicionar no topo central do `ArenaHud` a **Barra de Progresso Musical** (`MM:SS / MM:SS`, segmentada pelas cores das seções `CALM/BUILDUP/DROP/COOLDOWN` + playhead), coexistindo com a barra de HP do Serafim sem regressão de FPS no WebGL2;
+    5. Otimizar `EncounterDirector._process_chart_events` com cursor monotônico `O(1)` para faixas de 2–3 min com 400+ eventos;
+    6. Expor `setLoopEnabled` e `notifyAudioEnded` na `WebBridge` v2.1, criar `game/tests/test_s7_full_track_mode.gd` integrado ao `run_all_tests.gd` e re-exportar o bundle Web Single-Thread (`.\game\export_web.ps1 -Mode release`, mantendo `resonantia.pck < 2 MB`).
+  - *Validação:* `godot_console --headless --audio-driver Dummy --path game --script res://tests/test_spike_arena.gd` (**6/6 PASS**) + `run_all_tests.gd` (100% PASS, 0 leaks `ObjectDB`) + `resonantia.pck < 2 MB`.
+  - *Participação do autor:* Nenhuma (validado no Checkpoint #1).
+  - *Estimativa:* 2h 00m
+
+- [ ] **Card #2:** `[Demos/ML] #02 - Curadoria de 4–5 Faixas CC0, Pré-Processamento Real com Worker PyTorch (generate-chart) e Catálogo catalog.json`
+  - *Critérios:* Selecionar/aprovar com o autor **4–5 faixas musicais CC0 1.0 Public Domain** (~1:30–2:30 min, MP3 128 kbps, BPMs variados entre `95–155 BPM`, dinâmica clara de `CALM/BUILDUP/DROP/COOLDOWN`, peso total ≤ 12 MB, zero uso de Ballroom/GTZAN); criar script reproduzível `worker/scripts/build_demo_catalog.py` que executa a inferência real da TCN (`python -m resonantia_worker generate-chart`) dentro do container `resonantia-worker:runtime` para cada faixa, gera `web/assets/demos/<slug>.chart.json`, valida 100% dos charts contra `docs/contracts/encounter-chart.v1.schema.json` e integridade `SHA-256`, e grava `web/assets/demos/catalog.json` + `web/assets/demos/CREDITS.md`; estender `docs/contracts/test_encounter_chart_contract.py` para validar automaticamente todo o catálogo CC0.
+  - *Validação:* `docker run --rm -v "${PWD}:/repo:ro" resonantia-worker:test pytest -v -p no:cacheprovider /repo/docs/contracts/test_encounter_chart_contract.py` (100% PASS cobrindo todas as 4–5 faixas CC0 + `spike-120bpm`) e conferência do tamanho total de `web/assets/demos/`.
+  - *Participação do autor:* **MÉDIA** — aprovar a curadoria das 4–5 faixas CC0 antes da geração dos charts.
+  - *Estimativa:* 1h 45m
+
+- [ ] **Card #3:** `[Web/Catalog] #03 - Cliente API/SSE (api-client.js), Seletor de Demos CC0 (PLAY DEMO), Gestão de Foco & Suíte de Testes JS (node:test)`
+  - *Critérios:* Criar `web/js/api-client.js` encapsulando todos os endpoints REST/SSE da Sprint 4 (`checkHealth`, `uploadTrack`, `getJob`, `subscribeJobStream`, `getTrackMetadata`, `getTrackChart`, `submitRun`, `getLeaderboard`), parser RFC 7807 `ProblemDetail`, leitura de headers `X-Cache` / `X-RateLimit-*` / `Retry-After` e validação de `playerTag`; criar `web/js/demo-catalog.js` + modal Vitral Gótico de seleção de faixas acionado por **`PLAY DEMO`** (listando as 4–5 faixas CC0 com BPM, duração, seções, licença `CC0` e melhor score local/online); evoluir `web/js/main.js` para troca limpa de faixas em modo `FULL_TRACK` (`loop: false`), `audioEngine.setOnEnded(() => ResonantiaBridge.notifyAudioEnded())` e gestor central de foco de modais (`activeModalCount`) protegendo inputs HTML contra captura da Godot; adicionar testes automatizados em `web/tests/` executados via Docker `node:22-alpine` (`node --test`) e bloquear `/tests/` em `web/nginx.conf` e `web/Dockerfile`.
+  - *Validação:* `docker run --rm -v "${PWD}/web:/web:ro" node:22-alpine node --test /web/tests/*.test.mjs` (100% PASS) + `docker compose up -d --build web` servindo catálogo e bloqueando `/tests/` com `404`.
+  - *Participação do autor:* Nenhuma (validado no Checkpoint #1).
+  - *Estimativa:* 1h 45m
+
+- [ ] **Card #4:** `[Web/Upload] #04 - Fluxo Completo UPLOAD TRACK (MP3/WAV/OGG, Badge SHA-256 CACHE HIT e Stepper SSE em Tempo Real)`
+  - *Critérios:* Habilitar `#btn-upload-track` automaticamente em modo `API ONLINE` (e exibir aviso elegante com instruções do `docker compose up --scale worker=4` quando em `STATIC DEMO`); implementar `web/js/upload-modal.js` + estilos Vitral Gótico em `web/css/styles.css`:
+    1. Drag & drop + seletor de arquivo (`.mp3`, `.wav`, `.ogg`, guarda cliente `<= 20 MB`, campos editáveis `Title` / `Artist`);
+    2. Retenção do `File` (`Blob`) em memória indexado por `trackSha256` para reprodução via `audioEngine.loadAudioBlob(file, sha256)`;
+    3. Fast-path **`200 OK`**: exibe badge luminoso **`SHA-256 CACHE HIT`** + latência em ms, baixa `GET /api/tracks/{sha256}/chart` (`X-Cache`) e carrega imediatamente na arena;
+    4. Caminho assíncrono **`202 Accepted`**: abre `EventSource` em `GET /api/jobs/{jobId}/stream` ouvindo `job-status` (`JobStatusEventDto` em `camelCase`), atualizando stepper ao vivo `QUEUED → PROCESSING (workerId) → COMPLETED (processingMs)` com fallback seguro via `GET /api/jobs/{jobId}` e tratamento amigável de erros RFC 7807 (`413`, `415`, `429` com contagem `Retry-After`, `503` e `FAILED`);
+    5. Adicionar testes automatizados em `web/tests/upload-flow.test.mjs` cobrindo `200` cache hit, `202` + transição SSE, fallback de reconexão e erros `413/415/429/FAILED`.
+  - *Validação:* `docker run --rm -v "${PWD}/web:/web:ro" node:22-alpine node --test /web/tests/*.test.mjs` (100% PASS) + smoke E2E real via `http://localhost:3000` com `--scale worker=4`.
+  - *Participação do autor:* Nenhuma (validado no Checkpoint #1).
+  - *Estimativa:* 1h 45m
+
+- [ ] **Card #5:** `[Web/Rank] #05 - Submissão Pós-Partida (player_tag sem Login), Leaderboard Ao Vivo (Redis ZSET) e CHECKPOINT HUMANO #1`
+  - *Critérios:* Implementar `web/js/leaderboard-modal.js` + botão de acesso ao ranking no Web Shell, conectado a `window.onResonantiaTrackFinished(runSummaryJson)`:
+    1. Campo **`player_tag`** validado contra `^[A-Za-z0-9_-]{2,32}$` e persistido em `localStorage["resonantia.playerTag"]` (zero login/JWT);
+    2. Em modo `API ONLINE`: envia `POST /api/tracks/{sha256}/runs` (payload `SubmitRunRequest` 1:1 da Godot), exibe `201 Created` (`RANK #N` + badge `NEW PERSONAL BEST!`), carrega **`GET /api/tracks/{sha256}/leaderboard?page=0&size=20`** paginado com indicador `X-Cache: HIT/MISS`, trata `429 Too Many Requests` (`Retry-After`) e oferece sincronização 1-clique para faixas demo CC0 ainda não ingeridas na API local;
+    3. Em modo `STATIC DEMO`: grava e exibe melhor pontuação local por `sha256` em `localStorage` (`LOCAL BEST • STATIC DEMO`), sem disparar chamadas `/api`;
+    4. Adicionar testes em `web/tests/leaderboard-flow.test.mjs`;
+    5. **PAUSAR PARA CHECKPOINT HUMANO #1:** autor joga uma faixa CC0 completa do início ao fim + realiza um upload real (`MP3/WAV/OGG`) em `http://localhost:3000`, valida SSE, reupload com `SHA-256 CACHE HIT` e envio de score no Leaderboard ao vivo.
+  - *Validação:* Suíte `node --test` (100% PASS) + `godot_console` headless (100% PASS) + **Checkpoint #1 aprovado pelo autor**.
+  - *Participação do autor:* **ALTA (Checkpoint #1)** — playtest real em faixa completa + validação UX do fluxo E2E.
+  - *Estimativa:* 1h 45m
+
+- [ ] **Card #6:** `[Loadtests/k6] #06 - Gerador de Fixtures Determinísticas, 3 Scripts Oficiais k6 e Runner Reproduzível via Docker grafana/k6`
+  - *Critérios:* Criar `loadtests/fixtures/generate_fixtures.py` (gera deterministicamente 12 arquivos WAV musicais distintos de `60 s` com `SHA-256` únicos + 1 fixture de dedup/seed, mantendo os binários pesados fora do Git via `.gitignore` para repo enxuto e 100% reproduzível); implementar os **3 scripts oficiais do Blueprint** em `loadtests/scripts/`:
+    1. `scale-workers.js` — envia rajada de 12 faixas distintas via `POST /api/tracks` (através do Nginx `http://web:80/api/...`), acompanha todos os jobs via `GET /api/jobs/{jobId}` até `COMPLETED`, mede makespan total, throughput (`tracks/min`), distribuição por `workerId`, `processingMs` (`p50/p95/p99`) e valida `0` falhas / `0` DLQ;
+    2. `dedup-cache.js` — pré-aquece 1 faixa em `setup()`, executa **200 VUs concorrentes** reenviando o mesmo arquivo (`POST /api/tracks`) + leitura concorrente de `GET /api/tracks/{sha256}/chart`, com thresholds `http_req_failed == 0`, `dedup_upload_ms p(95) < 25ms`, `chart_hit_ms p(95) < 20ms` e `100% cacheHit`;
+    3. `leaderboard-stress.js` — semeia faixa + 60 runs em `setup()`, executa rampa de **150 → 300 VUs** em `GET /api/tracks/{sha256}/leaderboard` (`X-Cache: HIT`, `p(95) < 50ms`, `0%` erro) em paralelo a rajada de `POST /api/tracks/{sha256}/runs` sob `RATE_LIMIT_ENABLED=true` (`RATE_LIMIT_RUNS_PER_MIN=30`), validando tanto `201 Created` (PG + Redis Lua `ZSET`) quanto disparo real de **`429 Too Many Requests`** (`Retry-After`, `application/problem+json`);
+    4. Criar `loadtests/run_benchmarks.ps1` automatizando a orquestração reproduzível (`1 vs 2 vs 4 workers`, reset limpo entre rodadas e exportação `handleSummary()` para `loadtests/results/*.json`) + `loadtests/scripts/aggregate_benchmarks.py` + testes unitários do agregador em `pytest`.
+  - *Validação:* Smoke test rápido dos 3 scripts k6 via `docker run --rm --network resonantia-net grafana/k6:latest run ...` + `pytest` no agregador de resultados.
+  - *Participação do autor:* Nenhuma.
+  - *Estimativa:* 1h 45m
+
+- [ ] **Card #7:** `[Loadtests/Run] #07 - Execução Real dos 3 Cenários k6 (1 vs 2 vs 4 Workers, 200 VUs Dedup, 150–300 VUs Leaderboard + 429) e Consolidação benchmarks.v1.json`
+  - *Critérios:* Executar integralmente `.\loadtests\run_benchmarks.ps1` contra a stack real no Docker Compose (`http://web:80/api/...`), coletando os **5 relatórios reais**:
+    - `loadtests/results/scale-workers-1w.json`, `scale-workers-2w.json` e `scale-workers-4w.json` (comprovando speedup horizontal real e distribuição equilibrada entre `worker_id`s, `XPENDING = 0`, `DLQ = 0`);
+    - `loadtests/results/dedup-cache.json` (`200 VUs`, `p95 < 25 ms`, `0` jobs duplicados criados no PostgreSQL);
+    - `loadtests/results/leaderboard-stress.json` (`150–300 VUs`, `ZSET HIT`, `201 Created` + `429 Too Many Requests` comprovados);
+    - Se surgir gargalo real sob `300 VUs` (ex.: `tomcat.threads.max`, `hikari.maximum-pool-size` ou `nginx worker_connections`), aplicar ajuste orientado por evidência e reexecutar a suíte mantendo todos os testes da API verdes;
+    - Rodar `aggregate_benchmarks.py` gerando **`web/assets/benchmarks/benchmarks.v1.json`** (combinando `ml/reports/tcn_v1_eval.json` + `loadtests/results/*.json`) e **`loadtests/results/BENCHMARK_REPORT.md`**.
+  - *Validação:* Todos os thresholds k6 aprovados (`exit code 0`), JSONs reais gravados em `loadtests/results/` e `web/assets/benchmarks/benchmarks.v1.json` validado (zero métricas simuladas).
+  - *Participação do autor:* Nenhuma (auditoria completa no Checkpoint #2).
+  - *Estimativa:* 1h 30m
+
+- [ ] **Card #8:** `[Review/E2E] #08 - Conferência Completa do Monorepo, Validação API ONLINE vs STATIC DEMO, CHECKPOINT HUMANO #2 e Fechamento da Sprint 7`
+  - *Critérios:* Executar 100% das suítes automatizadas de todas as 6 camadas do monorepo (`api`, `worker`, `docs/contracts`, `ml`, `game`, `web`); validar no navegador tanto o **Modo Full Stack Local (`docker compose up -d --build --scale worker=4`)** quanto o **Modo Estático (`docker compose stop api` → fallback `STATIC DEMO` em `< 2s`, 4–5 faixas CC0 100% jogáveis, `benchmarks.v1.json` acessível e zero erros no console)**; **PAUSAR PARA CHECKPOINT HUMANO #2** para aprovação final dos números reais do k6 e da experiência E2E nos 2 modos; registrar todas as evidências reais na seção de fechamento de `docs/sprints/sprint-07.md` e preparar a PR `sprint/07-e2e-integration-k6` → `main` para revisão/merge pelo autor.
+  - *Validação:* 100% das suítes do monorepo aprovadas sem *skips*, ambos os modos (`API ONLINE` e `STATIC DEMO`) validados e **Checkpoint #2 aprovado pelo autor**.
+  - *Participação do autor:* **ALTA (Checkpoint #2)** — revisão final, auditoria dos resultados k6 e merge da PR na `main`.
+  - *Estimativa:* 1h 15m
+
+---
+
+## Definition of Done & Conferência da Sprint 7
+
+Antes de abrir a PR `sprint/07-e2e-integration-k6` → `main`, todas as verificações abaixo deverão ser executadas com sucesso e registradas no fechamento desta sprint:
+
+| Camada / Verificação | Comando Reproduzível | Critério de Aprovação |
+| :--- | :--- | :--- |
+| **API Java 21 / Spring Boot 3 (`api`)** | `.\api\mvnw.cmd -f api\pom.xml -B test` | 100% PASS (`>= 84` testes JUnit 5 / MockMvc, zero regressões) |
+| **Worker Python 3.12 / PyTorch CPU (`worker`)** | `docker run --rm resonantia-worker:test pytest -v` | 100% PASS (`>= 70` testes + testes do gerador/agregador) |
+| **Contrato `EncounterChart JSON v1` (`docs/contracts`)** | `docker run --rm -v "${PWD}:/repo:ro" resonantia-worker:test pytest -v -p no:cacheprovider /repo/docs/contracts/test_encounter_chart_contract.py` | 100% PASS cobrindo todas as **4–5 faixas CC0** + `spike-120bpm` |
+| **ML PyTorch (`ml`)** | `docker run --rm resonantia-ml:test pytest -v` | 100% PASS (`90/90`, zero regressões) |
+| **Godot 4.7.2 Headless (`game`)** | `godot_console --headless --audio-driver Dummy --path game --script res://tests/test_spike_arena.gd` + `run_all_tests.gd` | 100% PASS (`6/6` + `run_all_tests.gd` incluindo `test_s7_full_track_mode.gd`, 0 vazamentos `ObjectDB`) + `resonantia.pck < 2 MB` |
+| **Web Shell ES6 (`web`)** | `docker run --rm -v "${PWD}/web:/web:ro" node:22-alpine node --test /web/tests/*.test.mjs` | 100% PASS (`api-client`, `demo-catalog`, upload/SSE, leaderboard/local-best) |
+| **Testes de Carga k6 (`loadtests`)** | `.\loadtests\run_benchmarks.ps1` (`grafana/k6:latest` via Nginx `http://web:80/api/...`) | **3/3 cenários reais aprovados**: speedup real `1 vs 2 vs 4` workers, `200 VUs` dedup `p95 < 25 ms`, `150–300 VUs` leaderboard `ZSET` + `429` comprovados e consolidados em `web/assets/benchmarks/benchmarks.v1.json` |
+| **Dois Modos de Execução (`API ONLINE` & `STATIC DEMO`)** | `docker compose up -d --build --scale worker=4` e teste de fallback com `api` parada | Upload + SSE + SHA-256 hit + Leaderboard ao vivo funcionando com API ligada; 4–5 faixas CC0 100% jogáveis com fallback automático `STATIC DEMO` quando desligada |
+
+---
+
+## Fronteira Registrada para a Sprint 8 (Deploy do Site & Portfólio · Semana 8)
+
+Para respeitar o orçamento da Sprint 7 e evitar *scope creep*, ficam explicitamente reservados para a Sprint 8 (10–14h):
+1. **Aba visual interativa `BENCHMARKS`** no Web Shell (gráficos responsivos em estética Vitral Gótico consumindo diretamente `web/assets/benchmarks/benchmarks.v1.json` já entregue na Sprint 7).
+2. **Deploy público 24/7 do site estático** (R$ 0,00 · GitHub Pages / Cloudflare Pages / Netlify) + verificação de Headers/MIME `.wasm`/`.pck`/`.mp3` e fallback `STATIC DEMO` em produção pública.
+3. **`README.md` sênior completo** (diagrama Mermaid, capturas da arena/vitrais, tabela de métricas reais PyTorch F1/CPU + k6, guia de execução `docker compose up --scale worker=4`).
+4. **Vídeo demo de 60 segundos** + atualização oficial do portfólio `ODonegatti.github.io`.
