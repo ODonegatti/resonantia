@@ -44,6 +44,7 @@ var _spawn_seals: Array[Dictionary] = []
 var _pending_strong_pulses: Array[Dictionary] = []
 var _arena_pulses: Array[Dictionary] = []
 var _elapsed_sec: float = 0.0
+var _had_visuals_last_frame: bool = false
 
 
 func setup(p_geometry: ArenaGeometry, p_chart: EncounterChart) -> void:
@@ -154,7 +155,10 @@ func step_director(song_time_sec: float, delta: float, knight: PrismaticKnight) 
 
 	_step_spawn_seals(song_time_sec)
 	_step_arena_pulses(safe_delta, knight)
-	queue_redraw()
+	var has_visuals: bool = (not _spawn_seals.is_empty()) or (not _pending_strong_pulses.is_empty()) or (not _arena_pulses.is_empty())
+	if has_visuals or _had_visuals_last_frame:
+		_had_visuals_last_frame = has_visuals
+		queue_redraw()
 
 
 func _process_chart_events(song_time_sec: float) -> void:

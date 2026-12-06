@@ -20,6 +20,7 @@ uniform float u_player_glow : hint_range(0.0, 1.5) = 0.55;
 
 // Parametros da Pipeline de Luz & Sombra 2.5D (sincronizados pelo CathedralLightingRig)
 uniform float u_lighting_enabled : hint_range(0.0, 1.0) = 1.0;
+uniform float u_web_fast : hint_range(0.0, 1.0) = 0.0;
 uniform vec2 u_arena_center = vec2(640.0, 412.0);
 uniform float u_arena_radius = 295.0;
 uniform float u_y_scale = 0.82;
@@ -227,8 +228,9 @@ void fragment() {
 		float inv_y_scale = 1.0 / max(u_y_scale, 0.1);
 		vec2 world_euclid = vec2(world_xy.x, world_xy.y * inv_y_scale);
 
+		int max_c = (u_web_fast > 0.5) ? min(u_caster_count, 3) : min(u_caster_count, 6);
 		for (int c_i = 0; c_i < 6; c_i++) {
-			if (c_i >= u_caster_count) {
+			if (c_i >= max_c) {
 				break;
 			}
 			vec4 c_pos = u_caster_pos[c_i];
@@ -269,8 +271,9 @@ void fragment() {
 		vec3 accum_diffuse = vec3(0.0);
 		vec3 accum_spec = vec3(0.0);
 
+		int max_l = (u_web_fast > 0.5) ? min(u_light_count, 4) : min(u_light_count, 8);
 		for (int i = 0; i < 8; i++) {
-			if (i >= u_light_count) {
+			if (i >= max_l) {
 				break;
 			}
 			vec4 lp = u_light_pos[i];
@@ -299,24 +302,37 @@ void fragment() {
 
 			vec3 half_v = normalize(l_dir + view_dir);
 			float ndoth = max(dot(surf_n, half_v), 0.0);
-			if (ndoth > 0.12) {
-				float spec = pow(ndoth, spec_power) * spec_strength * (0.45 + 0.55 * fresnel);
+			if (ndoth > 0.16) {
+				float spec_pow_v = 0.0;
+				if (u_web_fast > 0.5) {
+					float s2 = ndoth * ndoth;
+					float s4 = s2 * s2;
+					spec_pow_v = s4 * s4;
+				} else {
+					spec_pow_v = pow(ndoth, spec_power);
+				}
+				float spec = spec_pow_v * spec_strength * (0.45 + 0.55 * fresnel);
 				accum_spec += radiance * spec;
 			}
 		}
 
-		// 4. Caustica unica otimizada com dispersao prismatica analitica
+		// 4. Caustica unica otimizada (no perfil WebGL2 rapido usa reflexo analitico sem trig aninhada!)
 		float rosacea_beam = smoothstep(0.95, -0.35, p.y) * (1.0 - smoothstep(0.55, 0.98, abs(p.x)));
 		vec3 caustic_contrib = vec3(0.0);
 		if (glass_area > 0.05 && rosacea_beam > 0.01) {
-			float caust_v = caustic_fast(p * 1.65 + vec2(0.0, -u_time * 0.08), u_time);
-			vec3 prism_tint = vec3(
-				0.92 + 0.16 * sin(angle * 3.0 + u_time * 0.5),
-				0.96,
-				0.92 + 0.16 * cos(angle * 3.0 - u_time * 0.5)
-			);
-			vec3 caust_col = mix(u_accent_color.rgb, COL_CYAN, 0.36) * prism_tint;
-			caustic_contrib = caust_col * caust_v * glass_area * rosacea_beam * shadow_factor * (0.20 + 0.22 * u_section_intensity + 0.22 * u_pulse);
+			if (u_web_fast > 0.5) {
+				vec3 caust_col = mix(u_accent_color.rgb, COL_CYAN, 0.36);
+				caustic_contrib = caust_col * glass_area * rosacea_beam * shadow_factor * (0.10 + 0.12 * u_section_intensity + 0.14 * u_pulse);
+			} else {
+				float caust_v = caustic_fast(p * 1.65 + vec2(0.0, -u_time * 0.08), u_time);
+				vec3 prism_tint = vec3(
+					0.92 + 0.16 * sin(angle * 3.0 + u_time * 0.5),
+					0.96,
+					0.92 + 0.16 * cos(angle * 3.0 - u_time * 0.5)
+				);
+				vec3 caust_col = mix(u_accent_color.rgb, COL_CYAN, 0.36) * prism_tint;
+				caustic_contrib = caust_col * caust_v * glass_area * rosacea_beam * shadow_factor * (0.20 + 0.22 * u_section_intensity + 0.22 * u_pulse);
+			}
 		}
 
 		// 5. Composicao PBR calibrada para single-pass (sem CanvasModulate nem PointLight2D duplicado!)

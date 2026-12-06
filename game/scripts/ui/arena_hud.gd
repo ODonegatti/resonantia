@@ -51,6 +51,26 @@ var _summary_restart_style: StyleBoxFlat = null
 var _summary_left_gem: ColorRect = null
 var _summary_right_gem: ColorRect = null
 
+# Dirty-check cache (impede reshape HarfBuzz/Control layout 60x/s na WASM Single-Thread!)
+var _prev_score_text: String = ""
+var _prev_meta_text: String = ""
+var _prev_hp_text: String = ""
+var _prev_hp_val: int = -1
+var _prev_hp_max: int = -1
+var _prev_hp_dead: int = -1
+var _prev_hp_band: int = -1
+var _prev_boss_visible: int = -1
+var _prev_boss_title: String = ""
+var _prev_boss_hp: int = -1
+var _prev_boss_max: int = -1
+var _prev_combo_text: String = ""
+var _prev_combo_state: int = -1
+var _prev_counts_text: String = ""
+var _prev_device_text: String = ""
+var _prev_input_mode: String = ""
+var _prev_pause_stats_text: String = ""
+var _prev_crystal_state: int = -1
+
 
 func _ready() -> void:
 	layer = 10
@@ -87,54 +107,95 @@ func update_hud(snapshot: Dictionary) -> void:
 	var boss_max_hp: int = maxi(1, int(snapshot.get("boss_max_hp", 1000)))
 	var boss_phase_txt: String = str(snapshot.get("boss_phase", "CALM"))
 
-	_score_label.text = "%06d" % score_val
-	_meta_label.text = "ACC %.1f%%  |  BAR %d.%d  |  %s" % [acc_val, bar_val, beat_val, section_val]
+	var next_score: String = "%06d" % score_val
+	if next_score != _prev_score_text:
+		_prev_score_text = next_score
+		_score_label.text = next_score
+
+	var next_meta: String = "ACC %.1f%%  |  BAR %d.%d  |  %s" % [acc_val, bar_val, beat_val, section_val]
+	if next_meta != _prev_meta_text:
+		_prev_meta_text = next_meta
+		_meta_label.text = next_meta
 
 	if _hp_bar != null and _hp_label != null:
-		_hp_bar.max_value = float(player_max_hp)
-		_hp_bar.value = float(player_hp)
+		if player_max_hp != _prev_hp_max:
+			_prev_hp_max = player_max_hp
+			_hp_bar.max_value = float(player_max_hp)
+		if player_hp != _prev_hp_val:
+			_prev_hp_val = player_hp
+			_hp_bar.value = float(player_hp)
 		var is_dead_hud: bool = bool(snapshot.get("player_defeated", false)) or player_hp <= 0
-		if is_dead_hud:
-			_hp_label.text = "ORFEU HP  0 / %d   •   FALHOU" % player_max_hp
-			_hp_label.add_theme_color_override("font_color", COLOR_RUBY)
-		else:
-			_hp_label.text = "ORFEU HP  %d / %d   •   KILLS: %d" % [player_hp, player_max_hp, enemies_killed]
-			_hp_label.add_theme_color_override("font_color", COLOR_CYAN)
+		var dead_code: int = 1 if is_dead_hud else 0
+		var next_hp_text: String = ("ORFEU HP  0 / %d   •   FALHOU" % player_max_hp) if is_dead_hud else ("ORFEU HP  %d / %d   •   KILLS: %d" % [player_hp, player_max_hp, enemies_killed])
+		if next_hp_text != _prev_hp_text:
+			_prev_hp_text = next_hp_text
+			_hp_label.text = next_hp_text
+		if dead_code != _prev_hp_dead:
+			_prev_hp_dead = dead_code
+			_hp_label.add_theme_color_override("font_color", COLOR_RUBY if is_dead_hud else COLOR_CYAN)
 		if _hp_fill_style != null:
 			var hp_ratio: float = float(player_hp) / float(player_max_hp)
-			_hp_fill_style.bg_color = COLOR_RUBY if hp_ratio <= 0.25 else (COLOR_AMBER if hp_ratio <= 0.50 else COLOR_CYAN)
+			var hp_band: int = 0 if hp_ratio <= 0.25 else (1 if hp_ratio <= 0.50 else 2)
+			if hp_band != _prev_hp_band:
+				_prev_hp_band = hp_band
+				_hp_fill_style.bg_color = COLOR_RUBY if hp_band == 0 else (COLOR_AMBER if hp_band == 1 else COLOR_CYAN)
 
 	if _boss_panel != null:
-		_boss_panel.visible = boss_active
+		var boss_vis_code: int = 1 if boss_active else 0
+		if boss_vis_code != _prev_boss_visible:
+			_prev_boss_visible = boss_vis_code
+			_boss_panel.visible = boss_active
 		if boss_active and _boss_hp_bar != null and _boss_title_label != null:
-			_boss_hp_bar.max_value = float(boss_max_hp)
-			_boss_hp_bar.value = float(boss_hp)
-			_boss_title_label.text = "SERAFIM DA ROSACEA  //  %s  (%d / %d)" % [boss_phase_txt, boss_hp, boss_max_hp]
+			if boss_max_hp != _prev_boss_max:
+				_prev_boss_max = boss_max_hp
+				_boss_hp_bar.max_value = float(boss_max_hp)
+			if boss_hp != _prev_boss_hp:
+				_prev_boss_hp = boss_hp
+				_boss_hp_bar.value = float(boss_hp)
+			var next_boss_title: String = "SERAFIM DA ROSACEA  //  %s  (%d / %d)" % [boss_phase_txt, boss_hp, boss_max_hp]
+			if next_boss_title != _prev_boss_title:
+				_prev_boss_title = next_boss_title
+				_boss_title_label.text = next_boss_title
 
-	if combo_val > 0:
-		_combo_label.text = "%d COMBO  (x%d)" % [combo_val, mult_val]
-		_combo_label.add_theme_color_override("font_color", COLOR_CYAN if mult_val >= 2 else COLOR_TEXT)
-	else:
-		_combo_label.text = "READY  (x1)"
-		_combo_label.add_theme_color_override("font_color", COLOR_MUTED)
+	var next_combo_text: String = ("%d COMBO  (x%d)" % [combo_val, mult_val]) if combo_val > 0 else "READY  (x1)"
+	if next_combo_text != _prev_combo_text:
+		_prev_combo_text = next_combo_text
+		_combo_label.text = next_combo_text
+	var combo_state: int = 2 if (combo_val > 0 and mult_val >= 2) else (1 if combo_val > 0 else 0)
+	if combo_state != _prev_combo_state:
+		_prev_combo_state = combo_state
+		_combo_label.add_theme_color_override("font_color", COLOR_CYAN if combo_state == 2 else (COLOR_TEXT if combo_state == 1 else COLOR_MUTED))
 
-	_counts_label.text = "P:%d  G:%d  OFF:%d  |  OFFSET %+dms" % [perf_val, great_val, off_val, cal_ms]
+	var next_counts: String = "P:%d  G:%d  OFF:%d  |  OFFSET %+dms" % [perf_val, great_val, off_val, cal_ms]
+	if next_counts != _prev_counts_text:
+		_prev_counts_text = next_counts
+		_counts_label.text = next_counts
 
 	var crystal_tag: String = "CRYSTAL: ON" if crystal_on else "CRYSTAL: OFF"
-	_device_label.text = "%s  •  %s" % [mode_str, crystal_tag]
+	var next_device: String = "%s  •  %s" % [mode_str, crystal_tag]
+	if next_device != _prev_device_text:
+		_prev_device_text = next_device
+		_device_label.text = next_device
 
-	if mode_str == InputBindings.MODE_GAMEPAD:
-		_controls_hint_label.text = "[L-Stick] Move   [Square] Strike   [X] Dash\n[Circle] Guard / Parry   [Triangle] Crystal   [Options] Pause"
-	else:
-		_controls_hint_label.text = "[WASD] Move   [LMB/J] Strike   [Space/Shift] Dash\n[RMB/E] Guard / Parry   [T] Crystal   [Esc/P] Pause"
+	if mode_str != _prev_input_mode:
+		_prev_input_mode = mode_str
+		if mode_str == InputBindings.MODE_GAMEPAD:
+			_controls_hint_label.text = "[L-Stick] Move   [Square] Strike   [X] Dash\n[Circle] Guard / Parry   [Triangle] Crystal   [Options] Pause"
+		else:
+			_controls_hint_label.text = "[WASD] Move   [LMB/J] Strike   [Space/Shift] Dash\n[RMB/E] Guard / Parry   [T] Crystal   [Esc/P] Pause"
 
-	if _pause_stats_label != null:
-		_pause_stats_label.text = (
+	if _pause_stats_label != null and _pause_overlay != null and _pause_overlay.visible:
+		var next_pause_stats: String = (
 			"SCORE: %d   |   MAX COMBO: %d   |   ACCURACY: %.1f%%\n"
 			+ "PERFECT: %d   •   GREAT: %d   •   OFF-BEAT: %d   •   OFFSET: %+dms"
 		) % [score_val, max_combo_val, acc_val, perf_val, great_val, off_val, cal_ms]
+		if next_pause_stats != _prev_pause_stats_text:
+			_prev_pause_stats_text = next_pause_stats
+			_pause_stats_label.text = next_pause_stats
 
-	if _btn_crystal != null:
+	var crystal_code: int = 1 if crystal_on else 0
+	if _btn_crystal != null and crystal_code != _prev_crystal_state:
+		_prev_crystal_state = crystal_code
 		_btn_crystal.text = "TRAINING CRYSTAL: %s" % ("ON" if crystal_on else "OFF")
 
 

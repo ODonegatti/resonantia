@@ -27,7 +27,7 @@
    - Lê `chart.events[]` ordenados por `time_sec`, disparando **fase de telegrafia** em `time_sec - telegraph_sec` (selo rúnico de spawn no piso) e **execução sincronizada estritamente no pulso (`on_beat`)**.
    - **Regra rítmica de ataques:** `Shard`, `Prisma` e `Serafim da Rosácea` só executam ataques **no beat exato** (1 batida inteira de telegrafia → disparo na batida seguinte; 2 batidas no feixe `SOLAR_CROSS`).
    - **Ondas de choque (`ARENA_PULSE`):** eventos de chart disparados **exclusivamente no toque forte (`beat_in_bar == 1`)** (`8 HP`, `210 px/s`). No Boss **Serafim da Rosácea**, o padrão `PATTERN_ROSACEA_PULSE` dispara uma **rajada circular 360° de 8 projéteis prismáticos** no toque forte — todos **destrutíveis com a espada** e refletíveis via `Perfect Parry`!
-   - **Coletável Ambiental — Cruz de Graça (`GraceCrossPickup`):** cruz ogival gótica em Ouro-Marfim HDR com feixe vertical e `PointLight2D`, spawnando no beat forte a cada 2 compassos (ou 1 compasso abaixo de `50 HP` — *Mercy Cadence*, cap de 2 na arena). Restaura **`+25 HP`** ao tocar/dar Dash/golpear, concede **`+150` Score** na batida e converte em **`OVERCHIME +200`** em HP cheio.
+   - **Coletável Ambiental — Cruz de Graça (`GraceCrossPickup`):** cruz ogival gótica em Ouro-Marfim HDR com feixe vertical, spawnando no beat forte a cada **4 compassos** (ou **2 compassos** abaixo de `45 HP` — *Mercy Cadence*), com limite rígido de **no máximo 1 cruz simultânea em campo** (o cooldown só conta após a coleta/expiração). Restaura **`+25 HP`** ao tocar/dar Dash/golpear, concede **`+150` Score** na batida e converte em **`OVERCHIME +200`** em HP cheio.
    - Limite simultâneo seguro na arena (`MAX_ACTIVE_SHARDS = 3`, `MAX_ACTIVE_PRISMAS = 2`, `1` `SeraphBoss`) para manter legibilidade de combate e 60 FPS no WebGL2.
 2. **Sistema de Vida, Guarda Segurada & `Perfect Parry` do Orfeu:**
    - `MAX_HP = 100` (5 segmentos de 20 HP no HUD superior esquerdo em Ciano/Ouro; estado `0 / 100 • FALHOU` na derrota).
@@ -45,9 +45,10 @@
 ## Evidências de Build & Testes (Card #7 · Checkpoint #2)
 
 - **Godot 4.7.2 Web Single-Thread Export (`web/game-export/resonantia.*`):**
-  - `resonantia.pck`: **`1,07 MB`** (`1.120.176 bytes` — meta `< 2 MB` atendida com folga)
+  - `resonantia.pck`: **`1,08 MB`** (`1.127.152 bytes` — meta `< 2 MB` atendida com folga)
   - `resonantia.js`: `273,26 KB` · `resonantia.wasm`: `37,68 MB` (runtime Godot 4.7.2 WebGL2 Single-Thread)
-  - Servido ao vivo pelo container `resonantia-web-1` em `http://localhost:3000/` (`HTTP 200`, `Content-Length: 1120176`).
+  - Servido ao vivo pelo container `resonantia-web-1` em `http://localhost:3000/` (`HTTP 200`, `Content-Length: 1127152`).
+  - **Perfil WebGL2 60 FPS dedicado (`OS.has_feature("web")`):** `viewport/hdr_2d.web=false` (elimina framebuffer `RGBA16F` + Bloom multi-pass), 0 `PointLight2D` nativas na Web, shaders PBR fast-path (`u_web_fast`: 4 luzes/3 casters no piso e 3 luzes nas entidades sem `pow()`/`vnoise`), `ArenaHud` com dirty-check (zero reshape HarfBuzz 60×/s), arcos estáticos cacheados em GPU (`StaticGothicArches`), e bridge JS↔WASM throttled (`25 Hz` sync + `5 Hz` telemetria sem `eval()`).
 - **Suítes automatizadas Godot Headless (40/40 PASS):**
   - `run_all_tests.gd`: **34/34 PASS** (0 falhas, 0 erros, 0 vazamentos `ObjectDB`).
   - `test_spike_arena.gd`: **6/6 PASS** (0 falhas).

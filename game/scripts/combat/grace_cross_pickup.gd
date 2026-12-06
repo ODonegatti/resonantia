@@ -19,8 +19,8 @@ const HEAL_AMOUNT: int = 25
 const RHYTHM_BONUS_SCORE: int = 150
 const OVERCHIME_BONUS_SCORE: int = 200
 const PICKUP_RADIUS: float = 34.0
-const LIFETIME_BEATS: int = 16
-const EXPIRE_WARN_BEATS: int = 4
+const LIFETIME_BEATS: int = 12
+const EXPIRE_WARN_BEATS: int = 3
 
 const COL_INK: Color = Color(0.024, 0.024, 0.044, 0.94)
 const COL_GOLD_PANE: Color = Color(1.0, 0.875, 0.420, 1.0)
@@ -159,7 +159,7 @@ func _compute_visibility_alpha() -> float:
 
 
 func _ensure_sanctuary_light() -> void:
-	if _sanctuary_light != null:
+	if _sanctuary_light != null or OS.has_feature("web"):
 		return
 	var light: PointLight2D = PointLight2D.new()
 	light.name = "SanctuaryLight"

@@ -143,14 +143,17 @@ static func _test_grace_cross_pickup(tree: SceneTree, h: TestHarness) -> void:
 	h.expect(cross2.is_collected, "Golpe da espada deve coletar Cruz de Graca")
 	h.expect(arena.rhythm_judge.score >= score_before + GraceCrossPickup.OVERCHIME_BONUS_SCORE, "Coleta em HP cheio deve conceder OVERCHIME +200")
 
-	# 3. Mercy Cadence (< 50 HP): spawna automaticamente no toque forte (beat 1) e respeita cap de 2 cruzes
+	# 3. Mercy Cadence (< 45 HP -> 2 compassos) e limite rigido de NO MAXIMO 1 Cruz simultanea em campo!
 	arena.clear_active_enemies()
 	k.current_hp = 40
-	arena.step_manual_clock(2.010, 0.016) # bar 2 beat 1 -> Mercy Cadence dispara spawn!
-	h.expect(arena.get_active_grace_cross_count() == 1, "Abaixo de 50 HP, Cruz de Graca deve spawnar ja no proximo beat forte (Mercy Cadence)")
-	arena.step_manual_clock(4.010, 0.016) # bar 3 beat 1 -> 2a Cruz
-	arena.step_manual_clock(6.010, 0.016) # bar 4 beat 1 -> cap de 2 deve impedir 3a Cruz
-	h.expect(arena.get_active_grace_cross_count() <= CathedralArena.MAX_ACTIVE_GRACE_CROSSES, "Arena nunca deve exceder %d Cruzes simultaneas" % CathedralArena.MAX_ACTIVE_GRACE_CROSSES)
+	arena.step_manual_clock(2.010, 0.016) # bar 2 beat 1 -> 1o compasso sem cruz (ainda nao spawna)
+	h.expect(arena.get_active_grace_cross_count() == 0, "Cruz de Graca nao deve spawnar abundante ja no 1o compasso")
+	arena.step_manual_clock(4.010, 0.016) # bar 3 beat 1 -> 2o compasso (< 45 HP Mercy Cadence -> spawna 1a cruz!)
+	h.expect(arena.get_active_grace_cross_count() == 1, "Abaixo de 45 HP, Cruz de Graca deve spawnar apos 2 compassos (Mercy Cadence)")
+	arena.step_manual_clock(6.010, 0.016) # bar 4 beat 1 -> ja existe 1 cruz ativa, NAO pode spawnar 2a!
+	arena.step_manual_clock(8.010, 0.016) # bar 5 beat 1 -> limite rigido de 1 cruz simultanea!
+	h.expect(arena.get_active_grace_cross_count() <= 1, "Arena NUNCA deve ter mais de 1 Cruz de Graca ativa em campo")
+	h.expect(arena.spawn_grace_cross(Vector2(-120.0, 40.0)) == null, "spawn_grace_cross deve respeitar limite rigido de 1 Cruz em campo")
 
 	tree.root.remove_child(arena)
 	arena.free()

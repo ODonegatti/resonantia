@@ -30,6 +30,12 @@ var _last_drawn_far: Vector2 = Vector2(999.0, 999.0)
 var _last_drawn_mid: Vector2 = Vector2(999.0, 999.0)
 var _last_drawn_pulse: float = -1.0
 var _last_drawn_accent: Color = Color(0.0, 0.0, 0.0, 0.0)
+var _last_drawn_sec_int: float = -1.0
+var _is_web_runtime: bool = false
+
+
+func _ready() -> void:
+	_is_web_runtime = OS.has_feature("web")
 
 
 func set_focus_norm(norm_pos: Vector2) -> void:
@@ -56,15 +62,28 @@ func apply_state(
 		_far_offset = _far_offset.lerp(desired_far, t)
 		_mid_offset = _mid_offset.lerp(desired_mid, t)
 
-	# Dirty-check evita retriangular colunas/abobadas 60x por segundo na CPU WASM!
+	# Na Web, aplica paralaxe por transformacao GPU (position) e so re-triangula colunas/abobadas
+	# quando a cor ou intensidade da secao muda (elimina ~98% do custo CPU WASM!)
+	var col_diff: bool = absf(_accent_color.r - _last_drawn_accent.r) + absf(_accent_color.g - _last_drawn_accent.g) + absf(_accent_color.b - _last_drawn_accent.b) > (0.06 if _is_web_runtime else 0.02)
+	if _is_web_runtime:
+		position = _far_offset
+		var sec_diff: bool = absf(_section_intensity - _last_drawn_sec_int) > 0.10
+		if col_diff or sec_diff or _last_drawn_pulse < 0.0:
+			_last_drawn_pulse = _pulse
+			_last_drawn_accent = _accent_color
+			_last_drawn_sec_int = _section_intensity
+			queue_redraw()
+		return
+
+	# Dirty-check no Desktop evita retriangular quando parado
 	var moved: bool = _far_offset.distance_squared_to(_last_drawn_far) > 0.04 or _mid_offset.distance_squared_to(_last_drawn_mid) > 0.04
 	var pulse_diff: bool = absf(_pulse - _last_drawn_pulse) > 0.03
-	var col_diff: bool = absf(_accent_color.r - _last_drawn_accent.r) + absf(_accent_color.g - _last_drawn_accent.g) + absf(_accent_color.b - _last_drawn_accent.b) > 0.02
 	if moved or pulse_diff or col_diff:
 		_last_drawn_far = _far_offset
 		_last_drawn_mid = _mid_offset
 		_last_drawn_pulse = _pulse
 		_last_drawn_accent = _accent_color
+		_last_drawn_sec_int = _section_intensity
 		queue_redraw()
 
 
@@ -90,10 +109,12 @@ func _draw() -> void:
 		draw_rect(Rect2(0.0, y0, 1280.0, h), c, true)
 
 	# 2. Plano distante (0.25x): 4 janelas lanceoladas verticais + 6 colunas monumentais + abobadas
-	_draw_far_nave(_far_offset)
+	var far_draw_off: Vector2 = Vector2.ZERO if _is_web_runtime else _far_offset
+	var mid_draw_off: Vector2 = Vector2.ZERO if _is_web_runtime else _mid_offset
+	_draw_far_nave(far_draw_off)
 
 	# 3. Plano intermediario (0.42x): Grande arco de cantaria enquadrando a Rosacea-equalizador
-	_draw_rosacea_arch_frame(_mid_offset)
+	_draw_rosacea_arch_frame(mid_draw_off)
 
 
 func _draw_far_nave(off: Vector2) -> void:

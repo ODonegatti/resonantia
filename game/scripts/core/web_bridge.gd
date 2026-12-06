@@ -12,11 +12,13 @@ const BRIDGE_VERSION: String = "2.0"
 var _arena: Node = null
 var _is_web_runtime: bool = false
 var _is_registered: bool = false
+var _window_js_object: JavaScriptObject = null
 var _bridge_js_object: JavaScriptObject = null
 var _js_callbacks: Array[JavaScriptObject] = []
 var _last_result_json: String = ""
 var _last_telemetry_json: String = ""
 var _last_run_summary_json: String = ""
+var _last_web_telemetry_push_msec: int = -1000
 
 
 func bind_arena(arena: Node) -> void:
@@ -56,7 +58,7 @@ func handle_load_chart(json_text: String, auto_start: bool) -> Dictionary:
 
 	var result: Dictionary = _arena.call("load_chart_from_bridge", json_text, auto_start) as Dictionary
 	_finalize_result(result)
-	push_telemetry()
+	push_telemetry(true)
 	return result
 
 
@@ -104,7 +106,7 @@ func handle_playback_command(action: String) -> Dictionary:
 		"telemetry": snapshot,
 	}
 	_finalize_result(result)
-	push_telemetry()
+	push_telemetry(true)
 	return result
 
 
@@ -130,7 +132,7 @@ func handle_set_calibration_offset_ms(offset_ms: float) -> Dictionary:
 		"telemetry": _read_arena_telemetry(),
 	}
 	_finalize_result(result)
-	push_telemetry()
+	push_telemetry(true)
 	return result
 
 
@@ -180,7 +182,7 @@ func handle_set_training_crystal_enabled(enabled: bool) -> Dictionary:
 		"telemetry": _read_arena_telemetry(),
 	}
 	_finalize_result(result)
-	push_telemetry()
+	push_telemetry(true)
 	return result
 
 
@@ -212,9 +214,16 @@ func notify_track_finished(run_summary: Dictionary) -> String:
 	return summary_json
 
 
-func push_telemetry() -> String:
+func push_telemetry(force: bool = false) -> String:
 	if _arena == null:
 		return "{}"
+	if _is_web_runtime and not force:
+		# Na Web, o HUD nativo da Godot ja atualiza em tempo real; a barra HTML externa
+		# so precisa de refresh a ~5 Hz (200ms), evitando churn de JSON/DOM no main thread!
+		var now_msec: int = Time.get_ticks_msec()
+		if now_msec - _last_web_telemetry_push_msec < 200:
+			return _last_telemetry_json
+		_last_web_telemetry_push_msec = now_msec
 	var telemetry_json: String = "{}"
 	if _arena.has_method("get_telemetry_json"):
 		telemetry_json = str(_arena.call("get_telemetry_json"))
@@ -224,14 +233,17 @@ func push_telemetry() -> String:
 
 	if _is_web_runtime and _bridge_js_object != null:
 		_bridge_js_object.set("lastTelemetryJson", telemetry_json)
-		JavaScriptBridge.eval(
-			"if (typeof window.onResonantiaTelemetry === 'function') { window.onResonantiaTelemetry(window.ResonantiaBridge.lastTelemetryJson); }"
-		)
+		if _window_js_object != null and _window_js_object.get("onResonantiaTelemetry") != null:
+			_window_js_object.call("onResonantiaTelemetry", telemetry_json)
+		else:
+			JavaScriptBridge.eval(
+				"if (typeof window.onResonantiaTelemetry === 'function') { window.onResonantiaTelemetry(window.ResonantiaBridge.lastTelemetryJson); }"
+			)
 	return telemetry_json
 
 
 func notify_ready() -> void:
-	push_telemetry()
+	push_telemetry(true)
 	if not _is_web_runtime:
 		return
 	if _bridge_js_object != null:
@@ -308,6 +320,7 @@ func _register_web_interface() -> void:
 	bridge_obj.set("setTrainingCrystalEnabled", cb_set_crystal)
 
 	window_obj.set(BRIDGE_GLOBAL_NAME, bridge_obj)
+	_window_js_object = window_obj
 	_bridge_js_object = bridge_obj
 	_is_registered = true
 

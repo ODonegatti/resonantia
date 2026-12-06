@@ -12,6 +12,7 @@ extends Node2D
 const ENTITY_LIT_SHADER: Shader = preload("res://shaders/entity_lit_vitral.gdshader")
 
 const AMBIENT_DARK_MODULATE: Color = Color(0.56, 0.58, 0.69, 1.0)
+const AMBIENT_WEB_MODULATE: Color = Color(0.84, 0.85, 0.92, 1.0)
 const COL_INK: Color = Color(0.024, 0.024, 0.044, 1.0)
 const COL_IRON_DARK: Color = Color(0.075, 0.080, 0.118, 1.0)
 const COL_IRON_LIT: Color = Color(0.165, 0.175, 0.235, 1.0)
@@ -48,6 +49,7 @@ var _pulse: float = 0.0
 var _accent_color: Color = Color(0.659, 0.333, 0.969, 1.0)
 var _is_web_runtime: bool = false
 var _brazier_redraw_timer: float = 0.0
+var _web_uniform_timer: float = 1.0
 var _last_apply_sec: float = 0.0
 var _l_pos: Array[Vector4] = []
 var _l_col: Array[Vector4] = []
@@ -58,6 +60,9 @@ var _brazier_energies: Array[float] = [0.6, 0.6, 0.6, 0.6]
 
 func _ready() -> void:
 	_is_web_runtime = OS.has_feature("web")
+	if _is_web_runtime and get_viewport() != null:
+		# Na Web (WebGL2 Single-Thread), desativa HDR 2D (RGBA16F) para eliminar multi-passes de float-buffer!
+		get_viewport().use_hdr_2d = false
 	_l_pos.resize(MAX_LIGHTS)
 	_l_col.resize(MAX_LIGHTS)
 	_c_pos.resize(MAX_CASTERS)
@@ -92,6 +97,7 @@ func register_entity_material(mat: ShaderMaterial) -> void:
 	if mat != null and not _entity_materials.has(mat):
 		_entity_materials.append(mat)
 		mat.set_shader_parameter("u_lighting_enabled", 1.0 if lighting_enabled else 0.0)
+		mat.set_shader_parameter("u_web_fast", 1.0 if _is_web_runtime else 0.0)
 
 
 func unregister_entity_material(mat: ShaderMaterial) -> void:
@@ -121,6 +127,8 @@ static func create_entity_material(
 
 
 static func attach_foot_occluder(parent: Node2D, rx: float = 16.0, ry: float = 8.0) -> LightOccluder2D:
+	if OS.has_feature("web"):
+		return null
 	var existing: Node = parent.get_node_or_null("FootLightOccluder")
 	if existing is LightOccluder2D:
 		return existing as LightOccluder2D
@@ -187,121 +195,146 @@ func apply_lighting_state(params: Dictionary) -> void:
 	var feature_energy: float = clampf(float(params.get("feature_energy", 0.0)), 0.0, 2.5)
 	var feature_color: Color = params.get("feature_color", _accent_color) as Color
 
-	# 1. Atualiza PointLight2D nativos da Godot (otimizado: na Web apenas 2 luzes nativas leves,
-	# enquanto todos os 8 pontos de luz + 4 Braseiros brilham em 1 passe PBR nos shaders!)
+	# 1. Atualiza PointLight2D nativos da Godot (Desktop completo; na Web = 0 PointLight2D nativas,
+	# pois os shaders unshaded PBR ja calculam luz/especular/sombras em 1 unico passe GPU!)
 	var key_col: Color = _accent_color.lerp(Color(0.75, 0.88, 1.0, 1.0), 0.22)
 	var key_energy: float = 0.54 + 0.24 * section_intensity + 0.26 * _pulse
+	var use_native_lights: bool = lighting_enabled and not _is_web_runtime
 	if rosacea_light != null:
 		rosacea_light.position = rosacea_pos
 		rosacea_light.color = key_col
-		rosacea_light.energy = key_energy if lighting_enabled else 0.0
+		rosacea_light.energy = key_energy if use_native_lights else 0.0
 
-	var use_extra_native_lights: bool = lighting_enabled and not _is_web_runtime
 	for i: int in range(brazier_lights.size()):
 		var flick: float = 0.88 + 0.12 * sin(_elapsed_sec * (7.5 + float(i) * 1.9) + float(i) * 2.1)
 		flick += 0.06 * cos(_elapsed_sec * (13.2 + float(i) * 2.3))
 		var b_en: float = (0.58 + 0.16 * _pulse) * flick
 		_brazier_energies[i] = b_en
-		var bl: PointLight2D = brazier_lights[i]
-		if i < _brazier_screen_positions.size():
-			bl.position = _brazier_screen_positions[i] + Vector2(0.0, -24.0)
-		bl.color = COL_BRAZIER_LIGHT.lerp(Color(1.0, 0.78, 0.42, 1.0), clampf(_pulse * 0.45, 0.0, 0.5))
-		bl.energy = b_en if use_extra_native_lights else 0.0
+		if use_native_lights:
+			var bl: PointLight2D = brazier_lights[i]
+			if i < _brazier_screen_positions.size():
+				bl.position = _brazier_screen_positions[i] + Vector2(0.0, -24.0)
+			bl.color = COL_BRAZIER_LIGHT.lerp(Color(1.0, 0.78, 0.42, 1.0), clampf(_pulse * 0.45, 0.0, 0.5))
+			bl.energy = b_en
 
-	if orfeu_light != null:
+	if orfeu_light != null and use_native_lights:
 		orfeu_light.position = orfeu_pos + Vector2(0.0, -26.0)
 		orfeu_light.color = COL_ORFEU_LIGHT
-		orfeu_light.energy = (0.48 + 0.34 * orfeu_energy + 0.18 * _pulse) if lighting_enabled else 0.0
+		orfeu_light.energy = 0.48 + 0.34 * orfeu_energy + 0.18 * _pulse
 
-	if crystal_light != null:
+	if crystal_light != null and use_native_lights:
 		crystal_light.position = crystal_pos + Vector2(0.0, -34.0)
 		crystal_light.color = crystal_color
-		crystal_light.energy = (crystal_energy * (0.56 + 0.26 * _pulse)) if use_extra_native_lights else 0.0
+		crystal_light.energy = crystal_energy * (0.56 + 0.26 * _pulse)
 
-	if feature_light != null:
+	if feature_light != null and use_native_lights:
 		feature_light.position = feature_pos
 		feature_light.color = feature_color
-		feature_light.energy = (minf(feature_energy, 1.25) * (0.52 + 0.24 * _pulse)) if lighting_enabled else 0.0
+		feature_light.energy = minf(feature_energy, 1.25) * (0.52 + 0.24 * _pulse)
 
-	# 2. Atualiza buffers pre-alocados dos 8 Pontos de Luz 3D (zero alocacao por frame em WASM!)
-	_l_pos[0] = Vector4(rosacea_pos.x, rosacea_pos.y, 265.0, 680.0)
-	_l_col[0] = Vector4(key_col.r, key_col.g, key_col.b, 1.28 + 0.52 * section_intensity + 0.52 * _pulse)
-
-	for bi: int in range(4):
-		var bp: Vector2 = _brazier_screen_positions[bi] if bi < _brazier_screen_positions.size() else geometry.center
-		var be: float = _brazier_energies[bi]
-		_l_pos[1 + bi] = Vector4(bp.x, bp.y - 18.0, 56.0, 295.0)
-		_l_col[1 + bi] = Vector4(COL_BRAZIER_LIGHT.r, COL_BRAZIER_LIGHT.g, COL_BRAZIER_LIGHT.b, be * 1.55)
-
-	_l_pos[5] = Vector4(orfeu_pos.x, orfeu_pos.y - 14.0, 44.0, 240.0)
-	_l_col[5] = Vector4(COL_ORFEU_LIGHT.r, COL_ORFEU_LIGHT.g, COL_ORFEU_LIGHT.b, 0.94 * orfeu_energy + 0.35 * _pulse)
-
-	_l_pos[6] = Vector4(crystal_pos.x, crystal_pos.y - 20.0, 52.0, 235.0)
-	_l_col[6] = Vector4(crystal_color.r, crystal_color.g, crystal_color.b, 0.95 * crystal_energy)
-
-	_l_pos[7] = Vector4(feature_pos.x, feature_pos.y, 130.0, 420.0)
-	_l_col[7] = Vector4(feature_color.r, feature_color.g, feature_color.b, feature_energy * 1.35)
-
-	var active_lights: int = 8 if feature_energy > 0.01 else 7
-
-	# 3. Atualiza buffers pre-alocados dos oclusores/emissores de piso
-	var raw_casters: Array = params.get("casters", []) as Array
-	var active_casters: int = mini(raw_casters.size(), MAX_CASTERS)
-	for ci: int in range(MAX_CASTERS):
-		if ci < active_casters and raw_casters[ci] is Dictionary:
-			var cd: Dictionary = raw_casters[ci] as Dictionary
-			var cp: Vector2 = cd.get("pos", Vector2.ZERO) as Vector2
-			var rad: float = float(cd.get("radius", 20.0))
-			var h: float = float(cd.get("height", 74.0))
-			var col: Color = cd.get("color", Color.WHITE) as Color
-			var bounce: float = float(cd.get("bounce", 0.5))
-			_c_pos[ci] = Vector4(cp.x, cp.y, rad, h)
-			_c_col[ci] = Vector4(col.r, col.g, col.b, bounce)
-		else:
-			_c_pos[ci] = Vector4.ZERO
-			_c_col[ci] = Vector4.ZERO
-
-	# 4. Empurra uniforms para o Piso PBR Single-Pass
-	if _floor_material != null:
-		_floor_material.set_shader_parameter("u_lighting_enabled", 1.0 if lighting_enabled else 0.0)
-		_floor_material.set_shader_parameter("u_arena_center", geometry.center)
-		_floor_material.set_shader_parameter("u_arena_radius", geometry.radius)
-		_floor_material.set_shader_parameter("u_y_scale", geometry.y_scale)
-		_floor_material.set_shader_parameter("u_light_count", active_lights)
-		_floor_material.set_shader_parameter("u_caster_count", active_casters)
-		_floor_material.set_shader_parameter("u_light_pos", _l_pos)
-		_floor_material.set_shader_parameter("u_light_col", _l_col)
-		_floor_material.set_shader_parameter("u_caster_pos", _c_pos)
-		_floor_material.set_shader_parameter("u_caster_col", _c_col)
-
-	# 5. Empurra uniforms para todos os rigs de entidades registrados
-	var bounce_tint: Color = _accent_color.lerp(COL_ORFEU_LIGHT, 0.35)
-	for mat: ShaderMaterial in _entity_materials:
-		if mat == null:
-			continue
-		mat.set_shader_parameter("u_lighting_enabled", 1.0 if lighting_enabled else 0.0)
-		mat.set_shader_parameter("u_time", _elapsed_sec)
-		mat.set_shader_parameter("u_y_scale", geometry.y_scale)
-		mat.set_shader_parameter("u_light_count", active_lights)
-		mat.set_shader_parameter("u_floor_bounce_color", bounce_tint)
-		mat.set_shader_parameter("u_light_pos", _l_pos)
-		mat.set_shader_parameter("u_light_col", _l_col)
-
-	# 6. Sincroniza pos-processamento optico leve (sem copia de tela)
-	if _post_fx_rect != null and _post_fx_rect.material is ShaderMaterial:
-		var pmat: ShaderMaterial = _post_fx_rect.material as ShaderMaterial
-		pmat.set_shader_parameter("u_enabled", 1.0 if lighting_enabled else 0.0)
-		pmat.set_shader_parameter("u_time", _elapsed_sec)
-		pmat.set_shader_parameter("u_pulse", _pulse)
-
-	# Na Web, reduz redraw CPU das 4 chamas dos braseiros para ~30 Hz (visual identico, metade da CPU WASM)
+	# Na Web, limita pushes de arrays glUniform4fv para ~30 Hz (visual identico, metade das chamadas WebGL2!)
 	var step_dt: float = absf(_elapsed_sec - _last_apply_sec)
 	_last_apply_sec = _elapsed_sec
+	var should_push_uniforms: bool = true
+	if _is_web_runtime:
+		_web_uniform_timer += step_dt
+		if _web_uniform_timer < 0.032 and _pulse < 0.85:
+			should_push_uniforms = false
+		else:
+			_web_uniform_timer = 0.0
+
+	if should_push_uniforms:
+		# 2. Atualiza buffers pre-alocados dos Pontos de Luz 3D (na Web empacota os 4 mais impactantes em 0..3!)
+		var active_lights: int = 8 if feature_energy > 0.01 else 7
+		if _is_web_runtime:
+			_l_pos[0] = Vector4(rosacea_pos.x, rosacea_pos.y, 265.0, 720.0)
+			_l_col[0] = Vector4(key_col.r, key_col.g, key_col.b, 1.38 + 0.52 * section_intensity + 0.52 * _pulse)
+			_l_pos[1] = Vector4(orfeu_pos.x, orfeu_pos.y - 14.0, 44.0, 260.0)
+			_l_col[1] = Vector4(COL_ORFEU_LIGHT.r, COL_ORFEU_LIGHT.g, COL_ORFEU_LIGHT.b, 1.05 * orfeu_energy + 0.35 * _pulse)
+			if feature_energy > 0.01:
+				_l_pos[2] = Vector4(feature_pos.x, feature_pos.y, 130.0, 440.0)
+				_l_col[2] = Vector4(feature_color.r, feature_color.g, feature_color.b, feature_energy * 1.45)
+			else:
+				_l_pos[2] = Vector4(crystal_pos.x, crystal_pos.y - 20.0, 52.0, 240.0)
+				_l_col[2] = Vector4(crystal_color.r, crystal_color.g, crystal_color.b, 0.95 * crystal_energy)
+			_l_pos[3] = Vector4(geometry.center.x, geometry.center.y + 85.0, 90.0, 420.0)
+			_l_col[3] = Vector4(COL_BRAZIER_LIGHT.r, COL_BRAZIER_LIGHT.g, COL_BRAZIER_LIGHT.b, 0.72 + 0.22 * _pulse)
+			active_lights = 4
+		else:
+			_l_pos[0] = Vector4(rosacea_pos.x, rosacea_pos.y, 265.0, 680.0)
+			_l_col[0] = Vector4(key_col.r, key_col.g, key_col.b, 1.28 + 0.52 * section_intensity + 0.52 * _pulse)
+			for bi: int in range(4):
+				var bp: Vector2 = _brazier_screen_positions[bi] if bi < _brazier_screen_positions.size() else geometry.center
+				var be: float = _brazier_energies[bi]
+				_l_pos[1 + bi] = Vector4(bp.x, bp.y - 18.0, 56.0, 295.0)
+				_l_col[1 + bi] = Vector4(COL_BRAZIER_LIGHT.r, COL_BRAZIER_LIGHT.g, COL_BRAZIER_LIGHT.b, be * 1.55)
+			_l_pos[5] = Vector4(orfeu_pos.x, orfeu_pos.y - 14.0, 44.0, 240.0)
+			_l_col[5] = Vector4(COL_ORFEU_LIGHT.r, COL_ORFEU_LIGHT.g, COL_ORFEU_LIGHT.b, 0.94 * orfeu_energy + 0.35 * _pulse)
+			_l_pos[6] = Vector4(crystal_pos.x, crystal_pos.y - 20.0, 52.0, 235.0)
+			_l_col[6] = Vector4(crystal_color.r, crystal_color.g, crystal_color.b, 0.95 * crystal_energy)
+			_l_pos[7] = Vector4(feature_pos.x, feature_pos.y, 130.0, 420.0)
+			_l_col[7] = Vector4(feature_color.r, feature_color.g, feature_color.b, feature_energy * 1.35)
+
+		# 3. Atualiza buffers pre-alocados dos oclusores/emissores de piso
+		var raw_casters: Array = params.get("casters", []) as Array
+		var caster_cap: int = 3 if _is_web_runtime else MAX_CASTERS
+		var active_casters: int = mini(raw_casters.size(), caster_cap)
+		for ci: int in range(MAX_CASTERS):
+			if ci < active_casters and raw_casters[ci] is Dictionary:
+				var cd: Dictionary = raw_casters[ci] as Dictionary
+				var cp: Vector2 = cd.get("pos", Vector2.ZERO) as Vector2
+				var rad: float = float(cd.get("radius", 20.0))
+				var h: float = float(cd.get("height", 74.0))
+				var col: Color = cd.get("color", Color.WHITE) as Color
+				var bounce: float = float(cd.get("bounce", 0.5))
+				_c_pos[ci] = Vector4(cp.x, cp.y, rad, h)
+				_c_col[ci] = Vector4(col.r, col.g, col.b, bounce)
+			else:
+				_c_pos[ci] = Vector4.ZERO
+				_c_col[ci] = Vector4.ZERO
+
+		# 4. Empurra uniforms para o Piso PBR Single-Pass
+		if _floor_material != null:
+			_floor_material.set_shader_parameter("u_lighting_enabled", 1.0 if lighting_enabled else 0.0)
+			_floor_material.set_shader_parameter("u_web_fast", 1.0 if _is_web_runtime else 0.0)
+			_floor_material.set_shader_parameter("u_arena_center", geometry.center)
+			_floor_material.set_shader_parameter("u_arena_radius", geometry.radius)
+			_floor_material.set_shader_parameter("u_y_scale", geometry.y_scale)
+			_floor_material.set_shader_parameter("u_light_count", active_lights)
+			_floor_material.set_shader_parameter("u_caster_count", active_casters)
+			_floor_material.set_shader_parameter("u_light_pos", _l_pos)
+			_floor_material.set_shader_parameter("u_light_col", _l_col)
+			_floor_material.set_shader_parameter("u_caster_pos", _c_pos)
+			_floor_material.set_shader_parameter("u_caster_col", _c_col)
+
+		# 5. Empurra uniforms para todos os rigs de entidades registrados
+		var bounce_tint: Color = _accent_color.lerp(COL_ORFEU_LIGHT, 0.35)
+		var ent_lights: int = mini(active_lights, 3) if _is_web_runtime else active_lights
+		for mat: ShaderMaterial in _entity_materials:
+			if mat == null:
+				continue
+			mat.set_shader_parameter("u_lighting_enabled", 1.0 if lighting_enabled else 0.0)
+			mat.set_shader_parameter("u_web_fast", 1.0 if _is_web_runtime else 0.0)
+			mat.set_shader_parameter("u_time", _elapsed_sec)
+			mat.set_shader_parameter("u_y_scale", geometry.y_scale)
+			mat.set_shader_parameter("u_light_count", ent_lights)
+			mat.set_shader_parameter("u_floor_bounce_color", bounce_tint)
+			mat.set_shader_parameter("u_light_pos", _l_pos)
+			mat.set_shader_parameter("u_light_col", _l_col)
+
+		# 6. Sincroniza pos-processamento optico (ativo no Desktop; desativado na Web para economizar 921k px!)
+		if not _is_web_runtime and _post_fx_rect != null and _post_fx_rect.material is ShaderMaterial:
+			var pmat: ShaderMaterial = _post_fx_rect.material as ShaderMaterial
+			pmat.set_shader_parameter("u_enabled", 1.0 if lighting_enabled else 0.0)
+			pmat.set_shader_parameter("u_time", _elapsed_sec)
+			pmat.set_shader_parameter("u_pulse", _pulse)
+
+	# Na Web, reduz redraw CPU das 4 chamas dos braseiros para ~18 Hz (visual fluido, 70% menos CPU WASM)
 	if not _is_web_runtime:
 		queue_redraw()
 	else:
 		_brazier_redraw_timer += step_dt
-		if _brazier_redraw_timer >= 0.033 or _pulse > 0.85:
+		if _brazier_redraw_timer >= 0.055:
 			_brazier_redraw_timer = 0.0
 			queue_redraw()
 
@@ -422,30 +455,36 @@ func _make_point_light(
 
 
 func _apply_enabled_state() -> void:
-	var use_extra_native: bool = lighting_enabled and not _is_web_runtime
+	var use_native: bool = lighting_enabled and not _is_web_runtime
+	_web_uniform_timer = 1.0
 	if canvas_modulate != null:
-		canvas_modulate.color = AMBIENT_DARK_MODULATE if lighting_enabled else Color.WHITE
+		if lighting_enabled:
+			canvas_modulate.color = AMBIENT_WEB_MODULATE if _is_web_runtime else AMBIENT_DARK_MODULATE
+		else:
+			canvas_modulate.color = Color.WHITE
 	if world_env != null and world_env.environment != null:
-		world_env.environment.glow_enabled = lighting_enabled
+		world_env.environment.glow_enabled = use_native
 	if rosacea_light != null:
-		rosacea_light.enabled = lighting_enabled
+		rosacea_light.enabled = use_native
 	for bl: PointLight2D in brazier_lights:
-		bl.enabled = use_extra_native
+		bl.enabled = use_native
 	if orfeu_light != null:
-		orfeu_light.enabled = lighting_enabled
+		orfeu_light.enabled = use_native
 	if crystal_light != null:
-		crystal_light.enabled = use_extra_native
+		crystal_light.enabled = use_native
 	if feature_light != null:
-		feature_light.enabled = lighting_enabled
+		feature_light.enabled = use_native
 	if _floor_material != null:
 		_floor_material.set_shader_parameter("u_lighting_enabled", 1.0 if lighting_enabled else 0.0)
+		_floor_material.set_shader_parameter("u_web_fast", 1.0 if _is_web_runtime else 0.0)
 	for mat: ShaderMaterial in _entity_materials:
 		if mat != null:
 			mat.set_shader_parameter("u_lighting_enabled", 1.0 if lighting_enabled else 0.0)
+			mat.set_shader_parameter("u_web_fast", 1.0 if _is_web_runtime else 0.0)
 	if _post_fx_rect != null:
-		_post_fx_rect.visible = lighting_enabled
+		_post_fx_rect.visible = use_native
 		if _post_fx_rect.material is ShaderMaterial:
-			(_post_fx_rect.material as ShaderMaterial).set_shader_parameter("u_enabled", 1.0 if lighting_enabled else 0.0)
+			(_post_fx_rect.material as ShaderMaterial).set_shader_parameter("u_enabled", 1.0 if use_native else 0.0)
 
 
 func _draw() -> void:

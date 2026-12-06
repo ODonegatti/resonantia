@@ -18,7 +18,10 @@ const SHAKE_DECAY_RATE: float = 24.0
 const MAX_ACTIVE_SHARDS: int = 3
 const MAX_ACTIVE_PRISMAS: int = 2
 const MAX_ACTIVE_PROJECTILES: int = 28
-const MAX_ACTIVE_GRACE_CROSSES: int = 2
+const MAX_ACTIVE_GRACE_CROSSES: int = 1
+const GRACE_SPAWN_CADENCE_BARS: int = 4
+const GRACE_MERCY_CADENCE_BARS: int = 2
+const GRACE_MERCY_HP_THRESHOLD: int = 45
 
 @export var auto_start_audio: bool = true
 
@@ -70,6 +73,8 @@ var _hitstop_remaining_sec: float = 0.0
 var _resume_input_grace_sec: float = 0.0
 var _input_mode: String = InputBindings.MODE_KEYBOARD_MOUSE
 var _training_crystal_enabled: bool = true
+var _is_web_runtime: bool = false
+var _web_hud_acc: float = 0.0
 
 
 func _ready() -> void:
@@ -189,6 +194,10 @@ func _ready() -> void:
 	_sync_visuals(0.0)
 
 	var is_web: bool = OS.has_feature("web")
+	_is_web_runtime = is_web
+	if is_web and abyss_mist_rect != null:
+		# Na Web (WebGL2 Single-Thread), elimina ~626k px/frame de overdraw atmosferico
+		abyss_mist_rect.visible = false
 	if auto_start_audio and not is_web:
 		start_playback()
 
@@ -575,11 +584,15 @@ func _on_beat_triggered(
 		if is_instance_valid(cross) and not cross.is_collected and not cross.is_expired:
 			cross.on_beat(beat_in_bar, strength)
 	if beat_in_bar == 1 and knight != null and not knight.is_defeated and (_is_track_running() or rhythm_clock.manual_clock_enabled):
-		_bars_since_grace_spawn += 1
-		var grace_cadence_bars: int = 1 if knight.current_hp < 50 else 2
-		if _bars_since_grace_spawn >= grace_cadence_bars and get_active_grace_cross_count() < MAX_ACTIVE_GRACE_CROSSES:
+		# So conta compassos para o proximo spawn quando NAO ha nenhuma Cruz ativa em campo (max 1 por vez!)
+		if get_active_grace_cross_count() < MAX_ACTIVE_GRACE_CROSSES:
+			_bars_since_grace_spawn += 1
+			var grace_cadence_bars: int = GRACE_MERCY_CADENCE_BARS if knight.current_hp < GRACE_MERCY_HP_THRESHOLD else GRACE_SPAWN_CADENCE_BARS
+			if _bars_since_grace_spawn >= grace_cadence_bars:
+				_bars_since_grace_spawn = 0
+				spawn_random_grace_cross()
+		else:
 			_bars_since_grace_spawn = 0
-			spawn_random_grace_cross()
 	if web_bridge != null:
 		web_bridge.push_telemetry()
 
@@ -866,7 +879,7 @@ func _sync_visuals(delta: float) -> void:
 		ray_mat.set_shader_parameter("u_time", active_time)
 		ray_mat.set_shader_parameter("u_accent_color", _display_accent_color)
 
-	if abyss_mist_rect != null and abyss_mist_rect.material is ShaderMaterial:
+	if abyss_mist_rect != null and abyss_mist_rect.visible and abyss_mist_rect.material is ShaderMaterial:
 		var mist_mat: ShaderMaterial = abyss_mist_rect.material as ShaderMaterial
 		mist_mat.set_shader_parameter("u_time", active_time)
 		mist_mat.set_shader_parameter("u_pulse", active_pulse)
@@ -968,7 +981,13 @@ func _sync_visuals(delta: float) -> void:
 		)
 
 	if arena_hud != null:
-		arena_hud.update_hud(get_telemetry_snapshot())
+		if not _is_web_runtime or delta <= 0.0:
+			arena_hud.update_hud(get_telemetry_snapshot())
+		else:
+			_web_hud_acc += delta
+			if _web_hud_acc >= 0.05:
+				_web_hud_acc = 0.0
+				arena_hud.update_hud(get_telemetry_snapshot())
 
 
 func _setup_lighting_pipeline() -> void:
