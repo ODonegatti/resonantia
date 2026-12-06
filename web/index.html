@@ -201,6 +201,85 @@
     </div>
   </div>
 
+  <!-- Modal UPLOAD TRACK + SSE Stepper (Sprint 7 / Card #4) -->
+  <div
+    id="upload-modal"
+    class="calib-modal-backdrop is-hidden"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="upload-modal-title"
+    aria-hidden="true"
+  >
+    <div class="calib-modal-card modal-card-wide">
+      <header class="calib-modal-header">
+        <div>
+          <p class="calib-kicker">PYTORCH CPU TCN // REDIS STREAMS + SSE</p>
+          <h2 id="upload-modal-title" class="calib-title">UPLOAD TRACK</h2>
+        </div>
+        <button id="btn-upload-close" type="button" class="calib-close-btn" aria-label="Fechar upload">
+          &times;
+        </button>
+      </header>
+
+      <div id="upload-offline-box" class="upload-offline-box is-hidden">
+        <p class="calib-desc">
+          Você está no modo <strong>STATIC DEMO</strong> (site estático 24/7 sem back-end). Para enviar qualquer música <code>MP3 / WAV / OGG</code> e acompanhar a fila Redis + workers PyTorch em tempo real via SSE, suba o stack completo localmente:
+        </p>
+        <pre class="gothic-code-block">docker compose up -d --build --scale worker=4</pre>
+        <div class="calib-modal-footer">
+          <button id="btn-upload-open-demos" type="button" class="gothic-btn gothic-btn-primary calib-apply-btn">
+            EXPLORAR 5 FAIXAS CC0
+          </button>
+        </div>
+      </div>
+
+      <div id="upload-online-box">
+        <div id="upload-dropzone" class="upload-dropzone" role="button" tabindex="0">
+          <input id="upload-file-input" type="file" accept=".mp3,.wav,.ogg,audio/mpeg,audio/wav,audio/ogg" hidden />
+          <span class="upload-drop-icon" aria-hidden="true">&#9835;</span>
+          <p id="upload-file-info" class="upload-file-info">
+            Arraste um MP3 / WAV / OGG aqui ou clique para escolher
+          </p>
+          <span class="upload-drop-sub">Limite 20 MB &bull; Deduplicação SHA-256 instantânea</span>
+        </div>
+
+        <div class="upload-fields-grid">
+          <label class="gothic-field">
+            <span class="gothic-field-label">TÍTULO DA FAIXA (OPCIONAL)</span>
+            <input id="upload-title-input" type="text" maxlength="160" class="gothic-input" placeholder="Ex.: Cathedral Requiem" />
+          </label>
+          <label class="gothic-field">
+            <span class="gothic-field-label">ARTISTA (OPCIONAL)</span>
+            <input id="upload-artist-input" type="text" maxlength="160" class="gothic-input" placeholder="Ex.: Local Upload" />
+          </label>
+        </div>
+
+        <div id="upload-cache-hit-banner" class="upload-cache-hit-banner is-hidden" role="status"></div>
+
+        <ol id="upload-stepper" class="upload-stepper" aria-label="Progresso da análise">
+          <li data-step="UPLOADING" class="stepper-item"><span class="stepper-dot"></span><span>UPLOAD</span></li>
+          <li data-step="QUEUED" class="stepper-item"><span class="stepper-dot"></span><span>REDIS QUEUE</span></li>
+          <li data-step="PROCESSING" class="stepper-item"><span class="stepper-dot"></span><span>PYTORCH TCN</span></li>
+          <li data-step="READY" class="stepper-item"><span class="stepper-dot"></span><span>READY</span></li>
+        </ol>
+
+        <p id="upload-worker-meta" class="upload-worker-meta is-hidden"></p>
+        <p id="upload-status-msg" class="calib-tap-feedback" data-tone="neutral" role="status" aria-live="polite">
+          Selecione um arquivo MP3, WAV ou OGG (até 20 MB) para iniciar a análise PyTorch CPU.
+        </p>
+
+        <footer class="calib-modal-footer">
+          <button id="btn-upload-submit" type="button" class="gothic-btn gothic-btn-secondary calib-inline-btn" disabled>
+            ANALISAR COM PYTORCH
+          </button>
+          <button id="btn-upload-launch" type="button" class="gothic-btn gothic-btn-primary calib-apply-btn is-hidden" disabled>
+            INICIAR BATALHA NA ARENA
+          </button>
+        </footer>
+      </div>
+    </div>
+  </div>
+
   <!-- Modal Interativo CALIBRATE AUDIO (Sprint 5 / Card #7) -->
   <div
     id="calibration-modal"

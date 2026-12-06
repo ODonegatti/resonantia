@@ -25,6 +25,7 @@ import {
   initDemoCatalogModal,
   saveLocalBest,
 } from "./demo-catalog.js";
+import { initUploadModal } from "./upload-modal.js";
 
 const FALLBACK_CHART_URL = "./assets/demos/spike-120bpm.chart.json";
 const FALLBACK_AUDIO_URL = "./assets/demos/spike-120bpm.wav";
@@ -324,6 +325,9 @@ async function checkApiHealth() {
   }
   if (state.demoCatalogController) {
     state.demoCatalogController.render();
+  }
+  if (state.uploadController) {
+    state.uploadController.syncOnlineView();
   }
 }
 
@@ -823,6 +827,39 @@ async function init() {
     },
     onOpen: () => onModalOpened(),
     onClose: () => onModalClosed({ resumeIfWasPlaying: true }),
+  });
+
+  state.uploadController = initUploadModal({
+    apiClient,
+    isApiOnline: () => state.apiOnline,
+    onOpenDemos: () => {
+      void state.demoCatalogController?.open();
+    },
+    onTrackReady: async (readyPayload) => {
+      state.wasPlayingBeforeModal = false;
+      state.uploadedFileMap.set(readyPayload.trackSha256, readyPayload.file);
+      const badgeText = readyPayload.cacheHit
+        ? `SHA-256 HIT (${readyPayload.uploadElapsedMs}ms)`
+        : `TCN • ${readyPayload.processingMs || 0}ms`;
+      await launchTrackSession({
+        track: {
+          id: readyPayload.trackSha256.slice(0, 12),
+          sha256: readyPayload.trackSha256,
+          title: readyPayload.title,
+          artist: readyPayload.artist,
+          bpm: readyPayload.chartParsed?.bpm || 120,
+          duration_sec: readyPayload.chartParsed?.track?.duration_sec || 0,
+          sourceType: "UPLOAD",
+        },
+        chartRawJson: readyPayload.chartRawJson,
+        audioBlob: readyPayload.file,
+        loop: false,
+        cacheBadgeText: badgeText,
+        cacheBadgeTone: readyPayload.cacheHit ? "emerald" : "cyan",
+      });
+    },
+    onOpen: () => onModalOpened(),
+    onClose: (opts) => onModalClosed(opts),
   });
 
   const healthPromise = checkApiHealth();

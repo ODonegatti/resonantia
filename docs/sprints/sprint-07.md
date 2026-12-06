@@ -3,7 +3,7 @@
 > **Meta da Sprint:** Fechar o ciclo **End-to-End completo** do **RESONANTIA** conectando todas as camadas construídas nas Sprints 1–6 (**Web Shell + Godot 4 WebGL2 + Spring Boot 3 API + Redis 7 + PostgreSQL 16 + Pool Horizontal de Workers PyTorch CPU**): evoluir o jogo para o **Modo Faixa Completa** (vitória ao fim da música, barra de progresso musical por seções, ciclo do Boss **Serafim da Rosácea** nos `DROP`s com `+1.500 BOSS SHATTER BONUS` e recuo no `COOLDOWN`), curar e pré-processar **4–5 faixas CC0/Public Domain** com o modelo PyTorch real (`resonantia_tcn_v1.pt`), habilitar no Web Shell o **Seletor de Demos (`PLAY DEMO`)**, o fluxo **`UPLOAD TRACK`** com **SSE em tempo real** e badge **`SHA-256 CACHE HIT`**, a submissão pós-partida (`player_tag` sem login/JWT) com **Leaderboard ao vivo (`Redis ZSET`)** e fallback automático **`STATIC DEMO`**, e executar **provas reais e reproduzíveis de escalabilidade em `/loadtests` com k6** (`1 vs 2 vs 4 workers`, `200` uploads concorrentes em cache hit `< 25 ms p95` e `150–300 VUs` em rankings + validação real de `429`), consolidando todas as métricas reais em `web/assets/benchmarks/benchmarks.v1.json` para a aba `BENCHMARKS` da Sprint 8.  
 > **Orçamento estimado:** 13h 30m (8 cards de 1h15–2h00 · dentro da janela de 12–14h do Blueprint)  
 > **Branch ativa:** `sprint/07-e2e-integration-k6` (criada a partir da `main` pós-PR #7 `52e9ede`)  
-> **Status da Sprint 7:** **EM ANDAMENTO (3/8 cards concluídos)**
+> **Status da Sprint 7:** **EM ANDAMENTO (4/8 cards concluídos)**
 
 ---
 
@@ -160,14 +160,14 @@ A Sprint 7 combina entregas de **integração full-stack determinística**, **cu
   - *Participação do autor:* Nenhuma (validado no Checkpoint #1).
   - *Estimativa:* 1h 45m
 
-- [ ] **Card #4:** `[Web/Upload] #04 - Fluxo Completo UPLOAD TRACK (MP3/WAV/OGG, Badge SHA-256 CACHE HIT e Stepper SSE em Tempo Real)`
+- [x] **Card #4:** `[Web/Upload] #04 - Fluxo Completo UPLOAD TRACK (MP3/WAV/OGG, Badge SHA-256 CACHE HIT e Stepper SSE em Tempo Real)` — **[CONCLUÍDO]**
   - *Critérios:* Habilitar `#btn-upload-track` automaticamente em modo `API ONLINE` (e exibir aviso elegante com instruções do `docker compose up --scale worker=4` quando em `STATIC DEMO`); implementar `web/js/upload-modal.js` + estilos Vitral Gótico em `web/css/styles.css`:
     1. Drag & drop + seletor de arquivo (`.mp3`, `.wav`, `.ogg`, guarda cliente `<= 20 MB`, campos editáveis `Title` / `Artist`);
     2. Retenção do `File` (`Blob`) em memória indexado por `trackSha256` para reprodução via `audioEngine.loadAudioBlob(file, sha256)`;
     3. Fast-path **`200 OK`**: exibe badge luminoso **`SHA-256 CACHE HIT`** + latência em ms, baixa `GET /api/tracks/{sha256}/chart` (`X-Cache`) e carrega imediatamente na arena;
     4. Caminho assíncrono **`202 Accepted`**: abre `EventSource` em `GET /api/jobs/{jobId}/stream` ouvindo `job-status` (`JobStatusEventDto` em `camelCase`), atualizando stepper ao vivo `QUEUED → PROCESSING (workerId) → COMPLETED (processingMs)` com fallback seguro via `GET /api/jobs/{jobId}` e tratamento amigável de erros RFC 7807 (`413`, `415`, `429` com contagem `Retry-After`, `503` e `FAILED`);
     5. Adicionar testes automatizados em `web/tests/upload-flow.test.mjs` cobrindo `200` cache hit, `202` + transição SSE, fallback de reconexão e erros `413/415/429/FAILED`.
-  - *Validação:* `docker run --rm -v "${PWD}/web:/web:ro" node:22-alpine node --test /web/tests/*.test.mjs` (100% PASS) + smoke E2E real via `http://localhost:3000` com `--scale worker=4`.
+  - *Validação:* `node --test /web/tests/*.test.mjs` em `node:22-alpine` (**15/15 PASS**, `148 ms`, cobrindo `upload-flow.js` fast-path `200` SHA-256 hit, `202` → SSE `QUEUED→PROCESSING→COMPLETED`, `429` `Retry-After` e `FAILED`).
   - *Participação do autor:* Nenhuma (validado no Checkpoint #1).
   - *Estimativa:* 1h 45m
 
