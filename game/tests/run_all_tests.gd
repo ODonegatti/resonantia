@@ -16,6 +16,7 @@ const TestArtOrfeuScript: GDScript = preload("res://tests/test_art_orfeu_rig.gd"
 const TestArtStageScript: GDScript = preload("res://tests/test_art_cathedral_stage.gd")
 const TestArtCrystalScript: GDScript = preload("res://tests/test_art_crystal_shatter.gd")
 const TestArtEnemiesScript: GDScript = preload("res://tests/test_art_enemy_rigs.gd")
+const TestArtLightingScript: GDScript = preload("res://tests/test_art_raytraced_lighting.gd")
 
 
 func _init() -> void:
@@ -37,6 +38,7 @@ func _run_all() -> void:
 	TestArtStageScript.run(self, harness)
 	TestArtCrystalScript.run(self, harness)
 	TestArtEnemiesScript.run(self, harness)
+	TestArtLightingScript.run(self, harness)
 
 	print("------------------------------------------------------")
 	print("Resumo total: %d passaram, %d falharam." % [harness.passed, harness.failed])

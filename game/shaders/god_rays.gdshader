@@ -1,5 +1,5 @@
 shader_type canvas_item;
-render_mode blend_add;
+render_mode blend_add, unshaded;
 
 // Feixes volumetricos arquitetonicos (god-rays) descendo da Rosacea sobre a plataforma 3/4.
 // Inspiracao: Curse of the Dead Gods / Blasphemous. 100% WebGL2 Compatibility.
@@ -31,9 +31,9 @@ void fragment() {
 	float s2 = 0.5 + 0.5 * sin(angle * 28.0 - u_time * 0.22);
 	float ray_sharp = smoothstep(0.42, 0.92, s1 * 0.68 + s2 * 0.32);
 
-	float radial_falloff = exp(-dist * 1.95) * smoothstep(0.05, 0.22, dist);
+	float radial_falloff = exp(-dist * 1.65) * smoothstep(0.04, 0.20, dist);
 	float intensity = ray_sharp * radial_falloff * downward * side_cone;
-	intensity *= (0.09 + 0.15 * u_section_intensity + 0.18 * u_pulse + 0.06 * u_bass);
+	intensity *= (0.18 + 0.24 * u_section_intensity + 0.26 * u_pulse + 0.10 * u_bass);
 
 	// Dispersao prismatica controlada entre cor da secao, Ciano e toque Ambar no DROP
 	float prism_split = 0.5 + 0.5 * sin(angle * 6.0 + 0.8);

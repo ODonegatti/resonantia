@@ -24,6 +24,8 @@ const SHAKE_DECAY_RATE: float = 14.0
 @onready var god_rays_rect: ColorRect = $GodRays as ColorRect
 @onready var abyss_mist_rect: ColorRect = $AbyssMist as ColorRect
 @onready var arena_floor: ArenaFloor = $ArenaFloor as ArenaFloor
+@onready var lighting_rig: CathedralLightingRig = $CathedralLightingRig as CathedralLightingRig
+@onready var post_fx_rect: ColorRect = $CathedralPostFx as ColorRect
 @onready var combat_layer: Node2D = $CombatLayer as Node2D
 @onready var training_crystal: TrainingCrystal = $CombatLayer/TrainingCrystal as TrainingCrystal
 @onready var knight: PrismaticKnight = $CombatLayer/PrismaticKnight as PrismaticKnight
@@ -134,6 +136,8 @@ func _ready() -> void:
 		if not knight.input_mode_changed.is_connected(_on_knight_input_mode_changed):
 			knight.input_mode_changed.connect(_on_knight_input_mode_changed)
 
+	_setup_lighting_pipeline()
+
 	if arena_hud != null:
 		if not arena_hud.resume_requested.is_connected(_on_hud_resume_requested):
 			arena_hud.resume_requested.connect(_on_hud_resume_requested)
@@ -173,6 +177,11 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed(InputBindings.ACTION_TOGGLE_CRYSTAL):
 		set_training_crystal_enabled(not _training_crystal_enabled)
 		get_viewport().set_input_as_handled()
+	elif event is InputEventKey:
+		var kev: InputEventKey = event as InputEventKey
+		if kev.pressed and not kev.echo and kev.keycode == KEY_F2 and lighting_rig != null:
+			lighting_rig.toggle_lighting()
+			get_viewport().set_input_as_handled()
 
 
 func _process(delta: float) -> void:
@@ -696,6 +705,42 @@ func _sync_visuals(delta: float) -> void:
 			_player_glow_strength
 		)
 
+	if lighting_rig != null:
+		var orfeu_screen: Vector2 = knight.position if knight != null else geometry.logical_to_screen(_player_focus_logical)
+		var crystal_active: bool = training_crystal != null and training_crystal.crystal_enabled and not training_crystal.is_shattered()
+		var crystal_screen: Vector2 = training_crystal.position if training_crystal != null else geometry.logical_to_screen(TrainingCrystal.DEFAULT_LOGICAL_POS)
+		var casters: Array[Dictionary] = [
+			{
+				"pos": orfeu_screen,
+				"radius": 20.0,
+				"height": 76.0,
+				"color": CathedralLightingRig.COL_ORFEU_LIGHT,
+				"bounce": 0.45 + 0.50 * _player_glow_strength,
+			},
+		]
+		if crystal_active:
+			casters.append({
+				"pos": crystal_screen,
+				"radius": 24.0,
+				"height": 88.0,
+				"color": CathedralLightingRig.COL_CRYSTAL_LIGHT.lerp(_display_accent_color, 0.35),
+				"bounce": 0.68,
+			})
+		lighting_rig.apply_lighting_state({
+			"elapsed_sec": active_time,
+			"pulse": active_pulse,
+			"section_intensity": section_intensity,
+			"accent_color": _display_accent_color,
+			"rosacea_pos": backdrop_rosacea.position if backdrop_rosacea != null else ROSACEA_BASE_POS,
+			"orfeu_pos": orfeu_screen,
+			"orfeu_energy": 0.65 + 0.72 * _player_glow_strength,
+			"crystal_pos": crystal_screen,
+			"crystal_energy": 0.85 if crystal_active else 0.06,
+			"crystal_color": CathedralLightingRig.COL_CRYSTAL_LIGHT.lerp(_display_accent_color, 0.35),
+			"feature_energy": 0.0,
+			"casters": casters,
+		})
+
 	if parallax_layer != null:
 		parallax_layer.apply_atmosphere(
 			active_pulse,
@@ -717,6 +762,26 @@ func _sync_visuals(delta: float) -> void:
 
 	if arena_hud != null:
 		arena_hud.update_hud(get_telemetry_snapshot())
+
+
+func _setup_lighting_pipeline() -> void:
+	if lighting_rig == null:
+		return
+	var floor_mat: ShaderMaterial = arena_floor.get_shader_material() if arena_floor != null else null
+	lighting_rig.setup(geometry, floor_mat, post_fx_rect)
+
+	if knight != null:
+		CathedralLightingRig.attach_foot_occluder(knight, 15.0, 8.0)
+		if knight.visual_rig != null:
+			var orfeu_mat: ShaderMaterial = CathedralLightingRig.create_entity_material(56.0, 80.0, -36.0, 0.0)
+			knight.visual_rig.material = orfeu_mat
+			lighting_rig.register_entity_material(orfeu_mat)
+
+	if training_crystal != null:
+		CathedralLightingRig.attach_foot_occluder(training_crystal, 19.0, 9.5)
+		var crystal_mat: ShaderMaterial = CathedralLightingRig.create_entity_material(56.0, 90.0, -44.0, 1.0)
+		training_crystal.material = crystal_mat
+		lighting_rig.register_entity_material(crystal_mat)
 
 
 func _color_for_section(section_type: String) -> Color:

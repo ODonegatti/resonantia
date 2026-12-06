@@ -1,4 +1,5 @@
 shader_type canvas_item;
+render_mode unshaded;
 
 // Shader procedural de Vitral Gotico Luminoso — 100% compativel com WebGL2 (GL Compatibility).
 // Suporta modo classico (SpikeArena, u_equalizer_mode=0.0) e modo Rosacea-Equalizador Gotica Fixa

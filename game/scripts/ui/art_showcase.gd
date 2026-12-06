@@ -35,6 +35,8 @@ const BEAT_PERIOD_SEC: float = 0.500 # 120 BPM
 @onready var god_rays_rect: ColorRect = $GodRays as ColorRect
 @onready var abyss_mist_rect: ColorRect = $AbyssMist as ColorRect
 @onready var arena_floor: ArenaFloor = $ArenaFloor as ArenaFloor
+@onready var lighting_rig: CathedralLightingRig = $CathedralLightingRig as CathedralLightingRig
+@onready var post_fx_rect: ColorRect = $CathedralPostFx as ColorRect
 @onready var training_crystal: TrainingCrystal = $ShowcaseLayer/TrainingCrystal as TrainingCrystal
 @onready var orfeu_rig: OrfeuVisualRig = $ShowcaseLayer/OrfeuVisualRig as OrfeuVisualRig
 @onready var shard_rig: ShardVisualRig = $ShowcaseLayer/ShardVisualRig as ShardVisualRig
@@ -72,6 +74,7 @@ const ORFEU_FACING_DIRS: Array[Vector2] = [
 
 func _ready() -> void:
 	_setup_positions()
+	_setup_lighting_pipeline()
 	set_showcase_mode(MODE_IDLE)
 	step_showcase(0.016)
 
@@ -126,6 +129,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				toggle_beat_pulse()
 			KEY_R:
 				cycle_orfeu_facing()
+			KEY_L:
+				toggle_lighting()
 
 
 func _process(delta: float) -> void:
@@ -151,6 +156,14 @@ func cycle_orfeu_facing() -> void:
 	_orfeu_facing_index = (_orfeu_facing_index + 1) % ORFEU_FACING_DIRS.size()
 	step_showcase(0.0)
 	_refresh_hud_text()
+
+
+func toggle_lighting() -> bool:
+	var enabled: bool = false
+	if lighting_rig != null:
+		enabled = lighting_rig.toggle_lighting()
+	_refresh_hud_text()
+	return enabled
 
 
 func get_mode_name() -> String:
@@ -354,6 +367,58 @@ func step_showcase(delta: float) -> void:
 	if combat_vfx_layer != null:
 		combat_vfx_layer.step_vfx(safe_delta)
 
+	if lighting_rig != null:
+		var casters: Array[Dictionary] = [
+			{
+				"pos": orfeu_pos,
+				"radius": 20.0,
+				"height": 76.0,
+				"color": CathedralLightingRig.COL_ORFEU_LIGHT,
+				"bounce": 0.95 if current_mode == MODE_DROP else 0.72,
+			},
+		]
+		if training_crystal != null:
+			casters.append({
+				"pos": training_crystal.position,
+				"radius": 22.0,
+				"height": 88.0,
+				"color": CathedralLightingRig.COL_CRYSTAL_LIGHT,
+				"bounce": 0.72,
+			})
+		if shard_rig != null:
+			casters.append({
+				"pos": shard_rig.position,
+				"radius": 18.0,
+				"height": 64.0,
+				"color": ACCENT_DROP,
+				"bounce": 0.78 if current_mode == MODE_TELEGRAPH or current_mode == MODE_ATTACK else 0.52,
+			})
+		if prisma_rig != null:
+			casters.append({
+				"pos": prisma_rig.position,
+				"radius": 18.0,
+				"height": 72.0,
+				"color": ACCENT_TELEGRAPH,
+				"bounce": 0.85 if current_mode == MODE_TELEGRAPH or current_mode == MODE_ATTACK else 0.55,
+			})
+		var seraph_col: Color = ACCENT_DROP if (current_mode == MODE_DROP or current_mode == MODE_ATTACK) else _accent_color
+		lighting_rig.apply_lighting_state({
+			"elapsed_sec": _elapsed_sec,
+			"pulse": _beat_pulse,
+			"section_intensity": _section_intensity,
+			"accent_color": _accent_color,
+			"rosacea_pos": backdrop_rosacea.position if backdrop_rosacea != null else Vector2(640.0, 206.0),
+			"orfeu_pos": orfeu_pos,
+			"orfeu_energy": 1.35 if (current_mode == MODE_ATTACK or current_mode == MODE_DROP) else 0.95,
+			"crystal_pos": training_crystal.position if training_crystal != null else Vector2(452.0, 397.0),
+			"crystal_energy": 0.90,
+			"crystal_color": CathedralLightingRig.COL_CRYSTAL_LIGHT,
+			"feature_pos": seraph_rig.position if seraph_rig != null else Vector2(640.0, 202.0),
+			"feature_energy": 1.55 if current_mode == MODE_DROP else 0.92,
+			"feature_color": seraph_col,
+			"casters": casters,
+		})
+
 	queue_redraw()
 
 
@@ -405,17 +470,55 @@ func _update_mist_shader(rect: ColorRect) -> void:
 	mat.set_shader_parameter("u_accent_color", _accent_color)
 
 
+func _setup_lighting_pipeline() -> void:
+	if lighting_rig == null:
+		return
+	var floor_mat: ShaderMaterial = arena_floor.get_shader_material() if arena_floor != null else null
+	lighting_rig.setup(geometry, floor_mat, post_fx_rect)
+
+	if orfeu_rig != null:
+		CathedralLightingRig.attach_foot_occluder(orfeu_rig, 15.0, 8.0)
+		var m_orfeu: ShaderMaterial = CathedralLightingRig.create_entity_material(56.0, 80.0, -36.0, 0.0)
+		orfeu_rig.material = m_orfeu
+		lighting_rig.register_entity_material(m_orfeu)
+
+	if training_crystal != null:
+		CathedralLightingRig.attach_foot_occluder(training_crystal, 19.0, 9.5)
+		var m_crystal: ShaderMaterial = CathedralLightingRig.create_entity_material(56.0, 90.0, -44.0, 1.0)
+		training_crystal.material = m_crystal
+		lighting_rig.register_entity_material(m_crystal)
+
+	if shard_rig != null:
+		CathedralLightingRig.attach_foot_occluder(shard_rig, 14.0, 7.5)
+		var m_shard: ShaderMaterial = CathedralLightingRig.create_entity_material(46.0, 66.0, -30.0, 1.0)
+		shard_rig.material = m_shard
+		lighting_rig.register_entity_material(m_shard)
+
+	if prisma_rig != null:
+		CathedralLightingRig.attach_foot_occluder(prisma_rig, 15.0, 7.5)
+		var m_prisma: ShaderMaterial = CathedralLightingRig.create_entity_material(58.0, 74.0, -38.0, 1.0)
+		prisma_rig.material = m_prisma
+		lighting_rig.register_entity_material(m_prisma)
+
+	if seraph_rig != null:
+		var m_seraph: ShaderMaterial = CathedralLightingRig.create_entity_material(320.0, 180.0, 0.0, 2.0)
+		seraph_rig.material = m_seraph
+		lighting_rig.register_entity_material(m_seraph)
+
+
 func _refresh_hud_text() -> void:
 	if mode_label != null:
 		var pulse_txt: String = "ON" if beat_pulse_enabled else "OFF"
 		var facing_txt: String = orfeu_rig.get_facing_name() if orfeu_rig != null else "FRONT"
-		mode_label.text = "RESONANTIA · GALERIA DE ARTE   |   ESTADO: %s   |   PULSO 120 BPM: %s   |   ORFEU: %s" % [
+		var lit_txt: String = "ON" if (lighting_rig != null and lighting_rig.lighting_enabled) else "OFF"
+		mode_label.text = "RESONANTIA · GALERIA DE ARTE   |   ESTADO: %s   |   LUZ PBR: %s   |   PULSO: %s   |   ORFEU: %s" % [
 			get_mode_name(),
+			lit_txt,
 			pulse_txt,
 			facing_txt,
 		]
 	if controls_label != null:
-		controls_label.text = "[1] IDLE/CALM   [2] TELEGRAPH   [3] ATTACK   [4] DROP CLIMAX   [5] SHATTER 2.5D   [SPACE] PULSO   [R] GIRAR ORFEU"
+		controls_label.text = "[1] IDLE  [2] TELEGRAPH  [3] ATTACK  [4] DROP  [5] SHATTER  [L] LUZ RAYTRACED ON/OFF  [SPACE] PULSO  [R] GIRAR ORFEU"
 
 
 func _draw() -> void:

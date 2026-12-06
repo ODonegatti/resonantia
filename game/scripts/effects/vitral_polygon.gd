@@ -18,6 +18,10 @@ var _shockwave_strength: float = 0.0
 
 
 func _ready() -> void:
+	if texture == null:
+		var img: Image = Image.create(1, 1, false, Image.FORMAT_RGBA8)
+		img.fill(Color.WHITE)
+		texture = ImageTexture.create_from_image(img)
 	rebuild_geometry()
 	_ensure_shader_material()
 

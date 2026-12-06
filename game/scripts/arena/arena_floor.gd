@@ -242,6 +242,10 @@ func _ensure_floor_polygon() -> void:
 		_floor_polygon = Polygon2D.new()
 		_floor_polygon.name = "FloorPolygon"
 		add_child(_floor_polygon)
+	if _floor_polygon.texture == null:
+		var img: Image = Image.create(1, 1, false, Image.FORMAT_RGBA8)
+		img.fill(Color.WHITE)
+		_floor_polygon.texture = ImageTexture.create_from_image(img)
 	_ensure_shader_material()
 
 

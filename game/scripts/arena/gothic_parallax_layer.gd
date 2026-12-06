@@ -9,8 +9,8 @@ extends Node2D
 const COLOR_SILHOUETTE: Color = Color(0.022, 0.022, 0.038, 0.98)
 const COLOR_LEAD: Color = Color(0.056, 0.058, 0.090, 0.97)
 const COLOR_IRON_HI: Color = Color(0.115, 0.122, 0.180, 0.95)
-const COLOR_BRASS: Color = Color(0.851, 0.643, 0.255, 0.42)
-const COLOR_BRASS_FAINT: Color = Color(0.851, 0.643, 0.255, 0.18)
+const COLOR_BRASS: Color = Color(0.851, 0.643, 0.255, 0.20)
+const COLOR_BRASS_FAINT: Color = Color(0.851, 0.643, 0.255, 0.09)
 
 @export var max_parallax_px: Vector2 = Vector2(24.0, 10.0)
 @export var smoothing_speed: float = 6.5
