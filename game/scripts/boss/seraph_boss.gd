@@ -33,9 +33,9 @@ const ENEMY_TYPE: String = "SERAPH_ROSACEA"
 const MAX_HP: int = 900
 const HIT_RADIUS: float = 64.0
 const SCORE_VALUE: int = 1200
-const BOLT_SPEED_PX: float = 252.0
-const BOLT_DAMAGE: int = 14
-const BEAM_DAMAGE: int = 18
+const BOLT_SPEED_PX: float = 195.0
+const BOLT_DAMAGE: int = 10
+const BEAM_DAMAGE: int = 14
 const PARRY_COUNTER_DAMAGE: int = 120
 const HOME_LOGICAL_POS: Vector2 = Vector2(0.0, -148.0)
 
@@ -62,12 +62,13 @@ var _state_timer: float = 0.0
 var _telegraph_duration: float = 0.50
 var _enter_progress: float = 0.0
 var _beats_since_attack: int = 0
+var _telegraph_beats_left: int = 0
+var _armed_pattern: int = -1
 var _next_pattern_idx: int = 0
 var _active_pattern: int = PATTERN_RADIAL_FAN
 var _locked_aim_dir: Vector2 = Vector2(0.0, 1.0)
 var _solar_cross_angle: float = 0.0
 var _solar_beam_hit_checked: bool = false
-var _attack_cooldown: float = 0.65
 var _hurt_timer: float = 0.0
 
 
@@ -101,8 +102,9 @@ func setup(
 	_enter_progress = 0.0
 	_state_timer = 0.0
 	_beats_since_attack = 0
+	_telegraph_beats_left = 0
+	_armed_pattern = -1
 	_next_pattern_idx = 0
-	_attack_cooldown = 0.65
 	_ensure_visual_rig()
 	if visual_rig != null:
 		visual_rig.wing_span_scale = 0.88
@@ -120,37 +122,64 @@ func set_music_section(section_type: String) -> void:
 		visual_rig.set_phase(_phase_for_section(section_type))
 
 
-func on_beat(_beat_in_bar: int, strength: float, beat_interval_sec: float = 0.50, target_logical: Vector2 = Vector2.ZERO) -> void:
+func on_beat(beat_in_bar: int, strength: float, beat_interval_sec: float = 0.50, target_logical: Vector2 = Vector2.ZERO, knight: PrismaticKnight = null) -> void:
 	if is_dead:
 		return
 	_beat_interval_sec = clampf(beat_interval_sec, 0.32, 0.75)
 	if visual_rig != null:
 		visual_rig.pulse_on_beat(strength)
+
+	# REGRA RITMICA: Serafim SO entra em TELEGRAPH na batida e SO executa o padrao na batida!
+	if boss_state == BossState.TELEGRAPH:
+		_telegraph_beats_left -= 1
+		if _active_pattern == PATTERN_ROSACEA_PULSE:
+			# Shockwave do Boss SO dispara no toque forte do metronomo (beat_in_bar == 1)!
+			if beat_in_bar == 1 and _telegraph_beats_left <= 0:
+				_execute_active_pattern(knight)
+		elif _telegraph_beats_left <= 0:
+			_execute_active_pattern(knight)
+		return
+
 	if boss_state == BossState.ACTIVE:
 		_beats_since_attack += 1
-		var cadence: int = 2 if current_section_type == "DROP" else 3
-		if _beats_since_attack >= cadence and _attack_cooldown <= 0.0:
-			request_pattern_attack(target_logical, -1)
+		var cadence: int = 3 if current_section_type == "DROP" else 4
+		if _armed_pattern >= 0 or _beats_since_attack >= cadence:
+			var pat: int = _armed_pattern if _armed_pattern >= 0 else (_next_pattern_idx % 3)
+			_armed_pattern = -1
+			_begin_pattern_telegraph(target_logical, pat, beat_in_bar)
 
 
-func request_pattern_attack(target_logical: Vector2, forced_pattern: int = -1) -> bool:
+func request_pattern_attack(_target_logical: Vector2, forced_pattern: int = -1) -> bool:
 	if is_dead or (boss_state != BossState.ACTIVE and boss_state != BossState.ENTERING):
 		return false
 	if boss_state == BossState.ENTERING and _enter_progress < 0.75:
 		return false
+	# Arma o padrao para iniciar telegrafia estritamente na proxima batida!
+	_armed_pattern = forced_pattern if forced_pattern >= 0 else (_next_pattern_idx % 3)
+	_beats_since_attack = 99
+	return true
+
+
+func _begin_pattern_telegraph(target_logical: Vector2, pattern_id: int, beat_in_bar: int) -> void:
 	boss_state = BossState.TELEGRAPH
 	_state_timer = 0.0
 	_beats_since_attack = 0
-	_active_pattern = forced_pattern if forced_pattern >= 0 else (_next_pattern_idx % 3)
+	_active_pattern = pattern_id
 	_next_pattern_idx += 1
-	_telegraph_duration = clampf(_beat_interval_sec * (1.45 if _active_pattern == PATTERN_SOLAR_CROSS else 1.05), 0.44, 0.95)
+	if _active_pattern == PATTERN_SOLAR_CROSS:
+		_telegraph_beats_left = 2
+	elif _active_pattern == PATTERN_ROSACEA_PULSE:
+		# Se iniciar em beat 4, dispara ja no proximo beat 1; garante pelo menos 1 batida de aviso
+		_telegraph_beats_left = 1 if beat_in_bar == 4 else 1
+	else:
+		_telegraph_beats_left = 1
+	_telegraph_duration = clampf(_beat_interval_sec * float(_telegraph_beats_left), 0.42, 1.35)
 	var delta_v: Vector2 = target_logical - logical_pos
 	_locked_aim_dir = delta_v.normalized() if delta_v.length_squared() > 0.001 else Vector2(0.0, 1.0)
 	_solar_cross_angle = 0.0 if (_next_pattern_idx % 2 == 0) else (PI * 0.25)
 	_solar_beam_hit_checked = false
 	if visual_rig != null:
 		visual_rig.set_phase(SeraphVisualRig.Phase.TELEGRAPH)
-	return true
 
 
 func step_boss(delta: float, knight: PrismaticKnight) -> void:
@@ -158,7 +187,6 @@ func step_boss(delta: float, knight: PrismaticKnight) -> void:
 		return
 	var safe_delta: float = maxf(delta, 0.0)
 	_elapsed_sec += safe_delta
-	_attack_cooldown = maxf(0.0, _attack_cooldown - safe_delta)
 	_hurt_timer = maxf(0.0, _hurt_timer - safe_delta)
 
 	var target_pos: Vector2 = knight.logical_pos if knight != null else Vector2(0.0, 96.0)
@@ -182,10 +210,8 @@ func step_boss(delta: float, knight: PrismaticKnight) -> void:
 				visual_rig.set_phase(_phase_for_section(current_section_type))
 		BossState.TELEGRAPH:
 			_state_timer += safe_delta
-			if _state_timer < _telegraph_duration * 0.55:
+			if _state_timer < _telegraph_duration * 0.50:
 				_locked_aim_dir = look_dir
-			if _state_timer >= _telegraph_duration:
-				_execute_active_pattern(knight)
 		BossState.ATTACK_FLARE:
 			_state_timer += safe_delta
 			if _active_pattern == PATTERN_SOLAR_CROSS and not _solar_beam_hit_checked and knight != null and not knight.is_defeated:
@@ -200,7 +226,6 @@ func step_boss(delta: float, knight: PrismaticKnight) -> void:
 			if not is_dead and _state_timer >= 0.30:
 				boss_state = BossState.ACTIVE
 				_state_timer = 0.0
-				_attack_cooldown = _beat_interval_sec * 1.20
 				if visual_rig != null:
 					visual_rig.set_phase(_phase_for_section(current_section_type))
 
@@ -287,7 +312,10 @@ func _execute_active_pattern(knight: PrismaticKnight) -> void:
 	match _active_pattern:
 		PATTERN_RADIAL_FAN:
 			var base_ang: float = atan2(_locked_aim_dir.y, _locked_aim_dir.x)
-			var offsets: Array[float] = [-0.62, -0.31, 0.0, 0.31, 0.62]
+			# Leque mais aberto e legivel: 5 agulhas no DROP, 3 agulhas nas secoes mais calmas
+			var offsets: Array[float] = [-0.42, 0.0, 0.42]
+			if current_section_type == "DROP":
+				offsets = [-0.72, -0.36, 0.0, 0.36, 0.72]
 			for off: float in offsets:
 				var d: Vector2 = Vector2(cos(base_ang + off), sin(base_ang + off))
 				boss_bolt_fired.emit(self, logical_pos + d * 42.0, d)

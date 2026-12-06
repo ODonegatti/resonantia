@@ -24,10 +24,11 @@ const ENEMY_TYPE: String = "PRISMA"
 const MAX_HP: int = 140
 const HIT_RADIUS: float = 28.0
 const BODY_RADIUS: float = 22.0
-const PREFERRED_RADIUS_NORM: float = 0.76
-const ORBIT_SPEED_RAD: float = 0.54
+const PREFERRED_RADIUS_NORM: float = 0.78
+const ORBIT_SPEED_RAD: float = 0.44
 const FIRE_RECOIL_SEC: float = 0.28
-const STUN_DURATION_SEC: float = 0.65
+const STUN_DURATION_SEC: float = 0.70
+const BEAT_COOLDOWN_BEATS: int = 3
 const SCORE_VALUE: int = 250
 
 const COL_INK: Color = Color(0.024, 0.024, 0.044, 0.92)
@@ -51,8 +52,8 @@ var _orbit_dir: float = 1.0
 var _beat_interval_sec: float = 0.50
 var _state_timer: float = 0.0
 var _charge_duration: float = 0.50
-var _fire_cooldown: float = 0.60
-var _beats_since_fire: int = 0
+var _beats_until_ready: int = 2
+var _armed_shot: bool = false
 var _locked_aim_dir: Vector2 = Vector2.LEFT
 var _knockback_vel: Vector2 = Vector2.ZERO
 
@@ -85,8 +86,8 @@ func setup(
 	current_hp = MAX_HP
 	is_dead = false
 	ai_state = AiState.ORBIT
-	_fire_cooldown = 0.55
-	_beats_since_fire = 0
+	_beats_until_ready = 2
+	_armed_shot = false
 	_ensure_visual_rig()
 	if lighting_rig != null and visual_rig != null and pbr_material == null:
 		pbr_material = CathedralLightingRig.create_entity_material(58.0, 74.0, -38.0, 1.0)
@@ -102,33 +103,45 @@ func on_beat(_beat_in_bar: int, strength: float, beat_interval_sec: float = 0.50
 	_beat_interval_sec = clampf(beat_interval_sec, 0.32, 0.75)
 	if visual_rig != null:
 		visual_rig.pulse_on_beat(strength)
+
+	# REGRA RITMICA: Prisma SO abre carga na batida e SO dispara exatamente na batida seguinte!
+	if ai_state == AiState.CHARGE_ONSET:
+		_fire_bolt()
+		return
+
 	if ai_state == AiState.ORBIT:
-		_beats_since_fire += 1
-		if _beats_since_fire >= 3 and _fire_cooldown <= 0.0:
-			request_onset_charge(target_logical)
+		_beats_until_ready = maxi(0, _beats_until_ready - 1)
+		if _beats_until_ready <= 0 and (_armed_shot or _beats_until_ready == 0):
+			_armed_shot = false
+			_begin_charge(target_logical)
 
 
-func request_onset_charge(target_logical: Vector2) -> bool:
-	if is_dead or ai_state != AiState.ORBIT or _fire_cooldown > 0.0:
+func request_onset_charge(_target_logical: Vector2) -> bool:
+	if is_dead or ai_state != AiState.ORBIT:
 		return false
+	# Arma o disparo para abrir a carga exatamente na proxima batida!
+	_armed_shot = true
+	if _beats_until_ready > 1:
+		_beats_until_ready = 1
+	return true
+
+
+func _begin_charge(target_logical: Vector2) -> void:
 	ai_state = AiState.CHARGE_ONSET
 	_state_timer = 0.0
-	_charge_duration = clampf(_beat_interval_sec, 0.42, 0.68)
-	_beats_since_fire = 0
+	_charge_duration = clampf(_beat_interval_sec, 0.42, 0.70)
 	var delta_v: Vector2 = target_logical - logical_pos
 	_locked_aim_dir = delta_v.normalized() if delta_v.length_squared() > 0.001 else aim_dir
 	aim_dir = _locked_aim_dir
 	if visual_rig != null:
 		visual_rig.aim_line_length_px = clampf(delta_v.length(), 140.0, 290.0)
 		visual_rig.set_state(PrismaVisualRig.State.CHARGE_ONSET, 0.0)
-	return true
 
 
 func step_enemy(delta: float, knight: PrismaticKnight) -> void:
 	if is_dead:
 		return
 	var safe_delta: float = maxf(delta, 0.0)
-	_fire_cooldown = maxf(0.0, _fire_cooldown - safe_delta)
 
 	var target_pos: Vector2 = knight.logical_pos if knight != null else Vector2.ZERO
 	var to_target: Vector2 = target_pos - logical_pos
@@ -145,27 +158,24 @@ func step_enemy(delta: float, knight: PrismaticKnight) -> void:
 			_orbit_angle += ORBIT_SPEED_RAD * _orbit_dir * safe_delta
 			var desired_r: float = geometry.radius * PREFERRED_RADIUS_NORM
 			var desired_pos: Vector2 = Vector2(cos(_orbit_angle) * desired_r, sin(_orbit_angle) * desired_r)
-			# Recua levemente se o Orfeu colar muito proximo
 			if dist_target < 105.0 and dist_target > 0.001:
 				desired_pos -= dir_to_target * 42.0
 			logical_pos = logical_pos.lerp(desired_pos, clampf(safe_delta * 2.8, 0.0, 1.0))
 		AiState.CHARGE_ONSET:
 			_state_timer += safe_delta
 			var prog: float = clampf(_state_timer / maxf(_charge_duration, 0.1), 0.0, 1.0)
-			if prog < 0.60:
+			if prog < 0.55:
 				_locked_aim_dir = dir_to_target
 				aim_dir = _locked_aim_dir
 			if visual_rig != null:
 				visual_rig.charge_progress = prog
 				visual_rig.aim_line_length_px = clampf(dist_target, 140.0, 310.0)
-			if _state_timer >= _charge_duration:
-				_fire_bolt()
 		AiState.FIRE_RECOIL:
 			_state_timer += safe_delta
 			if _state_timer >= FIRE_RECOIL_SEC:
 				ai_state = AiState.ORBIT
 				_state_timer = 0.0
-				_fire_cooldown = _beat_interval_sec * 1.45
+				_beats_until_ready = BEAT_COOLDOWN_BEATS
 				if visual_rig != null:
 					visual_rig.set_state(PrismaVisualRig.State.IDLE, 0.0)
 		AiState.STUNNED:
@@ -173,6 +183,7 @@ func step_enemy(delta: float, knight: PrismaticKnight) -> void:
 			if _state_timer >= STUN_DURATION_SEC:
 				ai_state = AiState.ORBIT
 				_state_timer = 0.0
+				_beats_until_ready = 2
 				if visual_rig != null:
 					visual_rig.set_state(PrismaVisualRig.State.IDLE, 0.0)
 

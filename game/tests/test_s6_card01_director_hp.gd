@@ -52,12 +52,15 @@ static func _test_director_scheduling(tree: SceneTree, h: TestHarness) -> void:
 	h.expect(arena.encounter_director.get_active_seal_count() == 1, "Em t=0.60 deve haver 1 selo de telegrafia ativo")
 	h.expect(arena.encounter_director.triggered_count == 0, "Antes de t=1.0 nenhum evento deve disparar")
 
-	# t=1.05 -> evt-001 dispara ARENA_PULSE
+	# t=1.05 (beat 3 = fraco) -> evt-001 ARMA a shockwave mas NAO dispara fora do toque forte!
+	h.expect(EncounterDirector.PULSE_DAMAGE == 8, "Shockwave ARENA_PULSE deve causar dano reduzido (8 HP)")
 	arena.step_manual_clock(1.05, 0.016)
-	h.expect(arena.encounter_director.get_active_pulse_count() == 1, "Em t=1.05 ARENA_PULSE deve estar ativa")
+	h.expect(arena.encounter_director.get_pending_strong_pulse_count() == 1, "Em beat fraco (t=1.05) ARENA_PULSE deve aguardar o toque forte")
+	h.expect(arena.encounter_director.get_active_pulse_count() == 0, "ARENA_PULSE nao pode disparar fora do toque forte (beat 1)")
 
-	# t=2.05 -> evt-002 dispara SPAWN_ENEMY SHARD
+	# t=2.05 (bar 2, beat 1 = TOQUE FORTE!) -> dispara ARENA_PULSE + evt-002 SPAWN_ENEMY SHARD
 	arena.step_manual_clock(2.05, 0.016)
+	h.expect(arena.encounter_director.get_active_pulse_count() == 1, "No toque forte (beat 1, t=2.0) ARENA_PULSE deve disparar")
 	h.expect(spawned_types.has("SHARD"), "Em t=2.05 SHARD deve ser requisitado")
 
 	# t=4.55 -> evt-003 dispara SPAWN_ENEMY PRISMA

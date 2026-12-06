@@ -25,14 +25,15 @@ const ENEMY_TYPE: String = "SHARD"
 const MAX_HP: int = 160
 const HIT_RADIUS: float = 26.0
 const BODY_RADIUS: float = 20.0
-const CHASE_SPEED: float = 128.0
-const ENGAGE_RANGE_PX: float = 108.0
-const LUNGE_SPEED: float = 420.0
+const CHASE_SPEED: float = 114.0
+const ENGAGE_RANGE_PX: float = 114.0
+const LUNGE_SPEED: float = 385.0
 const LUNGE_DURATION_SEC: float = 0.22
-const LUNGE_DAMAGE: int = 15
+const LUNGE_DAMAGE: int = 12
 const PARRY_COUNTER_DAMAGE: int = 90
-const STUN_DURATION_SEC: float = 0.90
+const STUN_DURATION_SEC: float = 0.95
 const RECOVER_DURATION_SEC: float = 0.34
+const BEAT_COOLDOWN_BEATS: int = 2
 const SCORE_VALUE: int = 200
 
 const COL_INK: Color = Color(0.024, 0.024, 0.044, 0.92)
@@ -57,7 +58,8 @@ var _state_timer: float = 0.0
 var _telegraph_duration: float = 0.50
 var _lunge_dir: Vector2 = Vector2(0.0, 1.0)
 var _lunge_hit_checked: bool = false
-var _attack_cooldown: float = 0.45
+var _beats_until_ready: int = 1
+var _armed_attack: bool = false
 var _knockback_vel: Vector2 = Vector2.ZERO
 var _beat_hop_vel: Vector2 = Vector2.ZERO
 var _strafe_sign: float = 1.0
@@ -90,7 +92,8 @@ func setup(
 	current_hp = MAX_HP
 	is_dead = false
 	ai_state = AiState.CHASE
-	_attack_cooldown = 0.35
+	_beats_until_ready = 1
+	_armed_attack = false
 	_ensure_visual_rig()
 	if lighting_rig != null and visual_rig != null and pbr_material == null:
 		pbr_material = CathedralLightingRig.create_entity_material(46.0, 66.0, -30.0, 1.0)
@@ -100,20 +103,34 @@ func setup(
 	_sync_screen_position()
 
 
-func on_beat(_beat_in_bar: int, strength: float, beat_interval_sec: float = 0.50) -> void:
+func on_beat(_beat_in_bar: int, strength: float, beat_interval_sec: float = 0.50, target_logical: Vector2 = Vector2.ZERO) -> void:
 	if is_dead:
 		return
 	_beat_interval_sec = clampf(beat_interval_sec, 0.32, 0.75)
 	if visual_rig != null:
 		visual_rig.pulse_on_beat(strength)
+
+	# REGRA RITMICA: Shard SO telegrafa na batida e SO da o bote na batida seguinte!
+	if ai_state == AiState.TELEGRAPH:
+		_begin_lunge()
+		return
+
 	if ai_state == AiState.CHASE:
-		_beat_hop_vel = aim_dir * 68.0
+		_beats_until_ready = maxi(0, _beats_until_ready - 1)
+		var dist_t: float = logical_pos.distance_to(target_logical)
+		if (_armed_attack or dist_t <= ENGAGE_RANGE_PX + 12.0) and _beats_until_ready <= 0:
+			_armed_attack = false
+			_begin_telegraph(target_logical)
+		else:
+			_beat_hop_vel = aim_dir * 62.0
 
 
-func request_telegraph_attack(target_logical: Vector2) -> bool:
+func request_telegraph_attack(_target_logical: Vector2) -> bool:
 	if is_dead or ai_state != AiState.CHASE:
 		return false
-	_begin_telegraph(target_logical)
+	# Arma o ataque para entrar em TELEGRAPH exatamente na proxima batida!
+	_armed_attack = true
+	_beats_until_ready = 0
 	return true
 
 
@@ -121,7 +138,6 @@ func step_enemy(delta: float, knight: PrismaticKnight) -> void:
 	if is_dead:
 		return
 	var safe_delta: float = maxf(delta, 0.0)
-	_attack_cooldown = maxf(0.0, _attack_cooldown - safe_delta)
 
 	var target_pos: Vector2 = knight.logical_pos if knight != null else Vector2.ZERO
 	var to_target: Vector2 = target_pos - logical_pos
@@ -139,23 +155,19 @@ func step_enemy(delta: float, knight: PrismaticKnight) -> void:
 	match ai_state:
 		AiState.CHASE:
 			aim_dir = dir_to_target
-			if dist_target <= ENGAGE_RANGE_PX and _attack_cooldown <= 0.0 and knight != null and not knight.is_defeated:
-				_begin_telegraph(target_pos)
-			else:
-				var perp: Vector2 = Vector2(-dir_to_target.y, dir_to_target.x) * _strafe_sign
-				var move_dir: Vector2 = (dir_to_target + perp * 0.24).normalized()
+			var perp: Vector2 = Vector2(-dir_to_target.y, dir_to_target.x) * _strafe_sign
+			var move_dir: Vector2 = (dir_to_target + perp * 0.24).normalized()
+			if dist_target > 68.0:
 				logical_pos += move_dir * (CHASE_SPEED * safe_delta)
 		AiState.TELEGRAPH:
 			_state_timer += safe_delta
 			var prog: float = clampf(_state_timer / maxf(_telegraph_duration, 0.1), 0.0, 1.0)
-			# Acompanha o jogador apenas nos primeiros 45% do wind-up, depois trava a direcao do cone!
-			if prog < 0.45:
+			# Acompanha o jogador apenas nos primeiros 40% da batida de aviso, depois trava o cone!
+			if prog < 0.40:
 				_lunge_dir = dir_to_target
 				aim_dir = _lunge_dir
 			if visual_rig != null:
 				visual_rig.telegraph_progress = prog
-			if _state_timer >= _telegraph_duration:
-				_begin_lunge()
 		AiState.LUNGE:
 			_state_timer += safe_delta
 			logical_pos += _lunge_dir * (LUNGE_SPEED * safe_delta)
@@ -167,7 +179,7 @@ func step_enemy(delta: float, knight: PrismaticKnight) -> void:
 			if not is_dead and ai_state == AiState.LUNGE and _state_timer >= LUNGE_DURATION_SEC:
 				ai_state = AiState.RECOVER
 				_state_timer = 0.0
-				_attack_cooldown = _beat_interval_sec * 1.15
+				_beats_until_ready = BEAT_COOLDOWN_BEATS
 				if visual_rig != null:
 					visual_rig.set_state(ShardVisualRig.State.IDLE, 0.0)
 		AiState.STUNNED:
@@ -175,7 +187,7 @@ func step_enemy(delta: float, knight: PrismaticKnight) -> void:
 			if _state_timer >= STUN_DURATION_SEC:
 				ai_state = AiState.CHASE
 				_state_timer = 0.0
-				_attack_cooldown = 0.35
+				_beats_until_ready = 1
 				if visual_rig != null:
 					visual_rig.set_state(ShardVisualRig.State.IDLE, 0.0)
 		AiState.RECOVER:
@@ -305,7 +317,7 @@ func _resolve_lunge_impact(knight: PrismaticKnight) -> void:
 		_knockback_vel = -_lunge_dir * 220.0
 		ai_state = AiState.RECOVER
 		_state_timer = 0.0
-		_attack_cooldown = _beat_interval_sec * 1.25
+		_beats_until_ready = BEAT_COOLDOWN_BEATS
 		if visual_rig != null:
 			visual_rig.set_state(ShardVisualRig.State.IDLE, 0.0)
 

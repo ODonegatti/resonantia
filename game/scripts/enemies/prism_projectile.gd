@@ -14,12 +14,12 @@ const COL_CYAN: Color = Color(0.0, 0.898, 1.0, 1.0)
 const COL_WHITE: Color = Color(0.965, 0.995, 1.0, 1.0)
 const COL_EMERALD: Color = Color(0.204, 0.827, 0.600, 1.0)
 
-const DEFAULT_SPEED_PX: float = 285.0
-const REFLECT_SPEED_MUL: float = 1.68
-const DEFAULT_PLAYER_DAMAGE: int = 12
+const DEFAULT_SPEED_PX: float = 215.0
+const REFLECT_SPEED_MUL: float = 1.85
+const DEFAULT_PLAYER_DAMAGE: int = 10
 const DEFAULT_REFLECT_DAMAGE: int = 140
 const HIT_RADIUS: float = 14.0
-const MAX_LIFETIME_SEC: float = 3.6
+const MAX_LIFETIME_SEC: float = 4.2
 
 var geometry: ArenaGeometry = ArenaGeometry.new()
 var logical_pos: Vector2 = Vector2.ZERO
@@ -111,6 +111,33 @@ func step_projectile(delta: float, knight: PrismaticKnight) -> String:
 
 	queue_redraw()
 	return ""
+
+
+func try_slice_by_attack(
+	origin_logical: Vector2,
+	attack_aim_dir: Vector2,
+	reach_px: float,
+	half_arc_rad: float,
+	grade: String
+) -> bool:
+	if is_expired or reflected:
+		return false
+	if grade != RhythmJudge.GRADE_PERFECT and grade != RhythmJudge.GRADE_GREAT:
+		return false
+	var to_bolt: Vector2 = logical_pos - origin_logical
+	var dist: float = to_bolt.length()
+	if dist > reach_px + HIT_RADIUS + 8.0:
+		return false
+	var norm_aim: Vector2 = attack_aim_dir.normalized() if attack_aim_dir.length_squared() > 0.001 else Vector2(0.0, -1.0)
+	var in_arc: bool = dist <= (HIT_RADIUS + 26.0)
+	if not in_arc and dist > 0.001:
+		var cos_ang: float = clampf(norm_aim.dot(to_bolt / dist), -1.0, 1.0)
+		in_arc = acos(cos_ang) <= (half_arc_rad + 0.28)
+	if not in_arc:
+		return false
+	is_expired = true
+	queue_redraw()
+	return true
 
 
 func _reflect_from_knight(knight: PrismaticKnight) -> void:

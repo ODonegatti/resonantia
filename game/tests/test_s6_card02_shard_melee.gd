@@ -32,18 +32,21 @@ static func _test_shard_combat_lifecycle(tree: SceneTree, h: TestHarness) -> voi
 	h.expect(shard.visual_rig != null and shard.visual_rig.material is ShaderMaterial, "Shard deve receber material PBR entity_lit_vitral")
 	h.expect(shard.get_node_or_null("FootLightOccluder") is LightOccluder2D, "Shard deve possuir LightOccluder2D")
 
-	# 2. Proximo ao Orfeu (< 108px) -> entra automaticamente em TELEGRAPH (1 batida antes do bote)
-	shard.step_enemy(0.50, k) # limpa attack_cooldown inicial
-	shard.step_enemy(0.05, k)
-	h.expect(shard.get_ai_state_name() == "TELEGRAPH", "Shard dentro do alcance deve entrar em TELEGRAPH (obtido %s)" % shard.get_ai_state_name())
+	# 2. Fora da batida, step_enemy NAO pode disparar ataque; SO entra em TELEGRAPH na batida (on_beat)!
+	shard.step_enemy(0.50, k)
+	h.expect(shard.get_ai_state_name() == "CHASE", "Shard nao deve atacar fora da batida (obtido %s)" % shard.get_ai_state_name())
+	shard.logical_pos = Vector2(0.0, -35.0)
+	shard.on_beat(1, 1.0, 0.50, k.logical_pos)
+	h.expect(shard.get_ai_state_name() == "TELEGRAPH", "Shard dentro do alcance deve entrar em TELEGRAPH na batida (obtido %s)" % shard.get_ai_state_name())
 	h.expect(shard.visual_rig.state == ShardVisualRig.State.TELEGRAPH, "ShardVisualRig deve exibir cone de TELEGRAPH")
 
-	# 3. Ativa Perfect Parry do Orfeu em t=1.000 e avanca ate o bote colidir -> contra-dano 90 + STUNNED!
-	arena.step_manual_clock(1.000, 0.016)
-	k.trigger_shield()
+	# 3. Ativa Perfect Parry do Orfeu em t=1.000 -> a batida dispara o LUNGE e o Shard sofre contra-dano 90 + STUNNED!
+	k.trigger_shield(1.000)
 	h.expect(k.is_parry_active(), "Orfeu deve estar com Perfect Parry ativo")
+	shard.on_beat(2, 0.8, 0.50, k.logical_pos)
+	h.expect(shard.get_ai_state_name() == "LUNGE", "Shard deve iniciar LUNGE estritamente na batida seguinte")
 	for _step: int in range(16):
-		shard.step_enemy(0.04, k)
+		shard.step_enemy(0.02, k)
 		if shard.current_hp < ShardEnemy.MAX_HP:
 			break
 	h.expect(shard.current_hp == ShardEnemy.MAX_HP - ShardEnemy.PARRY_COUNTER_DAMAGE, "Perfect Parry deve aplicar 90 de contra-dano no Shard (obtido HP=%d)" % shard.current_hp)

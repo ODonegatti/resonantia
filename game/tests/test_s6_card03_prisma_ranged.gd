@@ -30,15 +30,25 @@ static func _test_prisma_and_reflect(tree: SceneTree, h: TestHarness) -> void:
 	h.expect(prisma.visual_rig != null and prisma.visual_rig.material is ShaderMaterial, "Prisma deve receber material PBR")
 	h.expect(prisma.get_node_or_null("FootLightOccluder") is LightOccluder2D, "Prisma deve possuir LightOccluder2D")
 
-	# 2. Libera cooldown inicial e solicita CHARGE_ONSET -> apos 1 batida dispara PrismProjectile
-	prisma.step_enemy(0.65, k)
-	var started_charge: bool = prisma.request_onset_charge(k.logical_pos)
-	h.expect(started_charge and prisma.get_ai_state_name() == "CHARGE_ONSET", "Prisma deve entrar em CHARGE_ONSET")
-	for _s: int in range(16):
-		prisma.step_enemy(0.04, k)
-		if arena.get_active_projectile_count() > 0:
-			break
-	h.expect(arena.get_active_projectile_count() == 1, "Prisma deve disparar 1 PrismProjectile ao concluir carga (obtidos %d)" % arena.get_active_projectile_count())
+	# 2. Fora da batida Prisma NAO dispara; arma o tiro, abre carga na batida 1 e dispara na batida 2!
+	var armed: bool = prisma.request_onset_charge(k.logical_pos)
+	h.expect(armed and prisma.get_ai_state_name() == "ORBIT", "request_onset_charge deve armar o disparo para a proxima batida")
+	prisma.step_enemy(0.60, k)
+	h.expect(arena.get_active_projectile_count() == 0, "Prisma nao pode disparar fora da batida")
+	prisma.on_beat(1, 1.0, 0.50, k.logical_pos)
+	h.expect(prisma.get_ai_state_name() == "CHARGE_ONSET", "Prisma deve iniciar CHARGE_ONSET estritamente na batida")
+	prisma.step_enemy(0.45, k)
+	h.expect(arena.get_active_projectile_count() == 0, "Prisma aguarda a proxima batida para soltar o projetil")
+	prisma.on_beat(2, 0.8, 0.50, k.logical_pos)
+	h.expect(arena.get_active_projectile_count() == 1, "Prisma deve disparar 1 PrismProjectile exatamente na batida (obtidos %d)" % arena.get_active_projectile_count())
+
+	# 2b. Testa tambem o corte de projetil com golpe PERFECT da Lamina da Lira!
+	var slice_bolt: PrismProjectile = arena.spawn_prism_projectile(k.logical_pos + Vector2(0.0, -52.0), Vector2(0.0, 1.0))
+	k.aim_dir = Vector2(0.0, -1.0)
+	arena.step_manual_clock(0.500, 0.016)
+	k.trigger_attack()
+	h.expect(slice_bolt.is_expired, "Golpe PERFECT da espada deve cortar projetil inimigo no arco")
+	k.step_simulation(0.30, Vector2.ZERO)
 
 	var bolt: PrismProjectile = arena.active_projectiles[0]
 	h.expect(not bolt.reflected, "Projetil recem disparado inicia nao-refletido")

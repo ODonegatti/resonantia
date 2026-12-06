@@ -39,26 +39,38 @@ static func _test_seraph_boss_encounter(tree: SceneTree, h: TestHarness) -> void
 		boss.step_boss(0.07, k)
 	h.expect(boss.boss_state == SeraphBoss.BossState.ACTIVE, "Apos descida, SeraphBoss deve entrar em estado ACTIVE")
 
-	# 2. Dispara padrao PATTERN_RADIAL_FAN -> 1 batida de telegrafia -> 5 projeteis Rubi/Ambar
-	var started_fan: bool = boss.request_pattern_attack(k.logical_pos, SeraphBoss.PATTERN_RADIAL_FAN)
-	h.expect(started_fan and boss.boss_state == SeraphBoss.BossState.TELEGRAPH, "SeraphBoss deve entrar em TELEGRAPH")
+	# 2. Dispara padrao PATTERN_RADIAL_FAN estritamente na batida (arma -> beat 1 telegrafa -> beat 2 dispara 5 projeteis no DROP)
+	var armed_fan: bool = boss.request_pattern_attack(k.logical_pos, SeraphBoss.PATTERN_RADIAL_FAN)
+	h.expect(armed_fan and boss.boss_state == SeraphBoss.BossState.ACTIVE, "request_pattern_attack deve armar para a proxima batida")
 	var bolts_before: int = arena.get_active_projectile_count()
-	for _f: int in range(20):
-		boss.step_boss(0.04, k)
-		if arena.get_active_projectile_count() > bolts_before:
-			break
-	h.expect(arena.get_active_projectile_count() >= bolts_before + 5, "PATTERN_RADIAL_FAN deve disparar 5 projeteis refletiveis")
+	boss.on_beat(2, 0.85, 0.50, k.logical_pos, k)
+	h.expect(boss.boss_state == SeraphBoss.BossState.TELEGRAPH, "SeraphBoss deve entrar em TELEGRAPH na batida")
+	boss.step_boss(0.45, k)
+	h.expect(arena.get_active_projectile_count() == bolts_before, "SeraphBoss nao deve disparar fora da batida")
+	boss.on_beat(3, 0.90, 0.50, k.logical_pos, k)
+	h.expect(arena.get_active_projectile_count() >= bolts_before + 5, "PATTERN_RADIAL_FAN deve disparar 5 projeteis no DROP na batida")
+
+	# 2b. Verifica regra de ouro: PATTERN_ROSACEA_PULSE SO dispara no toque forte (beat_in_bar == 1)!
+	for _c: int in range(8):
+		boss.step_boss(0.05, k)
+	boss.request_pattern_attack(k.logical_pos, SeraphBoss.PATTERN_ROSACEA_PULSE)
+	boss.on_beat(3, 0.85, 0.50, k.logical_pos, k) # entra em TELEGRAPH no beat 3
+	var pulses_before_strong: int = arena.encounter_director.get_active_pulse_count()
+	boss.on_beat(4, 0.85, 0.50, k.logical_pos, k) # beat 4 = fraco -> NAO pode disparar shockwave!
+	h.expect(arena.encounter_director.get_active_pulse_count() == pulses_before_strong, "Shockwave do Boss NAO deve disparar em beat fraco (beat 4)")
+	boss.on_beat(1, 1.0, 0.50, k.logical_pos, k) # beat 1 = TOQUE FORTE -> dispara shockwave!
+	h.expect(arena.encounter_director.get_active_pulse_count() == pulses_before_strong + 1, "Shockwave do Boss DEVE disparar no toque forte (beat 1)")
 
 	# 3. Perfect Parry reflete 1 projetil do Serafim direto de volta no Boss (-140 HP)!
-	arena.step_manual_clock(9.000, 0.016)
-	k.trigger_shield()
+	arena.encounter_director.reset_director()
+	k.trigger_shield(9.000)
 	var bolt: PrismProjectile = arena.active_projectiles[arena.active_projectiles.size() - 1]
 	bolt.logical_pos = k.logical_pos + Vector2(0.0, -40.0)
 	bolt.direction = Vector2(0.0, 1.0)
 	var hp_before: int = boss.current_hp
 	for _r: int in range(55):
 		arena.step_manual_clock(9.000 + float(_r) * 0.016, 0.016)
-		if boss.current_hp < hp_before:
+		if boss.current_hp <= hp_before - PrismProjectile.DEFAULT_REFLECT_DAMAGE:
 			break
 	h.expect(boss.current_hp <= hp_before - PrismProjectile.DEFAULT_REFLECT_DAMAGE, "Projetil refletido deve causar >= 140 de dano no Serafim (antes=%d, depois=%d)" % [hp_before, boss.current_hp])
 

@@ -24,10 +24,10 @@ const COL_PULSE: Color = Color(0.659, 0.333, 0.969, 1.0)
 const COL_CYAN: Color = Color(0.0, 0.898, 1.0, 1.0)
 const COL_WHITE: Color = Color(0.965, 0.992, 1.0, 1.0)
 
-const PULSE_SPEED_PX_SEC: float = 285.0
+const PULSE_SPEED_PX_SEC: float = 210.0
 const PULSE_MAX_RADIUS: float = 420.0
-const PULSE_RING_HALF_THICKNESS: float = 18.0
-const PULSE_DAMAGE: int = 16
+const PULSE_RING_HALF_THICKNESS: float = 13.0
+const PULSE_DAMAGE: int = 8
 
 var geometry: ArenaGeometry = ArenaGeometry.new()
 var chart: EncounterChart = null
@@ -41,6 +41,7 @@ var _telegraphed_ids: Dictionary = {}
 var _triggered_ids: Dictionary = {}
 var _next_onset_idx: int = 0
 var _spawn_seals: Array[Dictionary] = []
+var _pending_strong_pulses: Array[Dictionary] = []
 var _arena_pulses: Array[Dictionary] = []
 var _elapsed_sec: float = 0.0
 
@@ -62,6 +63,7 @@ func reset_director() -> void:
 	_triggered_ids.clear()
 	_next_onset_idx = 0
 	_spawn_seals.clear()
+	_pending_strong_pulses.clear()
 	_arena_pulses.clear()
 	telegraphed_count = 0
 	triggered_count = 0
@@ -75,7 +77,26 @@ func on_loop_wrapped(_loop_count: int) -> void:
 	_triggered_ids.clear()
 	_next_onset_idx = 0
 	_spawn_seals.clear()
+	_pending_strong_pulses.clear()
 	queue_redraw()
+
+
+func on_beat(beat_in_bar: int, _strength: float) -> void:
+	# Shockwaves ARENA_PULSE SO podem disparar no toque forte do metronomo (beat_in_bar == 1)!
+	if beat_in_bar != 1 or _pending_strong_pulses.is_empty():
+		return
+	var queued: Array[Dictionary] = _pending_strong_pulses.duplicate(true)
+	_pending_strong_pulses.clear()
+	for p: Dictionary in queued:
+		var origin: Vector2 = p.get("origin", Vector2.ZERO) as Vector2
+		var band: String = str(p.get("band", "BASS"))
+		var intensity: float = float(p.get("intensity", 0.6))
+		_launch_arena_pulse_now(origin, band, intensity)
+	queue_redraw()
+
+
+func get_pending_strong_pulse_count() -> int:
+	return _pending_strong_pulses.size()
 
 
 func get_active_seal_count() -> int:
@@ -86,12 +107,36 @@ func get_active_pulse_count() -> int:
 	return _arena_pulses.size()
 
 
+func queue_strong_beat_pulse(origin_logical: Vector2, band: String, intensity: float) -> void:
+	# Arma a shockwave com aviso visual e dispara estritamente no proximo toque forte (beat 1)!
+	var clamped_origin: Vector2 = geometry.clamp_logical(origin_logical, 28.0)
+	if _pending_strong_pulses.size() >= 2:
+		return
+	_pending_strong_pulses.append({
+		"origin": clamped_origin,
+		"band": band,
+		"intensity": clampf(intensity, 0.0, 1.0),
+		"color": _color_for_band(band),
+	})
+	queue_redraw()
+
+
 func spawn_arena_pulse(origin_logical: Vector2, band: String, intensity: float) -> void:
+	# Garante regra de ouro: toda shockwave aguarda o toque forte do metronomo (beat 1)
+	queue_strong_beat_pulse(origin_logical, band, intensity)
+
+
+func launch_strong_beat_pulse_now(origin_logical: Vector2, band: String, intensity: float) -> void:
+	# Chamado exclusivamente quando ja estamos no toque forte do metronomo (beat_in_bar == 1)
+	_launch_arena_pulse_now(origin_logical, band, intensity)
+
+
+func _launch_arena_pulse_now(origin_logical: Vector2, band: String, intensity: float) -> void:
 	var col: Color = _color_for_band(band)
 	_arena_pulses.append({
 		"origin": geometry.clamp_logical(origin_logical, 28.0),
 		"radius": 24.0,
-		"speed": PULSE_SPEED_PX_SEC * lerpf(0.88, 1.15, clampf(intensity, 0.0, 1.0)),
+		"speed": PULSE_SPEED_PX_SEC * lerpf(0.92, 1.08, clampf(intensity, 0.0, 1.0)),
 		"color": col,
 		"resolved": false,
 		"alpha": 0.96,
@@ -283,6 +328,17 @@ func _draw() -> void:
 
 		var inner_pts: PackedVector2Array = _build_ellipse_poly(pos_s, max_r * 0.55 * prog, max_r * 0.55 * prog * geometry.y_scale, segs, -rot * 1.4)
 		_stroke_closed(inner_pts, Color(COL_WHITE.r, COL_WHITE.g, COL_WHITE.b, 0.55 + 0.45 * prog), 1.5)
+
+	# 1b. Selos pulsantes das shockwaves aguardando o proximo toque forte (beat 1)
+	for pending: Dictionary in _pending_strong_pulses:
+		var pos_w: Vector2 = geometry.logical_to_screen(pending.get("origin", Vector2.ZERO) as Vector2)
+		var col_w: Color = pending.get("color", COL_SHARD) as Color
+		var beat_wobble: float = 0.5 + 0.5 * sin(_elapsed_sec * 12.0)
+		var r_w: float = lerpf(28.0, 40.0, beat_wobble)
+		var wait_pts: PackedVector2Array = _build_ellipse_poly(pos_w, r_w, r_w * geometry.y_scale, 8, _elapsed_sec * 2.2)
+		draw_colored_polygon(wait_pts, Color(col_w.r, col_w.g, col_w.b, 0.16 + 0.14 * beat_wobble))
+		_stroke_closed(wait_pts, COL_INK, 4.0)
+		_stroke_closed(wait_pts, Color(col_w.r, col_w.g, col_w.b, 0.85), 2.2)
 
 	# 2. Ondas expansivas facetadas ARENA_PULSE (16 lados em perspectiva 3/4)
 	for pulse: Dictionary in _arena_pulses:

@@ -15,9 +15,9 @@ const CAMERA_BASE_POS: Vector2 = Vector2(640.0, 360.0)
 const ROSACEA_BASE_POS: Vector2 = Vector2(640.0, 206.0)
 const MAX_SHAKE_PX: float = 5.5
 const SHAKE_DECAY_RATE: float = 24.0
-const MAX_ACTIVE_SHARDS: int = 5
-const MAX_ACTIVE_PRISMAS: int = 3
-const MAX_ACTIVE_PROJECTILES: int = 24
+const MAX_ACTIVE_SHARDS: int = 3
+const MAX_ACTIVE_PRISMAS: int = 2
+const MAX_ACTIVE_PROJECTILES: int = 20
 
 @export var auto_start_audio: bool = true
 
@@ -523,16 +523,21 @@ func _on_beat_triggered(
 		knight.pulse_on_beat(strength)
 	if training_crystal != null:
 		training_crystal.on_beat(beat_in_bar, strength)
+	if encounter_director != null:
+		var pulses_before: int = encounter_director.get_active_pulse_count()
+		encounter_director.on_beat(beat_in_bar, strength)
+		if encounter_director.get_active_pulse_count() > pulses_before and knight != null and knight.combat_sfx != null:
+			knight.combat_sfx.play_arena_pulse()
 	var beat_interval: float = rhythm_clock.chart.get_beat_interval_sec() if (rhythm_clock != null and rhythm_clock.chart != null) else 0.50
+	var k_pos: Vector2 = knight.logical_pos if knight != null else Vector2.ZERO
 	for shard: ShardEnemy in active_shards:
 		if is_instance_valid(shard) and not shard.is_dead:
-			shard.on_beat(beat_in_bar, strength, beat_interval)
-	var k_pos: Vector2 = knight.logical_pos if knight != null else Vector2.ZERO
+			shard.on_beat(beat_in_bar, strength, beat_interval, k_pos)
 	for prisma: PrismaEnemy in active_prismas:
 		if is_instance_valid(prisma) and not prisma.is_dead:
 			prisma.on_beat(beat_in_bar, strength, beat_interval, k_pos)
 	if active_boss != null and is_instance_valid(active_boss) and not active_boss.is_dead:
-		active_boss.on_beat(beat_in_bar, strength, beat_interval, k_pos)
+		active_boss.on_beat(beat_in_bar, strength, beat_interval, k_pos, knight)
 	if web_bridge != null:
 		web_bridge.push_telemetry()
 
@@ -554,10 +559,7 @@ func _on_director_event_triggered(evt: Dictionary) -> void:
 	if knight == null or knight.combat_sfx == null:
 		return
 	var etype: String = str(evt.get("type", ""))
-	if etype == "ARENA_PULSE":
-		knight.combat_sfx.play_arena_pulse()
-		add_camera_shake(0.18)
-	elif etype == "SPAWN_ENEMY":
+	if etype == "SPAWN_ENEMY":
 		knight.combat_sfx.play_enemy_spawn()
 	elif etype == "BOSS_PHASE":
 		knight.combat_sfx.play_boss_roar()
@@ -1173,6 +1175,18 @@ func _apply_knight_attack_to_enemies(
 			hit_any = true
 			_reward_enemy_hit(active_boss.position, grade, int(res_b.get("damage", 0)), int(res_b.get("bonus_score", 0)))
 
+	# Golpe PERFECT ou GREAT tambem corta projeteis inimigos no arco da Lamina da Lira!
+	for proj: PrismProjectile in active_projectiles:
+		if is_instance_valid(proj) and not proj.is_expired and not proj.reflected:
+			if proj.try_slice_by_attack(origin_logical, aim_dir, reach_px, half_arc_rad, grade):
+				hit_any = true
+				if rhythm_judge != null:
+					rhythm_judge.register_hit_bonus(35)
+				if combat_vfx != null:
+					combat_vfx.spawn_impact_star(proj.position + Vector2(0.0, -24.0), RhythmJudge.COLOR_PERFECT, 20.0, false)
+				if beat_guide_overlay != null:
+					beat_guide_overlay.spawn_judgment_popup(proj.position, grade, "ON", 0.0, "SLICE!")
+
 	if hit_any:
 		if knight != null and knight.combat_sfx != null:
 			knight.combat_sfx.play_crystal_hit(grade)
@@ -1234,8 +1248,9 @@ func _on_boss_bolt_fired(boss: SeraphBoss, start_logical: Vector2, dir_logical: 
 
 
 func _on_boss_pulse_requested(_boss: SeraphBoss, origin_logical: Vector2, intensity: float) -> void:
+	# Boss so emite boss_pulse_requested estritamente no toque forte (beat_in_bar == 1)!
 	if encounter_director != null:
-		encounter_director.spawn_arena_pulse(origin_logical, "BASS", intensity)
+		encounter_director.launch_strong_beat_pulse_now(origin_logical, "BASS", intensity)
 	if knight != null and knight.combat_sfx != null:
 		knight.combat_sfx.play_arena_pulse()
 

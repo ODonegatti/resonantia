@@ -331,13 +331,13 @@ func trigger_shield(query_song_time_sec: float = -1.0) -> Dictionary:
 	var grade: String = str(judgment.get("grade", RhythmJudge.GRADE_OFF_BEAT))
 	var col: Color = judgment.get("color", COLOR_CYAN) as Color
 
-	var shield_duration: float = 0.11
+	var shield_duration: float = 0.12
 	var is_perfect_parry: bool = false
 	if grade == RhythmJudge.GRADE_PERFECT:
-		shield_duration = 0.24
+		shield_duration = 0.30
 		is_perfect_parry = true
 	elif grade == RhythmJudge.GRADE_GREAT:
-		shield_duration = 0.20
+		shield_duration = 0.26
 
 	_shield_cooldown = SHIELD_COOLDOWN_SEC
 	_shield_max_duration = shield_duration
