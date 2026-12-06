@@ -15,6 +15,7 @@ const CAMERA_BASE_POS: Vector2 = Vector2(640.0, 360.0)
 const ROSACEA_BASE_POS: Vector2 = Vector2(640.0, 206.0)
 const MAX_SHAKE_PX: float = 5.5
 const SHAKE_DECAY_RATE: float = 24.0
+const MAX_ACTIVE_SHARDS: int = 5
 
 @export var auto_start_audio: bool = true
 
@@ -42,6 +43,7 @@ const SHAKE_DECAY_RATE: float = 24.0
 @onready var arena_hud: ArenaHud = $ArenaHud as ArenaHud
 
 var geometry: ArenaGeometry = ArenaGeometry.new()
+var active_shards: Array[ShardEnemy] = []
 
 var _current_accent_color: Color = COLOR_CALM
 var _display_accent_color: Color = COLOR_CALM
@@ -108,6 +110,10 @@ func _ready() -> void:
 			encounter_director.arena_pulse_resolved.connect(_on_arena_pulse_resolved)
 		if not encounter_director.event_triggered.is_connected(_on_director_event_triggered):
 			encounter_director.event_triggered.connect(_on_director_event_triggered)
+		if not encounter_director.spawn_requested.is_connected(_on_director_spawn_requested):
+			encounter_director.spawn_requested.connect(_on_director_spawn_requested)
+		if not encounter_director.enemy_attack_requested.is_connected(_on_director_enemy_attack_requested):
+			encounter_director.enemy_attack_requested.connect(_on_director_enemy_attack_requested)
 
 	if rhythm_judge != null:
 		rhythm_judge.bind_clock(rhythm_clock)
@@ -214,6 +220,8 @@ func _process(delta: float) -> void:
 
 	if encounter_director != null and not combat_frozen and (_is_track_running() or rhythm_clock.manual_clock_enabled):
 		encounter_director.step_director(rhythm_clock.song_time_sec, safe_delta, knight)
+	if not combat_frozen:
+		_step_active_enemies(safe_delta)
 	if training_crystal != null and not combat_frozen:
 		training_crystal.step_crystal(safe_delta, knight)
 	if vitral_shatter_fx != null and not rhythm_clock.is_paused:
@@ -241,6 +249,7 @@ func start_playback() -> void:
 			training_crystal.set_crystal_enabled(false)
 	if encounter_director != null:
 		encounter_director.set_chart(rhythm_clock.chart if rhythm_clock != null else null)
+	clear_active_enemies()
 	if vitral_shatter_fx != null:
 		vitral_shatter_fx.reset_fx()
 	if combat_vfx != null:
@@ -375,6 +384,7 @@ func load_encounter_chart_json(json_text: String) -> bool:
 	rhythm_clock.set_chart(parsed)
 	if encounter_director != null:
 		encounter_director.set_chart(parsed)
+	clear_active_enemies()
 	_beats_received_count = 0
 	_current_accent_color = _color_for_section(rhythm_clock.current_section_type)
 	_display_accent_color = _current_accent_color
@@ -416,6 +426,8 @@ func step_manual_clock(raw_song_time_sec: float, delta: float) -> void:
 	rhythm_clock.update_clock(raw_song_time_sec, delta)
 	if encounter_director != null and not rhythm_clock.is_paused and not is_hitstop_active():
 		encounter_director.step_director(rhythm_clock.song_time_sec, delta, knight)
+	if not rhythm_clock.is_paused and not is_hitstop_active():
+		_step_active_enemies(delta)
 	if training_crystal != null and not rhythm_clock.is_paused and not is_hitstop_active():
 		training_crystal.step_crystal(delta, knight)
 	if vitral_shatter_fx != null and not rhythm_clock.is_paused:
@@ -464,6 +476,7 @@ func get_telemetry_snapshot() -> Dictionary:
 		"player_max_hp": PrismaticKnight.MAX_HP,
 		"player_defeated": knight.is_defeated if knight != null else false,
 		"enemies_defeated": rhythm_judge.enemies_defeated if rhythm_judge != null else 0,
+		"active_enemies": get_active_enemy_count(),
 		"director_triggered_events": encounter_director.triggered_count if encounter_director != null else 0,
 		"boss_active": false,
 		"boss_hp": 0,
@@ -498,6 +511,10 @@ func _on_beat_triggered(
 		knight.pulse_on_beat(strength)
 	if training_crystal != null:
 		training_crystal.on_beat(beat_in_bar, strength)
+	var beat_interval: float = rhythm_clock.chart.get_beat_interval_sec() if (rhythm_clock != null and rhythm_clock.chart != null) else 0.50
+	for shard: ShardEnemy in active_shards:
+		if is_instance_valid(shard) and not shard.is_dead:
+			shard.on_beat(beat_in_bar, strength, beat_interval)
 	if web_bridge != null:
 		web_bridge.push_telemetry()
 
@@ -594,6 +611,8 @@ func _on_knight_attack_performed(
 					0.0,
 					"+%d" % dmg
 				)
+
+	_apply_knight_attack_to_enemies(origin_logical, aim_dir, reach_px, half_arc_rad, judgment)
 
 	if web_bridge != null:
 		web_bridge.push_telemetry()
@@ -796,6 +815,17 @@ func _sync_visuals(delta: float) -> void:
 				"color": CathedralLightingRig.COL_CRYSTAL_LIGHT.lerp(_display_accent_color, 0.35),
 				"bounce": 0.68,
 			})
+		for shard: ShardEnemy in active_shards:
+			if casters.size() >= CathedralLightingRig.MAX_CASTERS:
+				break
+			if is_instance_valid(shard) and not shard.is_dead:
+				casters.append({
+					"pos": shard.position,
+					"radius": 18.0,
+					"height": 64.0,
+					"color": COLOR_DROP,
+					"bounce": 0.72 if shard.ai_state == ShardEnemy.AiState.TELEGRAPH else 0.48,
+				})
 		lighting_rig.apply_lighting_state({
 			"elapsed_sec": active_time,
 			"pulse": active_pulse,
@@ -852,6 +882,136 @@ func _setup_lighting_pipeline() -> void:
 		var crystal_mat: ShaderMaterial = CathedralLightingRig.create_entity_material(56.0, 90.0, -44.0, 1.0)
 		training_crystal.material = crystal_mat
 		lighting_rig.register_entity_material(crystal_mat)
+
+
+func spawn_shard(logical_pos: Vector2) -> ShardEnemy:
+	if combat_layer == null or active_shards.size() >= MAX_ACTIVE_SHARDS:
+		return null
+	var shard: ShardEnemy = ShardEnemy.new()
+	shard.name = "Shard_%d" % Time.get_ticks_usec()
+	combat_layer.add_child(shard)
+	var beat_iv: float = rhythm_clock.chart.get_beat_interval_sec() if (rhythm_clock != null and rhythm_clock.chart != null) else 0.50
+	shard.setup(geometry, logical_pos, vitral_shatter_fx, lighting_rig, beat_iv)
+	shard.enemy_shattered.connect(_on_shard_shattered)
+	shard.lunge_resolved.connect(_on_shard_lunge_resolved)
+	active_shards.append(shard)
+	return shard
+
+
+func clear_active_enemies() -> void:
+	for shard: ShardEnemy in active_shards:
+		if is_instance_valid(shard):
+			if shard.get_parent() != null:
+				shard.get_parent().remove_child(shard)
+			shard.free()
+	active_shards.clear()
+
+
+func get_active_enemy_count() -> int:
+	var count: int = 0
+	for shard: ShardEnemy in active_shards:
+		if is_instance_valid(shard) and not shard.is_dead:
+			count += 1
+	return count
+
+
+func _step_active_enemies(delta: float) -> void:
+	var idx: int = active_shards.size() - 1
+	while idx >= 0:
+		var shard: ShardEnemy = active_shards[idx]
+		if not is_instance_valid(shard) or shard.is_dead:
+			if is_instance_valid(shard):
+				if shard.get_parent() != null:
+					shard.get_parent().remove_child(shard)
+				shard.free()
+			active_shards.remove_at(idx)
+		else:
+			shard.step_enemy(delta, knight)
+		idx -= 1
+
+
+func _apply_knight_attack_to_enemies(
+	origin_logical: Vector2,
+	aim_dir: Vector2,
+	reach_px: float,
+	half_arc_rad: float,
+	judgment: Dictionary
+) -> void:
+	var grade: String = str(judgment.get("grade", RhythmJudge.GRADE_OFF_BEAT))
+	var hit_any: bool = false
+	for shard: ShardEnemy in active_shards:
+		if not is_instance_valid(shard) or shard.is_dead:
+			continue
+		var res: Dictionary = shard.try_receive_attack(origin_logical, aim_dir, reach_px, half_arc_rad, judgment)
+		if bool(res.get("hit", false)):
+			hit_any = true
+			var bonus: int = int(res.get("bonus_score", 0))
+			if rhythm_judge != null and bonus > 0:
+				rhythm_judge.register_hit_bonus(bonus)
+			if combat_vfx != null:
+				var star_col: Color = RhythmJudge.get_color_for_grade(grade)
+				combat_vfx.spawn_impact_star(shard.position + Vector2(0.0, -24.0), star_col, 24.0 if grade == RhythmJudge.GRADE_PERFECT else 16.0, false)
+			if beat_guide_overlay != null:
+				beat_guide_overlay.spawn_judgment_popup(shard.position, grade, "ON", 0.0, "+%d" % int(res.get("damage", 0)))
+
+	if hit_any:
+		if knight != null and knight.combat_sfx != null:
+			knight.combat_sfx.play_crystal_hit(grade)
+		if grade == RhythmJudge.GRADE_PERFECT:
+			trigger_hitstop(0.014)
+			add_camera_shake(0.28)
+		elif grade == RhythmJudge.GRADE_GREAT:
+			add_camera_shake(0.14)
+
+
+func _on_director_spawn_requested(enemy_type: String, logical_pos: Vector2, _evt: Dictionary) -> void:
+	if enemy_type == ShardEnemy.ENEMY_TYPE:
+		spawn_shard(logical_pos)
+
+
+func _on_director_enemy_attack_requested(enemy_type: String, _logical_pos: Vector2, _evt: Dictionary) -> void:
+	if enemy_type == ShardEnemy.ENEMY_TYPE and knight != null:
+		var best: ShardEnemy = null
+		var best_dist: float = 999999.0
+		for shard: ShardEnemy in active_shards:
+			if is_instance_valid(shard) and not shard.is_dead and shard.ai_state == ShardEnemy.AiState.CHASE:
+				var d: float = shard.logical_pos.distance_to(knight.logical_pos)
+				if d < best_dist:
+					best_dist = d
+					best = shard
+		if best != null:
+			best.request_telegraph_attack(knight.logical_pos)
+
+
+func _on_shard_shattered(
+	_enemy: ShardEnemy,
+	enemy_type: String,
+	screen_pos: Vector2,
+	score_value: int,
+	killed_by_parry: bool
+) -> void:
+	var awarded: int = score_value
+	if rhythm_judge != null:
+		awarded = rhythm_judge.register_enemy_defeated(enemy_type, score_value)
+	if knight != null and knight.combat_sfx != null:
+		knight.combat_sfx.play_shatter()
+	trigger_hitstop(0.018)
+	add_camera_shake(0.34)
+	if combat_vfx != null:
+		combat_vfx.spawn_impact_star(screen_pos + Vector2(0.0, -28.0), RhythmJudge.COLOR_PERFECT, 32.0, false)
+	if beat_guide_overlay != null:
+		var tag: String = "PARRY SHATTER +%d" % awarded if killed_by_parry else "SHATTER +%d" % awarded
+		beat_guide_overlay.spawn_judgment_popup(screen_pos, RhythmJudge.GRADE_PERFECT, "ON", 0.0, tag)
+
+
+func _on_shard_lunge_resolved(_enemy: ShardEnemy, outcome: String) -> void:
+	if beat_guide_overlay == null or knight == null:
+		return
+	if outcome == "DODGED":
+		beat_guide_overlay.spawn_judgment_popup(knight.position, RhythmJudge.GRADE_PERFECT, "ON", 0.0, "DODGE!")
+	elif outcome == "HIT":
+		add_camera_shake(0.26)
+		beat_guide_overlay.spawn_judgment_popup(knight.position, RhythmJudge.GRADE_OFF_BEAT, "ON", 0.0, "-%d HP" % ShardEnemy.LUNGE_DAMAGE)
 
 
 func _color_for_section(section_type: String) -> Color:
