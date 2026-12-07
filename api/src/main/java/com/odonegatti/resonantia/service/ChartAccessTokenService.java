@@ -2,6 +2,7 @@ package com.odonegatti.resonantia.service;
 
 import com.odonegatti.resonantia.config.ModerationProperties;
 import com.odonegatti.resonantia.validation.Sha256Validator;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import javax.crypto.Mac;
@@ -21,6 +22,7 @@ public class ChartAccessTokenService {
     private final long ttlSeconds;
     private final Clock clock;
 
+    @Autowired
     public ChartAccessTokenService(ModerationProperties properties) {
         this(properties, Clock.systemUTC());
     }
