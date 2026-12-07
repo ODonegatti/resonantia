@@ -58,6 +58,15 @@ public class AudioStorageService {
     ) {
     }
 
+    public record StoredUpload(
+            String sha256,
+            AudioFormat format,
+            long sizeBytes,
+            String originalFilename,
+            String relativeStoragePath
+    ) {
+    }
+
     @PostConstruct
     void sweepStaleTempFilesOnStartup() {
         int removed = cleanupStaleTempFiles(DEFAULT_STALE_TEMP_AGE);
@@ -118,50 +127,142 @@ public class AudioStorageService {
         try {
             Files.createDirectories(tempDir);
             Files.createDirectories(targetPath.getParent());
-
-            MessageDigest digest = newSha256Digest();
-            byte[] buffer = new byte[STREAM_BUFFER_SIZE];
-            long writtenBytes = 0;
-
-            try (InputStream in = file.getInputStream();
-                 OutputStream out = Files.newOutputStream(
-                         tempFile,
-                         StandardOpenOption.CREATE_NEW,
-                         StandardOpenOption.WRITE
-                 )) {
-                int read;
-                while ((read = in.read(buffer)) != -1) {
-                    writtenBytes += read;
-                    uploadValidator.validateByteCount(writtenBytes);
-                    digest.update(buffer, 0, read);
-                    out.write(buffer, 0, read);
-                }
-                out.flush();
-            }
-
-            String actualSha256 = HexFormat.of().formatHex(digest.digest());
-            if (!sha256.equals(actualSha256)) {
-                throw new AudioStorageException(
-                        "Uploaded audio stream changed during storage write (SHA-256 mismatch)"
-                );
-            }
-
-            try {
-                Files.move(tempFile, targetPath, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-            } catch (AtomicMoveNotSupportedException ex) {
-                log.debug("ATOMIC_MOVE not supported on filesystem {}; falling back to REPLACE_EXISTING", storageRoot);
-                Files.move(tempFile, targetPath, StandardCopyOption.REPLACE_EXISTING);
-            }
-
+            writeVerifiedTempFile(file, inspected.sha256(), tempFile);
+            moveAtomicallyIfAbsent(tempFile, targetPath);
             return relativePosixPath;
         } catch (IOException ex) {
             throw new AudioStorageException("Failed to persist uploaded audio atomically", ex);
         } finally {
-            try {
-                Files.deleteIfExists(tempFile);
-            } catch (IOException cleanupEx) {
-                log.warn("Failed to remove temporary upload file {}: {}", tempFile, cleanupEx.getMessage());
+            deleteTempQuietly(tempFile);
+        }
+    }
+
+    /**
+     * Passagem 2 + CDR: grava upload bruto em arquivo temporário, aplica reconstrução CDR (`ffprobe` + `ffmpeg`),
+     * descarta o bruto imediatamente e promove o arquivo sanitizado para `<cleanSha2>/<cleanSha256>.<ext>`.
+     */
+    public StoredUpload storeSanitizedAtomically(
+            MultipartFile file,
+            InspectedUpload inspected,
+            AudioSanitizer sanitizer
+    ) {
+        if (sanitizer == null) {
+            String path = storeAtomically(file, inspected);
+            return new StoredUpload(
+                    inspected.sha256(),
+                    inspected.format(),
+                    inspected.sizeBytes(),
+                    inspected.originalFilename(),
+                    path
+            );
+        }
+
+        String rawSha256 = Sha256Validator.normalizeAndValidate(inspected.sha256());
+        Path tempDir = resolveConfinedPath(TEMP_DIR_NAME);
+        UUID opId = UUID.randomUUID();
+        Path rawTempFile = tempDir.resolve("raw-" + opId + "." + inspected.format().extension() + ".tmp");
+        Path cleanTempFile = tempDir.resolve("cdr-" + opId + "." + inspected.format().extension() + ".tmp");
+
+        try {
+            Files.createDirectories(tempDir);
+            writeVerifiedTempFile(file, rawSha256, rawTempFile);
+
+            sanitizer.sanitize(
+                    rawTempFile,
+                    cleanTempFile,
+                    inspected.format(),
+                    uploadValidator.getMaxUploadSizeBytes()
+            );
+            deleteTempQuietly(rawTempFile);
+
+            VerifiedFileDigest cleanDigest = hashCleanTempFile(cleanTempFile);
+            String cleanRelativePath = buildCanonicalRelativePath(cleanDigest.sha256(), inspected.format());
+            Path targetPath = resolveConfinedPath(cleanRelativePath);
+            Files.createDirectories(targetPath.getParent());
+            moveAtomicallyIfAbsent(cleanTempFile, targetPath);
+
+            return new StoredUpload(
+                    cleanDigest.sha256(),
+                    inspected.format(),
+                    cleanDigest.sizeBytes(),
+                    inspected.originalFilename(),
+                    cleanRelativePath
+            );
+        } catch (IOException ex) {
+            throw new AudioStorageException("Failed to sanitize and store uploaded audio atomically", ex);
+        } finally {
+            deleteTempQuietly(rawTempFile);
+            deleteTempQuietly(cleanTempFile);
+        }
+    }
+
+    private record VerifiedFileDigest(String sha256, long sizeBytes) {
+    }
+
+    private void writeVerifiedTempFile(MultipartFile file, String expectedSha256, Path tempFile) throws IOException {
+        String normalizedExpected = Sha256Validator.normalizeAndValidate(expectedSha256);
+        MessageDigest digest = newSha256Digest();
+        byte[] buffer = new byte[STREAM_BUFFER_SIZE];
+        long writtenBytes = 0;
+
+        try (InputStream in = file.getInputStream();
+             OutputStream out = Files.newOutputStream(
+                     tempFile,
+                     StandardOpenOption.CREATE_NEW,
+                     StandardOpenOption.WRITE
+             )) {
+            int read;
+            while ((read = in.read(buffer)) != -1) {
+                writtenBytes += read;
+                uploadValidator.validateByteCount(writtenBytes);
+                digest.update(buffer, 0, read);
+                out.write(buffer, 0, read);
             }
+            out.flush();
+        }
+
+        String actualSha256 = HexFormat.of().formatHex(digest.digest());
+        if (!normalizedExpected.equals(actualSha256)) {
+            throw new AudioStorageException(
+                    "Uploaded audio stream changed during storage write (SHA-256 mismatch)"
+            );
+        }
+    }
+
+    private VerifiedFileDigest hashCleanTempFile(Path cleanTempFile) throws IOException {
+        MessageDigest digest = newSha256Digest();
+        byte[] buffer = new byte[STREAM_BUFFER_SIZE];
+        long sizeBytes = 0L;
+        try (InputStream in = Files.newInputStream(cleanTempFile)) {
+            int read;
+            while ((read = in.read(buffer)) != -1) {
+                sizeBytes += read;
+                uploadValidator.validateByteCount(sizeBytes);
+                digest.update(buffer, 0, read);
+            }
+        }
+        uploadValidator.validateByteCount(sizeBytes);
+        return new VerifiedFileDigest(HexFormat.of().formatHex(digest.digest()), sizeBytes);
+    }
+
+    private void moveAtomicallyIfAbsent(Path tempFile, Path targetPath) throws IOException {
+        if (Files.isRegularFile(targetPath)) {
+            Files.deleteIfExists(tempFile);
+            return;
+        }
+        try {
+            Files.move(tempFile, targetPath, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+        } catch (AtomicMoveNotSupportedException ex) {
+            log.debug("ATOMIC_MOVE not supported on filesystem {}; falling back to REPLACE_EXISTING", storageRoot);
+            Files.move(tempFile, targetPath, StandardCopyOption.REPLACE_EXISTING);
+        }
+    }
+
+    private void deleteTempQuietly(Path tempFile) {
+        try {
+            Files.deleteIfExists(tempFile);
+        } catch (IOException cleanupEx) {
+            log.warn("Failed to remove temporary upload file {}: {}", tempFile, cleanupEx.getMessage());
         }
     }
 

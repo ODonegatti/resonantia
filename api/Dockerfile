@@ -17,7 +17,8 @@ RUN ./mvnw -B clean package -DskipTests \
 FROM eclipse-temurin:21-jre-alpine AS runtime
 WORKDIR /app
 
-RUN addgroup -g 10001 resonantia \
+RUN apk add --no-cache ffmpeg \
+    && addgroup -g 10001 resonantia \
     && adduser -D -u 10001 -G resonantia -s /sbin/nologin resonantia \
     && mkdir -p /data/uploads \
     && chown -R resonantia:resonantia /data/uploads \

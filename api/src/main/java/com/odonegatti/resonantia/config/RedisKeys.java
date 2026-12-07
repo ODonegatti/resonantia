@@ -43,4 +43,8 @@ public final class RedisKeys {
     public static String pendingChartKey(String sha256) {
         return "resonantia:pending-chart:" + sha256.trim().toLowerCase(Locale.ROOT);
     }
+
+    public static String cdrAliasKey(String rawSha256) {
+        return "resonantia:cdr:alias:" + rawSha256.trim().toLowerCase(Locale.ROOT);
+    }
 }

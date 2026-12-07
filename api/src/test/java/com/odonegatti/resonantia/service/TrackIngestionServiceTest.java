@@ -271,4 +271,58 @@ class TrackIngestionServiceTest {
         assertThat(adminRes.response().moderationStatus()).isEqualTo(ModerationStatus.APPROVED.name());
         assertThat(adminRes.response().chartAccessToken()).isNull();
     }
+
+    @Test
+    void shouldUseSanitizedSha256RecordCdrAliasAndResolveSubsequentUploadsViaFastPath() {
+        BlockedTrackRepository blockedRepo = mock(BlockedTrackRepository.class);
+        AudioSanitizer sanitizer = mock(AudioSanitizer.class);
+        ModerationProperties modProps = new ModerationProperties(true, true, 50, "unit-secret", 3600L);
+        ChartAccessTokenService tokenService = new ChartAccessTokenService(modProps);
+        TrackIngestionService cdrService = new TrackIngestionService(
+                audioStorageService,
+                new AudioUploadValidator(20L * 1024L * 1024L),
+                trackRepository,
+                analysisJobRepository,
+                beatmapRepository,
+                redisStreamPublisher,
+                transactionTemplate,
+                blockedRepo,
+                modProps,
+                tokenService,
+                sanitizer
+        );
+
+        String cleanSha = "f".repeat(64);
+        String cleanPath = "ff/" + cleanSha + ".wav";
+        UUID jobId = UUID.randomUUID();
+        AnalysisJobEntity queuedJob = new AnalysisJobEntity(
+                jobId, cleanSha, AnalysisJobStatus.QUEUED, 0, null, null, null, null, null, NOW, null, null
+        );
+
+        when(redisStreamPublisher.resolveCdrAlias(SHA)).thenReturn(Optional.empty(), Optional.of(cleanSha));
+        when(redisStreamPublisher.hasCachedChart(SHA)).thenReturn(false);
+        when(redisStreamPublisher.hasCachedChart(cleanSha)).thenReturn(false, true);
+        when(beatmapRepository.findChartJsonByTrackSha256(SHA)).thenReturn(Optional.empty());
+        when(analysisJobRepository.findActiveByTrackSha256(SHA)).thenReturn(Optional.empty());
+        when(audioStorageService.storeSanitizedAtomically(wavFile, inspected, sanitizer))
+                .thenReturn(new AudioStorageService.StoredUpload(cleanSha, AudioFormat.WAV, 128L, "cathedral.wav", cleanPath));
+        when(beatmapRepository.findChartJsonByTrackSha256(cleanSha)).thenReturn(Optional.empty());
+        when(analysisJobRepository.findActiveByTrackSha256(cleanSha)).thenReturn(Optional.empty());
+        when(transactionTemplate.execute(any())).thenReturn(queuedJob);
+        when(redisStreamPublisher.publishTrackAnalysisJob(jobId, cleanSha, cleanPath, "Cathedral", "ODonegatti", true))
+                .thenReturn("99-0");
+
+        TrackIngestionService.IngestResult first = cdrService.ingest(
+                wavFile, "Cathedral", "ODonegatti", true, TrackSourceType.ADMIN_UPLOAD, null
+        );
+        assertThat(first.response().trackSha256()).isEqualTo(cleanSha);
+        verify(redisStreamPublisher).recordCdrAlias(SHA, cleanSha);
+
+        TrackIngestionService.IngestResult second = cdrService.ingest(
+                wavFile, "Cathedral", "ODonegatti", true, TrackSourceType.ADMIN_UPLOAD, null
+        );
+        assertThat(second.readyImmediately()).isTrue();
+        assertThat(second.response().cacheHit()).isTrue();
+        assertThat(second.response().trackSha256()).isEqualTo(cleanSha);
+    }
 }

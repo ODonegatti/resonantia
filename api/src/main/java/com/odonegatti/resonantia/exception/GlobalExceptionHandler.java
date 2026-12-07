@@ -230,6 +230,20 @@ public class GlobalExceptionHandler {
         return problem;
     }
 
+    @ExceptionHandler(AudioSanitizationException.class)
+    public ProblemDetail handleAudioSanitization(AudioSanitizationException ex) {
+        ProblemDetail problem = createProblem(
+                ex.getStatus(),
+                "https://resonantia.dev/errors/audio-sanitization",
+                "Audio Sanitization Failed",
+                ex.getMessage()
+        );
+        if (ex.getErrorCode() != null && !ex.getErrorCode().isBlank()) {
+            problem.setProperty("errorCode", ex.getErrorCode());
+        }
+        return problem;
+    }
+
     @ExceptionHandler(QueuePublishException.class)
     public ProblemDetail handleQueueUnavailable(QueuePublishException ex) {
         log.error("Failed to enqueue audio analysis job", ex);

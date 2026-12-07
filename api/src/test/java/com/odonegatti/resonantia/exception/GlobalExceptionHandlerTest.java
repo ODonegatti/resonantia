@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -103,6 +104,15 @@ class GlobalExceptionHandlerTest {
                 .andExpect(content().string(""));
     }
 
+    @Test
+    void shouldReturn422ProblemDetailWithErrorCodeForAudioSanitizationFailure() throws Exception {
+        mockMvc.perform(get("/test-errors/cdr-rejected"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.title").value("Audio Sanitization Failed"))
+                .andExpect(jsonPath("$.errorCode").value("FORBIDDEN_VIDEO_STREAM"));
+    }
+
     @RestController
     @RequestMapping("/test-errors")
     static class ErrorProbeController {
@@ -150,6 +160,15 @@ class GlobalExceptionHandlerTest {
         @GetMapping("/sse-broken")
         void sseBroken() throws AsyncRequestNotUsableException {
             throw new AsyncRequestNotUsableException("Client disconnected");
+        }
+
+        @GetMapping("/cdr-rejected")
+        void cdrRejected() {
+            throw new AudioSanitizationException(
+                    HttpStatus.UNPROCESSABLE_ENTITY,
+                    "FORBIDDEN_VIDEO_STREAM",
+                    "Embedded video stream rejected"
+            );
         }
 
         @PostMapping("/validate")

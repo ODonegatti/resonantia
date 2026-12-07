@@ -91,3 +91,12 @@ resonantia:
     max-pending-tracks: ${MODERATION_MAX_PENDING_TRACKS:50}
     chart-access-secret: ${CHART_ACCESS_SECRET:}
     chart-access-ttl-seconds: ${CHART_ACCESS_TTL_SEC:7200}
+  cdr:
+    enabled: ${CDR_ENABLED:true}
+    ffprobe-binary: ${CDR_FFPROBE_BIN:ffprobe}
+    ffmpeg-binary: ${CDR_FFMPEG_BIN:ffmpeg}
+    probe-timeout-seconds: ${CDR_PROBE_TIMEOUT_SEC:15}
+    encode-timeout-seconds: ${CDR_ENCODE_TIMEOUT_SEC:90}
+    max-duration-seconds: ${CDR_MAX_DURATION_SEC:600}
+    max-sample-rate-hz: ${CDR_MAX_SAMPLE_RATE_HZ:192000}
+    max-channels: ${CDR_MAX_CHANNELS:8}

@@ -45,6 +45,7 @@ public class TrackIngestionService {
     private final BlockedTrackRepository blockedTrackRepository;
     private final ModerationProperties moderationProperties;
     private final ChartAccessTokenService chartAccessTokenService;
+    private final AudioSanitizer audioSanitizer;
 
     @Autowired
     public TrackIngestionService(
@@ -57,7 +58,8 @@ public class TrackIngestionService {
             TransactionTemplate transactionTemplate,
             ObjectProvider<BlockedTrackRepository> blockedTrackRepositoryProvider,
             ObjectProvider<ModerationProperties> moderationPropertiesProvider,
-            ObjectProvider<ChartAccessTokenService> chartAccessTokenServiceProvider
+            ObjectProvider<ChartAccessTokenService> chartAccessTokenServiceProvider,
+            ObjectProvider<AudioSanitizer> audioSanitizerProvider
     ) {
         this(
                 audioStorageService,
@@ -71,7 +73,8 @@ public class TrackIngestionService {
                 moderationPropertiesProvider != null && moderationPropertiesProvider.getIfAvailable() != null
                         ? moderationPropertiesProvider.getIfAvailable()
                         : DEFAULT_UNIT_TEST_MODERATION,
-                chartAccessTokenServiceProvider != null ? chartAccessTokenServiceProvider.getIfAvailable() : null
+                chartAccessTokenServiceProvider != null ? chartAccessTokenServiceProvider.getIfAvailable() : null,
+                audioSanitizerProvider != null ? audioSanitizerProvider.getIfAvailable() : null
         );
     }
 
@@ -94,6 +97,7 @@ public class TrackIngestionService {
                 transactionTemplate,
                 null,
                 DEFAULT_UNIT_TEST_MODERATION,
+                null,
                 null
         );
     }
@@ -110,6 +114,34 @@ public class TrackIngestionService {
             ModerationProperties moderationProperties,
             ChartAccessTokenService chartAccessTokenService
     ) {
+        this(
+                audioStorageService,
+                uploadValidator,
+                trackRepository,
+                analysisJobRepository,
+                beatmapRepository,
+                redisStreamPublisher,
+                transactionTemplate,
+                blockedTrackRepository,
+                moderationProperties,
+                chartAccessTokenService,
+                null
+        );
+    }
+
+    TrackIngestionService(
+            AudioStorageService audioStorageService,
+            AudioUploadValidator uploadValidator,
+            TrackRepository trackRepository,
+            AnalysisJobRepository analysisJobRepository,
+            BeatmapRepository beatmapRepository,
+            RedisStreamPublisher redisStreamPublisher,
+            TransactionTemplate transactionTemplate,
+            BlockedTrackRepository blockedTrackRepository,
+            ModerationProperties moderationProperties,
+            ChartAccessTokenService chartAccessTokenService,
+            AudioSanitizer audioSanitizer
+    ) {
         this.audioStorageService = audioStorageService;
         this.uploadValidator = uploadValidator;
         this.trackRepository = trackRepository;
@@ -120,6 +152,7 @@ public class TrackIngestionService {
         this.blockedTrackRepository = blockedTrackRepository;
         this.moderationProperties = moderationProperties != null ? moderationProperties : DEFAULT_UNIT_TEST_MODERATION;
         this.chartAccessTokenService = chartAccessTokenService;
+        this.audioSanitizer = audioSanitizer;
     }
 
     public record IngestResult(TrackUploadResponse response, boolean readyImmediately) {
@@ -146,7 +179,151 @@ public class TrackIngestionService {
         }
 
         AudioStorageService.InspectedUpload inspected = audioStorageService.inspectAndHash(file);
-        String sha256 = inspected.sha256();
+        String rawSha256 = inspected.sha256();
+        assertNotBlocked(rawSha256);
+
+        String lookupSha = resolveLookupSha256(rawSha256);
+        if (!lookupSha.equals(rawSha256)) {
+            assertNotBlocked(lookupSha);
+        }
+
+        String title = uploadValidator.sanitizeTitle(rawTitle, inspected.originalFilename());
+        String artist = uploadValidator.sanitizeArtist(rawArtist);
+
+        Optional<IngestResult> fastPath = tryFastPathReuse(lookupSha, title, artist, isAdmin);
+        if (fastPath.isPresent()) {
+            return fastPath.get();
+        }
+
+        boolean needsApproval = !isAdmin && moderationProperties.requireApproval();
+        ModerationStatus targetStatus = needsApproval ? ModerationStatus.PENDING_REVIEW : ModerationStatus.APPROVED;
+        TrackSourceType resolvedSource = explicitSourceType != null
+                ? explicitSourceType
+                : (isAdmin ? TrackSourceType.ADMIN_UPLOAD : TrackSourceType.COMMUNITY_UPLOAD);
+
+        if (targetStatus == ModerationStatus.PENDING_REVIEW
+                && trackRepository.countPendingReview() >= moderationProperties.maxPendingTracks()) {
+            throw new TrackModerationException(
+                    HttpStatus.SERVICE_UNAVAILABLE,
+                    "MODERATION_QUEUE_FULL",
+                    "Fila de revisão da curadoria cheia no momento. Tente novamente mais tarde."
+            );
+        }
+
+        // Caminho novo / reprocessamento pós-FAILED:
+        // 1. Gravação atômica com sanitização CDR obrigatória ANTES do banco e do stream
+        String sha256;
+        long storedSizeBytes;
+        String relativePath;
+        if (audioSanitizer == null) {
+            sha256 = rawSha256;
+            storedSizeBytes = inspected.sizeBytes();
+            relativePath = audioStorageService.storeAtomically(file, inspected);
+        } else {
+            AudioStorageService.StoredUpload stored = audioStorageService.storeSanitizedAtomically(
+                    file, inspected, audioSanitizer
+            );
+            sha256 = stored.sha256();
+            storedSizeBytes = stored.sizeBytes();
+            relativePath = stored.relativeStoragePath();
+            if (!sha256.equals(rawSha256)) {
+                if (blockedTrackRepository != null && blockedTrackRepository.isSha256Blocked(sha256)) {
+                    if (trackRepository.findBySha256(sha256).isEmpty()) {
+                        audioStorageService.deleteConfinedIfExists(relativePath);
+                    }
+                    throw new TrackModerationException(
+                            HttpStatus.FORBIDDEN,
+                            "TRACK_BLOCKED",
+                            "Este áudio foi bloqueado pela curadoria e não pode ser enviado."
+                    );
+                }
+                Optional<IngestResult> postCdrReuse = tryFastPathReuse(sha256, title, artist, isAdmin);
+                if (postCdrReuse.isPresent()) {
+                    redisStreamPublisher.recordCdrAlias(rawSha256, sha256);
+                    return postCdrReuse.get();
+                }
+            }
+        }
+
+        // 2. Commit explícito no PostgreSQL ANTES do XADD (evita worker ler job antes do commit)
+        AnalysisJobEntity createdJob;
+        try {
+            Instant reviewedAt = (targetStatus == ModerationStatus.APPROVED && isAdmin) ? Instant.now() : null;
+            createdJob = transactionTemplate.execute(status -> {
+                TrackEntity track = new TrackEntity(
+                        sha256,
+                        title,
+                        artist,
+                        inspected.originalFilename(),
+                        inspected.format().contentType(),
+                        storedSizeBytes,
+                        null,
+                        null,
+                        relativePath,
+                        null,
+                        targetStatus,
+                        resolvedSource,
+                        sourceUrl,
+                        reviewedAt,
+                        null
+                );
+                trackRepository.insertIfAbsent(track);
+                return analysisJobRepository.insertQueued(UUID.randomUUID(), sha256);
+            });
+        } catch (DuplicateKeyException raceEx) {
+            redisStreamPublisher.recordCdrAlias(rawSha256, sha256);
+            return resolveConcurrentUploadRace(sha256, title, artist, isAdmin, raceEx);
+        }
+
+        if (createdJob == null) {
+            throw new IllegalStateException("Transaction failed to create queued analysis job for " + sha256);
+        }
+
+        // 3. Publicação pós-commit no Redis Stream com ação compensatória em falha
+        boolean cacheChartInPublicRedis = targetStatus == ModerationStatus.APPROVED;
+        try {
+            String streamMessageId = redisStreamPublisher.publishTrackAnalysisJob(
+                    createdJob.id(),
+                    sha256,
+                    relativePath,
+                    title,
+                    artist,
+                    cacheChartInPublicRedis
+            );
+            try {
+                analysisJobRepository.updateStreamMessageId(createdJob.id(), streamMessageId);
+            } catch (Exception ex) {
+                log.warn("Best-effort stream_message_id update failed for job {}: {}", createdJob.id(), ex.getMessage());
+            }
+        } catch (RuntimeException publishEx) {
+            compensateFailedQueuePublish(createdJob.id(), publishEx);
+            if (publishEx instanceof QueuePublishException qpe) {
+                throw qpe;
+            }
+            throw new QueuePublishException("Failed to enqueue job " + createdJob.id(), publishEx);
+        }
+
+        redisStreamPublisher.recordCdrAlias(rawSha256, sha256);
+        String token = (targetStatus == ModerationStatus.PENDING_REVIEW) ? issueSessionChartToken(sha256) : null;
+        return new IngestResult(
+                new TrackUploadResponse(
+                        sha256,
+                        createdJob.id(),
+                        AnalysisJobStatus.QUEUED.name(),
+                        false,
+                        false,
+                        title,
+                        artist,
+                        streamUrl(createdJob.id()),
+                        chartUrl(sha256),
+                        targetStatus.name(),
+                        token
+                ),
+                false
+        );
+    }
+
+    private void assertNotBlocked(String sha256) {
         if (blockedTrackRepository != null && blockedTrackRepository.isSha256Blocked(sha256)) {
             throw new TrackModerationException(
                     HttpStatus.FORBIDDEN,
@@ -154,13 +331,23 @@ public class TrackIngestionService {
                     "Este áudio foi bloqueado pela curadoria e não pode ser enviado."
             );
         }
+    }
 
-        String title = uploadValidator.sanitizeTitle(rawTitle, inspected.originalFilename());
-        String artist = uploadValidator.sanitizeArtist(rawArtist);
+    private String resolveLookupSha256(String rawSha256) {
+        return redisStreamPublisher.resolveCdrAlias(rawSha256)
+                .filter(mapped -> !mapped.isBlank())
+                .orElse(rawSha256);
+    }
 
+    private Optional<IngestResult> tryFastPathReuse(
+            String sha256,
+            String title,
+            String artist,
+            boolean isAdmin
+    ) {
         // Fast-path 1: Redis cache hit — exclusivo para faixas APPROVED no Setlist
         if (redisStreamPublisher.hasCachedChart(sha256)) {
-            return new IngestResult(
+            return Optional.of(new IngestResult(
                     new TrackUploadResponse(
                             sha256,
                             null,
@@ -175,7 +362,7 @@ public class TrackIngestionService {
                             null
                     ),
                     true
-            );
+            ));
         }
 
         // Fast-path 2: Beatmap já pronto no PostgreSQL
@@ -213,7 +400,7 @@ public class TrackIngestionService {
                     ? issueSessionChartToken(sha256)
                     : null;
 
-            return new IngestResult(
+            return Optional.of(new IngestResult(
                     new TrackUploadResponse(
                             sha256,
                             completedJobId,
@@ -228,108 +415,16 @@ public class TrackIngestionService {
                             token
                     ),
                     true
-            );
+            ));
         }
 
         // Fast-path 3: Job já ativo (QUEUED/PROCESSING) — reaproveita sem duplicar processamento
         Optional<AnalysisJobEntity> activeJob = analysisJobRepository.findActiveByTrackSha256(sha256);
         if (activeJob.isPresent()) {
-            return deduplicatedActiveResult(sha256, activeJob.get(), title, artist, isAdmin);
+            return Optional.of(deduplicatedActiveResult(sha256, activeJob.get(), title, artist, isAdmin));
         }
 
-        boolean needsApproval = !isAdmin && moderationProperties.requireApproval();
-        ModerationStatus targetStatus = needsApproval ? ModerationStatus.PENDING_REVIEW : ModerationStatus.APPROVED;
-        TrackSourceType resolvedSource = explicitSourceType != null
-                ? explicitSourceType
-                : (isAdmin ? TrackSourceType.ADMIN_UPLOAD : TrackSourceType.COMMUNITY_UPLOAD);
-
-        if (targetStatus == ModerationStatus.PENDING_REVIEW
-                && trackRepository.countPendingReview() >= moderationProperties.maxPendingTracks()) {
-            throw new TrackModerationException(
-                    HttpStatus.SERVICE_UNAVAILABLE,
-                    "MODERATION_QUEUE_FULL",
-                    "Fila de revisão da curadoria cheia no momento. Tente novamente mais tarde."
-            );
-        }
-
-        // Caminho novo / reprocessamento pós-FAILED:
-        // 1. Gravação atômica em /data/uploads ANTES do banco e do stream
-        String relativePath = audioStorageService.storeAtomically(file, inspected);
-
-        // 2. Commit explícito no PostgreSQL ANTES do XADD (evita worker ler job antes do commit)
-        AnalysisJobEntity createdJob;
-        try {
-            Instant reviewedAt = (targetStatus == ModerationStatus.APPROVED && isAdmin) ? Instant.now() : null;
-            createdJob = transactionTemplate.execute(status -> {
-                TrackEntity track = new TrackEntity(
-                        sha256,
-                        title,
-                        artist,
-                        inspected.originalFilename(),
-                        inspected.format().contentType(),
-                        inspected.sizeBytes(),
-                        null,
-                        null,
-                        relativePath,
-                        null,
-                        targetStatus,
-                        resolvedSource,
-                        sourceUrl,
-                        reviewedAt,
-                        null
-                );
-                trackRepository.insertIfAbsent(track);
-                return analysisJobRepository.insertQueued(UUID.randomUUID(), sha256);
-            });
-        } catch (DuplicateKeyException raceEx) {
-            return resolveConcurrentUploadRace(sha256, title, artist, isAdmin, raceEx);
-        }
-
-        if (createdJob == null) {
-            throw new IllegalStateException("Transaction failed to create queued analysis job for " + sha256);
-        }
-
-        // 3. Publicação pós-commit no Redis Stream com ação compensatória em falha
-        boolean cacheChartInPublicRedis = targetStatus == ModerationStatus.APPROVED;
-        try {
-            String streamMessageId = redisStreamPublisher.publishTrackAnalysisJob(
-                    createdJob.id(),
-                    sha256,
-                    relativePath,
-                    title,
-                    artist,
-                    cacheChartInPublicRedis
-            );
-            try {
-                analysisJobRepository.updateStreamMessageId(createdJob.id(), streamMessageId);
-            } catch (Exception ex) {
-                log.warn("Best-effort stream_message_id update failed for job {}: {}", createdJob.id(), ex.getMessage());
-            }
-        } catch (RuntimeException publishEx) {
-            compensateFailedQueuePublish(createdJob.id(), publishEx);
-            if (publishEx instanceof QueuePublishException qpe) {
-                throw qpe;
-            }
-            throw new QueuePublishException("Failed to enqueue job " + createdJob.id(), publishEx);
-        }
-
-        String token = (targetStatus == ModerationStatus.PENDING_REVIEW) ? issueSessionChartToken(sha256) : null;
-        return new IngestResult(
-                new TrackUploadResponse(
-                        sha256,
-                        createdJob.id(),
-                        AnalysisJobStatus.QUEUED.name(),
-                        false,
-                        false,
-                        title,
-                        artist,
-                        streamUrl(createdJob.id()),
-                        chartUrl(sha256),
-                        targetStatus.name(),
-                        token
-                ),
-                false
-        );
+        return Optional.empty();
     }
 
     private IngestResult resolveConcurrentUploadRace(

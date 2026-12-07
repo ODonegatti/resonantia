@@ -124,6 +124,39 @@ class AudioStorageServiceTest {
         assertThat(fresh).exists();
     }
 
+    @Test
+    void shouldSanitizeRawTempFileAndPromoteReconstructedBytesUnderCleanSha256() throws Exception {
+        byte[] rawBytes = new byte[]{'I', 'D', '3', 0x03, 0x00, 0x01, 0x02, 0x03};
+        byte[] cleanBytes = new byte[]{(byte) 0xFF, (byte) 0xFB, (byte) 0x90, 0x00, 0x44, 0x55};
+        MockMultipartFile file = new MockMultipartFile("file", "dirty.mp3", "audio/mpeg", rawBytes);
+        AudioStorageService.InspectedUpload inspected = storageService.inspectAndHash(file);
+
+        AudioSanitizer stubSanitizer = (rawIn, cleanOut, fmt, maxBytes) -> {
+            try {
+                assertThat(Files.readAllBytes(rawIn)).isEqualTo(rawBytes);
+                assertThat(fmt).isEqualTo(AudioFormat.MP3);
+                Files.write(cleanOut, cleanBytes);
+                return new AudioSanitizer.SanitizedAudio(AudioFormat.MP3, 12.0, 44_100, 2, cleanBytes.length);
+            } catch (Exception ex) {
+                throw new RuntimeException(ex);
+            }
+        };
+
+        AudioStorageService.StoredUpload stored = storageService.storeSanitizedAtomically(file, inspected, stubSanitizer);
+        String expectedCleanSha = sha256(cleanBytes);
+
+        assertThat(stored.sha256()).isEqualTo(expectedCleanSha);
+        assertThat(stored.sha256()).isNotEqualTo(inspected.sha256());
+        assertThat(stored.sizeBytes()).isEqualTo(cleanBytes.length);
+        assertThat(stored.relativeStoragePath()).isEqualTo(expectedCleanSha.substring(0, 2) + "/" + expectedCleanSha + ".mp3");
+        assertThat(Files.readAllBytes(tempStorageDir.resolve(stored.relativeStoragePath()))).isEqualTo(cleanBytes);
+
+        Path tmpDir = tempStorageDir.resolve(".tmp");
+        try (var tmpEntries = Files.list(tmpDir)) {
+            assertThat(tmpEntries.toList()).isEmpty();
+        }
+    }
+
     private static String sha256(byte[] data) throws Exception {
         return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(data));
     }
