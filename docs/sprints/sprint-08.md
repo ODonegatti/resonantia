@@ -29,7 +29,7 @@
   - *Critérios:* Criar `.github/workflows/deploy-pages.yml` com cache de Godot `4.7.2-stable` + templates Web, gate de testes headless (`test_spike_arena.gd` + `run_all_tests.gd`), `--export-release "Web"`, `node --test web/tests/*.test.mjs`, sanitização do artefato estático (excluindo `/tests/`, `Dockerfile`, `nginx.conf` e incluindo `.nojekyll`) e publicação via `actions/deploy-pages`; adicionar `web/assets/og-preview.jpg` + tags OpenGraph/Twitter em `web/index.html`; validar localmente a aplicação servida sob subpath `/resonantia/` sem API.
   - *Estimativa:* 2h 00m
 
-- [ ] **Card #3:** `[Docs/README] #03 - Capturas Oficiais da Arena & README.md Sênior Completo`
+- [x] **Card #3:** `[Docs/README] #03 - Capturas Oficiais da Arena & README.md Sênior Completo` — **[CONCLUÍDO]**
   - *Critérios:* Gerar 4 screenshots reais em `docs/design-refs/screenshots/` (`01-arena-cathedral.png`, `02-setlist-catalog.png`, `03-upload-sse-flow.png`, `04-benchmarks-panel.png`); reescrever `README.md` com link do site 24/7, diagrama Mermaid (Modo Estático vs Full-Stack Docker `--scale worker=4`), tabelas exatas de PyTorch e k6 extraídas de `benchmarks.v1.json`, guia de execução local, suítes das 7 camadas e links legais (`THIRD-PARTY-NOTICES.md`, `CREDITS.md`, `docs/legal/`).
   - *Estimativa:* 2h 00m
 
