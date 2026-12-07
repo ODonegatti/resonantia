@@ -19,7 +19,9 @@ from resonantia_worker.tiktok_extractor import (
     build_safe_filename,
     create_extractor_handler,
     extract_tiktok_audio,
+    probe_tiktok_metadata,
     sanitize_mp3_cdr,
+    select_target_bitrate_kbps,
     validate_tiktok_url,
 )
 
@@ -254,3 +256,60 @@ def test_real_ffmpeg_cdr_strips_id3_and_blocks_adversarial_polyglot_containers(t
     fake_html.write_bytes(b"<!doctype html><script>alert(1)</script>")
     with pytest.raises(TikTokExtractionError):
         sanitize_mp3_cdr(fake_html, tmp_path / "should_not_exist2.mp3")
+
+
+def test_long_tiktok_precheck_bestaudio_and_adaptive_bitrate() -> None:
+    assert select_target_bitrate_kbps(None) == 256
+    assert select_target_bitrate_kbps(180.0) == 256
+    assert select_target_bitrate_kbps(360.0) == 256
+    assert select_target_bitrate_kbps(361.0) == 192
+    assert select_target_bitrate_kbps(595.0) == 192
+
+    download_called = False
+
+    def probe_too_long(cmd: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+        assert "--dump-single-json" in cmd
+        return subprocess.CompletedProcess(cmd, 0, stdout=json.dumps({"id": "99", "duration": 640}), stderr="")
+
+    def fail_if_downloaded(cmd: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+        nonlocal download_called
+        download_called = True
+        return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+
+    with pytest.raises(TikTokExtractionError) as exc:
+        extract_tiktok_audio(
+            "https://www.tiktok.com/@mixtape/video/7345678909",
+            max_duration_sec=600,
+            runner=fail_if_downloaded,
+            probe_runner=probe_too_long,
+        )
+    assert exc.value.error_code == "TIKTOK_DURATION_EXCEEDED"
+    assert download_called is False
+
+    seen_cmd: list[str] = []
+
+    def probe_long_allowed(cmd: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+        return subprocess.CompletedProcess(
+            cmd,
+            0,
+            stdout=json.dumps({"id": "77", "duration": 480.0, "track": "Long Set"}),
+            stderr="",
+        )
+
+    def fake_long_download(cmd: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+        seen_cmd.extend(cmd)
+        tmp_dir = Path(cmd[cmd.index("-o") + 1]).parent
+        (tmp_dir / "track.mp3").write_bytes(b"ID3\x03\x00long-set-mp3")
+        (tmp_dir / "track.info.json").write_text(json.dumps({"id": "77", "duration": 480.0}), encoding="utf-8")
+        return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+
+    extracted = extract_tiktok_audio(
+        "https://www.tiktok.com/@mixtape/video/7345678977",
+        max_duration_sec=600,
+        runner=fake_long_download,
+        probe_runner=probe_long_allowed,
+    )
+    assert extracted.duration_sec == pytest.approx(480.0)
+    assert "bestaudio[ext=m4a]/bestaudio/best" in seen_cmd
+    assert "192K" in seen_cmd
+    assert "150M" in seen_cmd

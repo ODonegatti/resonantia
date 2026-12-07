@@ -102,7 +102,7 @@ class WorkerConfig:
             worker_id=_parse_str(source, "WORKER_ID", default_worker_id),
             model_path=_parse_str(source, "WORKER_MODEL_PATH", "/app/models/resonantia_tcn_v1.pt"),
             max_retries=_parse_int(source, "WORKER_MAX_RETRIES", 3, min_value=1),
-            claim_min_idle_ms=_parse_int(source, "WORKER_CLAIM_MIN_IDLE_MS", 60_000, min_value=1_000),
+            claim_min_idle_ms=_parse_int(source, "WORKER_CLAIM_MIN_IDLE_MS", 180_000, min_value=1_000),
             chart_cache_ttl_sec=_parse_int(source, "WORKER_CHART_CACHE_TTL_SEC", 86_400, min_value=1),
             log_level=_parse_str(source, "WORKER_LOG_LEVEL", "INFO").upper(),
             torch_num_threads=_parse_int(source, "TORCH_NUM_THREADS", 2, min_value=1),
