@@ -25,7 +25,7 @@
   - *Critérios:* Criar `web/js/benchmarks-core.js` (validação de schema + derivação de view-model com zero `NaN` e formatadores pt-BR) e `web/js/benchmarks-modal.js` (lazy-load de `./assets/benchmarks/benchmarks.v1.json`, 4 KPIs de destaque, 2 abas: **Escalabilidade Back-End · k6** e **Rede Neural Local · PyTorch CPU**, barras SVG/CSS responsivas para `1W/2W/4W`, distribuição de jobs por worker, `200 VUs` dedup, `300 VUs` Redis `ZSET` + `429`, Macro-F1 por dataset e breakdown de latência CPU `1T/2T/4T`); habilitar `#btn-benchmarks` em `web/index.html` integrado ao `activeModalCount` em `web/js/main.js`; cobrir com `web/tests/benchmarks-modal.test.mjs` (`node --test`) e inspeção em Chromium (`1440x900` e `390x844`).
   - *Estimativa:* 2h 30m
 
-- [ ] **Card #2:** `[Deploy/CI] #02 - Pipeline GitHub Pages (Export Godot 4.7.2 CI), Preview OpenGraph & Auditoria Estática em Subpath`
+- [x] **Card #2:** `[Deploy/CI] #02 - Pipeline GitHub Pages (Export Godot 4.7.2 CI), Preview OpenGraph & Auditoria Estática em Subpath` — **[CONCLUÍDO]**
   - *Critérios:* Criar `.github/workflows/deploy-pages.yml` com cache de Godot `4.7.2-stable` + templates Web, gate de testes headless (`test_spike_arena.gd` + `run_all_tests.gd`), `--export-release "Web"`, `node --test web/tests/*.test.mjs`, sanitização do artefato estático (excluindo `/tests/`, `Dockerfile`, `nginx.conf` e incluindo `.nojekyll`) e publicação via `actions/deploy-pages`; adicionar `web/assets/og-preview.jpg` + tags OpenGraph/Twitter em `web/index.html`; validar localmente a aplicação servida sob subpath `/resonantia/` sem API.
   - *Estimativa:* 2h 00m
 

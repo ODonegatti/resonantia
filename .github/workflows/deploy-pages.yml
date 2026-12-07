@@ -1,0 +1,118 @@
+name: Deploy RESONANTIA Web to GitHub Pages
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "web/**"
+      - "game/**"
+      - ".github/workflows/deploy-pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+env:
+  GODOT_VERSION: "4.7.2-stable"
+  GODOT_TEMPLATE_DIR_VERSION: "4.7.2.stable"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Run Web Shell unit tests
+        run: node --test web/tests/*.test.mjs
+
+      - name: Cache Godot 4.7.2 Linux binary & Web export templates
+        id: cache-godot
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/godot-ci
+            ~/.local/share/godot/export_templates/4.7.2.stable
+          key: godot-${{ env.GODOT_VERSION }}-web-templates-v1
+
+      - name: Install Godot 4.7.2 Linux x86_64 and Web templates
+        if: steps.cache-godot.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          mkdir -p ~/.cache/godot-ci ~/.local/share/godot/export_templates/${GODOT_TEMPLATE_DIR_VERSION}
+
+          curl -fsSL -o /tmp/godot-linux.zip \
+            "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_linux.x86_64.zip"
+          unzip -q /tmp/godot-linux.zip -d ~/.cache/godot-ci
+          mv ~/.cache/godot-ci/Godot_v${GODOT_VERSION}_linux.x86_64 ~/.cache/godot-ci/godot
+          chmod +x ~/.cache/godot-ci/godot
+
+          curl -fsSL -o /tmp/godot-templates.tpz \
+            "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_export_templates.tpz"
+          unzip -j -q /tmp/godot-templates.tpz "templates/web_*" "templates/version.txt" \
+            -d ~/.local/share/godot/export_templates/${GODOT_TEMPLATE_DIR_VERSION}
+          rm -f /tmp/godot-linux.zip /tmp/godot-templates.tpz
+
+      - name: Import Godot project resources & run headless tests
+        run: |
+          set -euo pipefail
+          GODOT=~/.cache/godot-ci/godot
+          "$GODOT" --headless --audio-driver Dummy --path game --import --quit
+          "$GODOT" --headless --audio-driver Dummy --path game --script res://tests/test_spike_arena.gd
+          "$GODOT" --headless --audio-driver Dummy --path game --script res://tests/run_all_tests.gd
+
+      - name: Export Godot WebGL2 Single-Thread release build
+        run: |
+          set -euo pipefail
+          GODOT=~/.cache/godot-ci/godot
+          mkdir -p web/game-export
+          "$GODOT" --headless --audio-driver Dummy --path game --export-release "Web" ../web/game-export/resonantia.html
+
+          for f in resonantia.js resonantia.wasm resonantia.pck resonantia.audio.worklet.js resonantia.audio.position.worklet.js; do
+            test -f "web/game-export/$f" || { echo "Missing exported file: $f"; exit 1; }
+          done
+
+          pck_bytes=$(wc -c < web/game-export/resonantia.pck)
+          echo "Exported resonantia.pck size: ${pck_bytes} bytes"
+          test "$pck_bytes" -lt 2097152
+
+      - name: Assemble clean static artifact for GitHub Pages
+        run: |
+          set -euo pipefail
+          rm -rf dist-pages
+          mkdir -p dist-pages
+          cp -R web/. dist-pages/
+          rm -rf dist-pages/tests dist-pages/Dockerfile dist-pages/nginx.conf dist-pages/assets/demos/sources.json
+          rm -f dist-pages/game-export/.gitkeep dist-pages/assets/benchmarks/.gitkeep dist-pages/js/.gitkeep
+          touch dist-pages/.nojekyll
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist-pages
+
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5
