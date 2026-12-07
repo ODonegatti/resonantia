@@ -679,6 +679,18 @@ function registerGlobalCallbacks() {
       });
     }
   };
+
+  window.onResonantiaExitRequested = () => {
+    state.pendingPostRunModal = false;
+    stopExternalClockSyncLoop();
+    audioEngine.stop();
+    state.demoStarted = false;
+    dom.btnPlayDemo.classList.remove("is-active");
+    dom.btnPlayDemoLabel.textContent = "Setlist";
+    updatePlaybackButton(false, false);
+    setEngineHint("Partida encerrada. Escolha outra música no Setlist ou envie uma nova faixa.", "");
+    dom.btnPlayDemo?.focus();
+  };
 }
 
 async function handlePlayDemoClick() {

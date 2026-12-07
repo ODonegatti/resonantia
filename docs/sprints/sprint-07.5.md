@@ -45,7 +45,7 @@
 | `/ml` (PyTorch TCN) | `docker run --rm -v "${PWD}:/repo" -w /repo/ml resonantia-ml-test pytest -v` | **90/90 PASS** (0 falhas, 0 skips) |
 | `/docs/contracts` & `/loadtests` | `pytest -v docs/contracts/test_encounter_chart_contract.py loadtests/tests/test_aggregate_benchmarks.py` | **13/13 PASS** (12 contrato + 1 benchmarks) |
 | `/web` (JS Unit) | `node --test web/tests/*.test.mjs` | **27/27 PASS** (5 suítes, inclui Auth/Moderação Admin e polling TikTok) |
-| `/game` (Godot 4.7 Headless + Web) | `godot_console --headless` (`run_all_tests.gd` + `test_spike_arena.gd`) | **36/36 + 6/6 PASS** (`resonantia.pck`: `1.10 MB` / `1,150,956 bytes`) |
+| `/game` (Godot 4.7 Headless + Web) | `godot_console --headless` (`run_all_tests.gd` + `test_spike_arena.gd`) | **36/36 + 6/6 PASS** (`resonantia.pck`: `1.10 MB` / `1,151,788 bytes`) |
 | Stack Ao Vivo + E2E Browser/Segurança | `docker compose up -d --build --scale worker=4` + Chromium Headless + E2E CDR/Moderação | 9 containers healthy; desktop `1440x900` (`scrollWidth=1440`, `canvasRatio=0.791`) e mobile `390x844` (`scrollWidth=390`), `0` console/network errors; CDR `415`/`422`, quarentena `404` vs `200`, Login Admin `HttpOnly`, Aprovação, Recusa + Blocklist `403` |
 
 ---
