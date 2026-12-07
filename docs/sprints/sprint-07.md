@@ -3,7 +3,7 @@
 > **Meta da Sprint:** Fechar o ciclo **End-to-End completo** do **RESONANTIA** conectando todas as camadas construídas nas Sprints 1–6 (**Web Shell + Godot 4 WebGL2 + Spring Boot 3 API + Redis 7 + PostgreSQL 16 + Pool Horizontal de Workers PyTorch CPU**): evoluir o jogo para o **Modo Faixa Completa** (vitória ao fim da música, barra de progresso musical por seções, ciclo do Boss **Serafim da Rosácea** nos `DROP`s com `+1.500 BOSS SHATTER BONUS` e recuo no `COOLDOWN`), curar e pré-processar **4–5 faixas CC0/Public Domain** com o modelo PyTorch real (`resonantia_tcn_v1.pt`), habilitar no Web Shell o **Seletor de Demos (`PLAY DEMO`)**, o fluxo **`UPLOAD TRACK`** com **SSE em tempo real** e badge **`SHA-256 CACHE HIT`**, a submissão pós-partida (`player_tag` sem login/JWT) com **Leaderboard ao vivo (`Redis ZSET`)** e fallback automático **`STATIC DEMO`**, e executar **provas reais e reproduzíveis de escalabilidade em `/loadtests` com k6** (`1 vs 2 vs 4 workers`, `200` uploads concorrentes em cache hit `< 25 ms p95` e `150–300 VUs` em rankings + validação real de `429`), consolidando todas as métricas reais em `web/assets/benchmarks/benchmarks.v1.json` para a aba `BENCHMARKS` da Sprint 8.  
 > **Orçamento estimado:** 13h 30m (8 cards de 1h15–2h00 · dentro da janela de 12–14h do Blueprint)  
 > **Branch ativa:** `sprint/07-e2e-integration-k6` (criada a partir da `main` pós-PR #7 `52e9ede`)  
-> **Status da Sprint 7:** **CONCLUÍDA (8/8 cards + polimento pós-playtest · 370/370 testes do monorepo + 5/5 rodadas reais k6 aprovadas)** — pronta para revisão da PR `sprint/07-e2e-integration-k6` → `main`.
+> **Status da Sprint 7:** **CONCLUÍDA (8/8 cards + polimento pós-playtest · 372/372 testes do monorepo + 5/5 rodadas reais k6 aprovadas)** — pronta para revisão da PR `sprint/07-e2e-integration-k6` → `main`.
 
 ---
 
@@ -258,7 +258,7 @@ Antes de abrir a PR `sprint/07-e2e-integration-k6` → `main`, todas as verifica
 - **`API ONLINE` (`8/8` containers `(healthy)`):** `GET /api/health` (`200 UP`), `GET /assets/demos/catalog.json` (`200`), `GET /assets/benchmarks/benchmarks.v1.json` (`200`), `HEAD /game-export/resonantia.pck` (`200`, `1.143.436 B`) e `GET /tests/api-client.test.mjs` (**`404`** bloqueado no Nginx).
 - **`STATIC DEMO` (`docker compose stop api`):** `GET /api/health` falha rápido em `2,0 s` (`504`), enquanto `GET /` (`200`) e todos os **5 `.mp3` + 5 `.chart.json` + `benchmarks.v1.json`** permanecem **`200 OK`** (100% jogável offline).
 
-### 4. Conferência Final das 7 Suítes do Monorepo (**370/370** Testes Passando · `0` Skips)
+### 4. Conferência Final das 7 Suítes do Monorepo (**372/372** Testes Passando · `0` Skips)
 
 | Camada / Verificação | Comando Executado | Resultado |
 | :--- | :--- | :---: |
@@ -268,11 +268,11 @@ Antes de abrir a PR `sprint/07-e2e-integration-k6` → `main`, todas as verifica
 | **Agregador de Benchmarks (`loadtests`)** | `docker run --rm -v "${PWD}:/repo:ro" resonantia-worker:test pytest -q /repo/loadtests/tests/test_aggregate_benchmarks.py` | **1/1 PASS** (`0,05 s`) |
 | **ML Python 3.12 / PyTorch CPU (`ml`)** | `docker run --rm -v "${PWD}:/repo:ro" resonantia-ml:test pytest -q` | **90/90 PASS** (`13,34 s`) |
 | **Godot 4.7.2 Headless (`game`)** | `test_spike_arena.gd` + `run_all_tests.gd` | **42/42 PASS** (`6/6 + 36/36`, `0 leaks` em `run_all_tests.gd`) |
-| **Web Shell ES6 (`web` · Node 22)** | `docker run --rm -v "${PWD}\web:/web:ro" node:22-alpine node --test /web/tests/*.test.mjs` | **23/23 PASS** (`0` falhas, `0` skips) |
+| **Web Shell ES6 (`web` · Node 22)** | `docker run --rm -v "${PWD}\web:/web:ro" node:22-alpine node --test /web/tests/*.test.mjs` | **25/25 PASS** (`0` falhas, `0` skips) |
 
 ### 5. Rodada de Polimento Pós-Playtest (FPS WebGL2, Catálogo Pesquisável & Importação TikTok)
 
-Após playtest humano da Sprint 7, três melhorias direcionadas foram implementadas, verificadas ao vivo em `http://localhost:3000/` (`9/9` containers `(healthy)`) e cobertas por `+52` novos testes automatizados (`318 → 370`):
+Após playtest humano da Sprint 7, três melhorias direcionadas e uma correção de regressão de boot ES Module foram implementadas, verificadas ao vivo em `http://localhost:3000/` (`9/9` containers `(healthy)`) e cobertas por `+54` novos testes automatizados (`318 → 372`):
 
 1. **Otimização Aprofundada de FPS no WebGL2 Single-Thread (`/game` + `/web/css/styles.css`):**
    - **Pedestal Estático (`arena_floor.gd`):** separação dos 32 blocos de pedra esculpida, nichos e 8 marcadores de latão para o nó filho `_StaticFloorPedestal` (redesenhado somente ao mudar a cor de acento), deixando `ArenaFloor._draw()` apenas com o anel fino de batida (~24 Hz na Web, sem AA em software).
@@ -291,6 +291,7 @@ Após playtest humano da Sprint 7, três melhorias direcionadas foram implementa
    - **Microsserviço interno `media-extractor` (`worker/src/resonantia_worker/tiktok_extractor.py`, estágio dedicado em `worker/Dockerfile`):** imagem enxuta (`python:3.12-slim` + `yt-dlp` + `ffmpeg`, sem PyTorch, usuário não-root, exposto apenas na rede interna `resonantia-net:8090`), com allowlist estrita HTTPS (`tiktok.com`, `www.tiktok.com`, `m.tiktok.com`, `vm.tiktok.com`, `vt.tiktok.com`, proteção anti-SSRF), limites de `<= 20 MB` e `<= 600 s`, e mapeamento transparente de vídeo privado/indisponível/anti-bot/timeout para erros estruturados (sem tentativa de bypass de CAPTCHA).
    - **Endpoint `POST /api/tracks/import-tiktok` (`TrackController`, `TikTokTrackImportService`, `TikTokUrlValidator`, `HttpTikTokAudioExtractorClient`):** protegido por `@RateLimited(RateLimitScope.UPLOAD)`, retorna RFC 7807 `ProblemDetail` (`400`/`413`/`422`/`504`) e encaminha o MP3 extraído diretamente para `TrackIngestionService.ingest(...)` — reutilizando 100% da validação de magic-bytes, deduplicação `SHA-256` (`200` Cache Hit), persistência no catálogo PostgreSQL, fila Redis Streams e inferência PyTorch CPU. Proxy dedicado em `web/nginx.conf` (`proxy_read_timeout 75s`).
    - **Aba `LINK DE VÍDEO DO TIKTOK` (`web/js/upload-modal.js`, `upload-flow.js`, `api-client.js`):** validação imediata de URL no cliente, compartilhamento integral do badge `SHA-256 CACHE HIT`, stepper SSE em tempo real e entrada direta na arena com streaming via `/api/tracks/{sha256}/audio`.
+   - **Correção de linkagem ES Module & guarda estática (`web/js/main.js`, `web/tests/module-exports.test.mjs`):** corrigida a ausência de `selectAndPlayCatalogTrack` no `export { ... }` de `main.js` (mantendo alias legado `selectAndPlayDemoTrack`), acompanhada de teste automatizado verificando declarações de todos os `export { ... }` em `/web/js/*.js`.
 
 ---
 
