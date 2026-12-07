@@ -30,7 +30,7 @@ Ao receber uma notificação válida ou identificar preventivamente risco autora
      2. Remove imediatamente o arquivo de áudio MP3 sanitizado do volume `/data/uploads`.
      3. Remove caches de chart e ranking associados no Redis.
      4. Insere o hash criptográfico `SHA-256` na tabela `blocked_track_hashes`.
-4. **Bloqueio de reenvio:** qualquer nova tentativa de upload ou importação do mesmo áudio será recusada com **HTTP 451 (`Unavailable For Legal Reasons`)**.
+4. **Bloqueio de reenvio:** qualquer nova tentativa de upload ou importação do mesmo áudio será recusada com **HTTP 403 (`TRACK_BLOCKED`)**.
 5. **Prazos alvo:** solicitações completas são processadas com remoção preventiva imediata em até **24–48 horas**.
 
 ---

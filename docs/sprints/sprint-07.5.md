@@ -9,7 +9,7 @@
 >
 > **Orçamento estimado:** 13h–16h (7 cards em 4 fases)  
 > **Branch ativa:** `sprint/07.5-polish-security-ux` (criada a partir da `main` pós-PR #8 `e629f84`)  
-> **Status da Sprint 7.5:** **EM EXECUÇÃO**
+> **Status da Sprint 7.5:** **CONCLUÍDA — PRONTA PARA REVISÃO E PR (`sprint/07.5-polish-security-ux` → `main`)**
 
 ---
 
@@ -26,20 +26,34 @@
 
 ## Backlog da Sprint 7.5
 
-- [ ] **Card #1:** `[Security/DB] #01 - Flyway V4 (Moderação do Setlist, Blocklist & Media Imports) + Login Admin (Sessão Redis HttpOnly) + Isolamento Público`
-- [ ] **Card #2:** `[Security/Media] #02 - Pipeline CDR de Sanitização de Áudio (ffprobe + re-encode ffmpeg) & Headers/Containers Defensivos`
-- [ ] **Card #3:** `[Worker/TikTok] #03 - Extração TikTok Assíncrona (202 Accepted), Bitrate 256/192 kbps & Suporte a Áudios Longos (600s / 30 MB)`
-- [ ] **Card #4:** `[Game/UX] #04 - Fluxo Pós-Partida Godot ↔ WebBridge v2.2 (Modal de Score somente após fechar Vitória/Derrota)`
-- [ ] **Card #5:** `[Design/Web] #05 - Reformulação Visual Anti-AI-Slop (impeccable), Minimalismo sem Jargão Técnico & Painel Login/Curadoria Admin`
-- [ ] **Card #6:** `[Legal/Docs] #06 - Mapeamento de Riscos Jurídicos, Copyright, Takedown & Licenças OSS`
-- [ ] **Card #7:** `[QA/PR] #07 - Regressão Completa do Monorepo, Validação Ao Vivo, Fechamento da Sprint 7.5 & PR para main`
+- [x] **Card #1:** `[Security/DB] #01 - Flyway V4 (Moderação do Setlist, Blocklist & Media Imports) + Login Admin (Sessão Redis HttpOnly) + Isolamento Público`
+- [x] **Card #2:** `[Security/Media] #02 - Pipeline CDR de Sanitização de Áudio (ffprobe + re-encode ffmpeg) & Headers/Containers Defensivos`
+- [x] **Card #3:** `[Worker/TikTok] #03 - Extração TikTok Assíncrona (202 Accepted), Bitrate 256/192 kbps & Suporte a Áudios Longos (600s / 30 MB)`
+- [x] **Card #4:** `[Game/UX] #04 - Fluxo Pós-Partida Godot ↔ WebBridge v2.2 (Modal de Score somente após fechar Vitória/Derrota)`
+- [x] **Card #5:** `[Design/Web] #05 - Reformulação Visual Anti-AI-Slop (impeccable), Minimalismo sem Jargão Técnico & Painel Login/Curadoria Admin`
+- [x] **Card #6:** `[Legal/Docs] #06 - Mapeamento de Riscos Jurídicos, Copyright, Takedown & Licenças OSS`
+- [x] **Card #7:** `[QA/PR] #07 - Regressão Completa do Monorepo, Validação Ao Vivo, Fechamento da Sprint 7.5 & PR para main`
+
+---
+
+## Evidências de QA Executadas ao Final da Sprint
+
+| Camada | Comando | Resultado Observado |
+| :--- | :--- | :--- |
+| `/api` (Java 21) | `.\api\mvnw.cmd -f api\pom.xml -B test` | **130/130 PASS** (0 falhas, 0 skips) |
+| `/worker` (Python 3.12) | `docker run --rm resonantia-worker-test` | **97/97 PASS** (inclui CDR `ffmpeg` real e extrator TikTok longo) |
+| `/ml` (PyTorch TCN) | `docker run --rm -v "${PWD}:/repo" -w /repo/ml resonantia-ml-test pytest -v` | **90/90 PASS** (0 falhas, 0 skips) |
+| `/docs/contracts` & `/loadtests` | `pytest -v docs/contracts/test_encounter_chart_contract.py loadtests/tests/test_aggregate_benchmarks.py` | **13/13 PASS** (12 contrato + 1 benchmarks) |
+| `/web` (JS Unit) | `node --test web/tests/*.test.mjs` | **27/27 PASS** (5 suítes, inclui Auth/Moderação Admin e polling TikTok) |
+| `/game` (Godot 4.7 Headless + Web) | `godot_console --headless` (`run_all_tests.gd` + `test_spike_arena.gd`) | **36/36 + 6/6 PASS** (`resonantia.pck`: `1.10 MB` / `1,150,956 bytes`) |
+| Stack Ao Vivo + E2E Browser/Segurança | `docker compose up -d --build --scale worker=4` + Chromium Headless + E2E CDR/Moderação | 9 containers healthy; desktop `1440x900` (`scrollWidth=1440`, `canvasRatio=0.791`) e mobile `390x844` (`scrollWidth=390`), `0` console/network errors; CDR `415`/`422`, quarentena `404` vs `200`, Login Admin `HttpOnly`, Aprovação, Recusa + Blocklist `403` |
 
 ---
 
 ## Definition of Done
 
-- Todas as 7 camadas do monorepo (`api`, `worker`, `docs/contracts`, `loadtests`, `ml`, `game`, `web`) verdes (`0` falhas, `0` skips);
-- `resonantia.pck < 2 MB` no Web Export Single-Thread;
-- Auditoria visual `impeccable` + capturas Playwright (`desktop` e `mobile`) sem regressões de layout;
-- Documentos legais completos em `docs/legal/` e `THIRD-PARTY-NOTICES.md`;
-- Preset leve dos MCPs restaurado ao final e PR `sprint/07.5-polish-security-ux` → `main` pronta para revisão do autor.
+- [x] Todas as 7 camadas do monorepo (`api`, `worker`, `docs/contracts`, `loadtests`, `ml`, `game`, `web`) verdes (`0` falhas, `0` skips);
+- [x] `resonantia.pck < 2 MB` no Web Export Single-Thread (`1.10 MB`);
+- [x] Auditoria visual (`impeccable`) + capturas em Chromium headless (`desktop` e `mobile`) sem regressões de layout e zero jargão técnico na UI;
+- [x] Documentos legais completos em `docs/legal/` e `THIRD-PARTY-NOTICES.md`;
+- [x] Preset leve dos MCPs restaurado ao final (`toggle-mcp.ps1 preset leve`) e branch `sprint/07.5-polish-security-ux` pronta para PR para `main`.

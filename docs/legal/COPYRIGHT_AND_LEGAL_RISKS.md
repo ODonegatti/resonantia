@@ -37,7 +37,7 @@ Antes de habilitar o envio no navegador (`Nova Música`), o usuário precisa mar
 - Todo envio feito por usuário sem sessão admin entra em `PENDING_REVIEW`.
 - Caso o Curador identifique conteúdo protegido por copyright sem licença ou áudio abusivo:
   - Ao recusar via painel **Curadoria** (`Recusar e Bloquear`), a API remove o arquivo sanitizado do disco, marca `REJECTED`, invalida o cache do chart e adiciona o `SHA-256` em `blocked_track_hashes`.
-  - Tentativas futuras de reenviar o mesmo arquivo retornam **HTTP 451 (`Unavailable For Legal Reasons`)**.
+  - Tentativas futuras de reenviar o mesmo arquivo retornam **HTTP 403 (`TRACK_BLOCKED`)**.
 
 ---
 
