@@ -95,7 +95,7 @@ jobs:
           mkdir -p dist-pages
           cp -R web/. dist-pages/
           rm -rf dist-pages/tests dist-pages/Dockerfile dist-pages/nginx.conf dist-pages/assets/demos/sources.json
-          rm -f dist-pages/game-export/.gitkeep dist-pages/assets/benchmarks/.gitkeep dist-pages/js/.gitkeep
+          rm -f dist-pages/game-export/.gitkeep dist-pages/assets/benchmarks/.gitkeep dist-pages/js/.gitkeep dist-pages/css/.gitkeep
           touch dist-pages/.nojekyll
 
       - name: Setup Pages

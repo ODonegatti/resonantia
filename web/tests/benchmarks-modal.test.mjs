@@ -12,6 +12,7 @@ import {
   formatMs,
   formatNumber,
   formatPercent,
+  formatUtcTimestamp,
   validateBenchmarksPayload,
 } from "../js/benchmarks-core.js";
 import { initBenchmarksModal } from "../js/benchmarks-modal.js";
@@ -86,6 +87,10 @@ describe("benchmarks-core validation & view-model", () => {
     assert.equal(formatPercent(0.9078), "90,8%");
     assert.equal(formatF1(0.999), "0,999");
     assert.equal(formatNumber(358979, 0), "358.979");
+    assert.equal(formatNumber(-0.001, 2), "0,00");
+    assert.equal(formatUtcTimestamp("2026-12-06T21:51:16Z"), "06/12/2026 21:51 UTC");
+    assert.equal(formatUtcTimestamp(""), "Data indisponível");
+    assert.equal(formatUtcTimestamp("not-a-date"), "not-a-date");
   });
 
   test("fetchBenchmarksData loads valid JSON and surfaces HTTP failures cleanly", async () => {
@@ -193,7 +198,11 @@ describe("benchmarks-core validation & view-model", () => {
       tabMl.dataset.benchTab = "ml";
       const winListeners = new Map();
 
+      const canvasEl = makeEl("canvas");
+      canvasEl.id = "godot-canvas";
+
       globalThis.document = {
+        activeElement: null,
         getElementById: (id) => ids[id] || null,
         querySelectorAll: (sel) => (sel === "[data-bench-tab]" ? [tabK6, tabMl] : []),
         createElement: (tag) => makeEl(tag),
@@ -208,20 +217,38 @@ describe("benchmarks-core validation & view-model", () => {
 
       let opened = 0;
       let closed = 0;
+      let simulateCanvasFocusOnClose = false;
+      let shouldFailFetch = true;
       const raw = loadRealBenchmarksJson();
       const ctrl = initBenchmarksModal({
-        fetchImpl: async () => ({ ok: true, status: 200, json: async () => raw }),
+        fetchImpl: async () => {
+          if (shouldFailFetch) {
+            return { ok: false, status: 503, json: async () => ({}) };
+          }
+          return { ok: true, status: 200, json: async () => raw };
+        },
         onOpen: () => {
           opened += 1;
         },
         onClose: () => {
           closed += 1;
+          if (simulateCanvasFocusOnClose) {
+            globalThis.document.activeElement = canvasEl;
+          }
         },
       });
 
+      // Error state then retry recovery
       await ctrl.open();
       assert.equal(ctrl.isOpen(), true);
       assert.equal(opened, 1);
+      assert.equal(ids["bench-error-box"].classList.contains("is-hidden"), false);
+      assert.equal(ids["bench-content-box"].classList.contains("is-hidden"), true);
+
+      shouldFailFetch = false;
+      ids["btn-benchmarks-retry"].dispatch("click");
+      await new Promise((r) => setTimeout(r, 10));
+      assert.equal(ids["bench-error-box"].classList.contains("is-hidden"), true);
       assert.equal(ids["bench-content-box"].classList.contains("is-hidden"), false);
       assert.equal(ids["bench-kpi-strip"].children.length, 4);
       assert.equal(ids["bench-panel-ml"].classList.contains("is-hidden"), true);
@@ -230,12 +257,25 @@ describe("benchmarks-core validation & view-model", () => {
       assert.equal(ids["bench-panel-ml"].classList.contains("is-hidden"), false);
       assert.equal(ids["bench-panel-k6"].classList.contains("is-hidden"), true);
 
+      // Escape close when canvas is NOT active restores focus to trigger button
+      ids["btn-benchmarks"].focused = false;
       for (const fn of winListeners.get("keydown") || []) {
-        fn({ key: "Escape", preventDefault() {} });
+        fn({ code: "Escape", key: "Escape", preventDefault() {} });
       }
       await new Promise((r) => setTimeout(r, 0));
       assert.equal(ctrl.isOpen(), false);
       assert.equal(closed, 1);
+      assert.equal(ids["btn-benchmarks"].focused, true);
+
+      // Reopen and close via backdrop during active canvas gameplay: must NOT steal focus from #godot-canvas
+      simulateCanvasFocusOnClose = true;
+      ids["btn-benchmarks"].focused = false;
+      await ctrl.open();
+      ids["benchmarks-modal"].dispatch("click", { target: ids["benchmarks-modal"] });
+      await new Promise((r) => setTimeout(r, 0));
+      assert.equal(ctrl.isOpen(), false);
+      assert.equal(globalThis.document.activeElement?.id, "godot-canvas");
+      assert.equal(ids["btn-benchmarks"].focused, false);
     } finally {
       globalThis.document = prevDocument;
       globalThis.window = prevWindow;

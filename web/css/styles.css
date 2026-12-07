@@ -1831,6 +1831,10 @@ input:focus-visible,
   background: var(--amber);
 }
 
+.bench-bar-crimson {
+  background: var(--crimson);
+}
+
 .bench-dist-row {
   display: flex;
   align-items: center;

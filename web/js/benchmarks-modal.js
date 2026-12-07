@@ -41,13 +41,14 @@ function createGaugeComparison({ label, measuredMs, budgetMs, subtitle }) {
 
   const track = el("div", "bench-bar-track");
   track.setAttribute("role", "img");
+  const withinBudget = measuredMs <= budgetMs;
   track.setAttribute(
     "aria-label",
-    `${label}: medido ${formatMs(measuredMs)} dentro da meta de ${formatNumber(budgetMs, 0)} ms`
+    `${label}: medido ${formatMs(measuredMs)} (${withinBudget ? "dentro" : "acima"} da meta de ${formatNumber(budgetMs, 0)} ms)`
   );
 
   const pct = Math.max(2, Math.min(100, (measuredMs / Math.max(1, budgetMs)) * 100));
-  const fill = el("div", "bench-bar-fill bench-bar-emerald");
+  const fill = el("div", `bench-bar-fill ${withinBudget ? "bench-bar-emerald" : "bench-bar-crimson"}`);
   fill.style.width = `${pct.toFixed(1)}%`;
   track.appendChild(fill);
 
@@ -466,7 +467,9 @@ export function initBenchmarksModal({
     backdrop.classList.add("is-hidden");
     backdrop.setAttribute("aria-hidden", "true");
     await onClose({ resumeIfWasPlaying: true });
-    triggerBtn?.focus();
+    if (document.activeElement?.id !== "godot-canvas") {
+      triggerBtn?.focus();
+    }
   };
 
   if (triggerBtn) {
@@ -486,11 +489,23 @@ export function initBenchmarksModal({
     void loadData(true);
   });
 
-  tabButtons.forEach((btn) => {
+  const tabArray = Array.from(tabButtons);
+  tabArray.forEach((btn, idx) => {
     btn.addEventListener("click", () => {
       const targetTab = btn.dataset.benchTab === "ml" ? "ml" : "k6";
       activeTab = targetTab;
       syncTabsUi();
+    });
+    btn.addEventListener("keydown", (event) => {
+      if (tabArray.length < 2) return;
+      if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
+        event.preventDefault();
+        const dir = event.key === "ArrowRight" ? 1 : -1;
+        const nextBtn = tabArray[(idx + dir + tabArray.length) % tabArray.length];
+        activeTab = nextBtn.dataset.benchTab === "ml" ? "ml" : "k6";
+        syncTabsUi();
+        nextBtn.focus();
+      }
     });
   });
 
@@ -501,7 +516,7 @@ export function initBenchmarksModal({
   });
 
   window.addEventListener("keydown", (event) => {
-    if (isOpenState && event.key === "Escape") {
+    if (isOpenState && (event.code === "Escape" || event.key === "Escape")) {
       event.preventDefault();
       void close();
     }

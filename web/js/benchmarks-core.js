@@ -21,7 +21,7 @@ export function formatNumber(value, decimals = 2) {
   const [intPart, fracPart] = fixed.split(".");
   const groupedInt = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
   const formatted = fracPart !== undefined ? `${groupedInt},${fracPart}` : groupedInt;
-  return negative && formatted !== "0" ? `-${formatted}` : formatted;
+  return negative && Number(fixed) !== 0 ? `-${formatted}` : formatted;
 }
 
 export function formatMs(value, decimals = 2) {

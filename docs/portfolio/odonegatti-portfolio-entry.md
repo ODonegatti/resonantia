@@ -9,7 +9,7 @@
 - **Demo Jogável 24/7 (GitHub Pages):** `https://odonegatti.github.io/resonantia/`
 - **Repositório GitHub:** `https://github.com/ODonegatti/resonantia`
 - **Relatório de Carga k6:** `https://github.com/ODonegatti/resonantia/blob/main/loadtests/results/BENCHMARK_REPORT.md`
-- **Vídeo Demo (60s):** `docs/portfolio/resonantia-demo-60s.mp4`
+- **Vídeo Demo (60s):** [`https://github.com/ODonegatti/resonantia/blob/main/docs/portfolio/resonantia-demo-60s.mp4`](https://github.com/ODonegatti/resonantia/blob/main/docs/portfolio/resonantia-demo-60s.mp4)
 
 ---
 
