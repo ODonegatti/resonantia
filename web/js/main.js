@@ -943,7 +943,8 @@ export {
   onModalClosed,
   pauseArenaSession,
   resumeArenaSession,
-  selectAndPlayDemoTrack,
+  selectAndPlayCatalogTrack,
+  selectAndPlayCatalogTrack as selectAndPlayDemoTrack,
   setCacheBadge,
   setEngineHint,
 };
