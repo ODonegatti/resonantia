@@ -87,6 +87,8 @@ const state = {
   uploadController: null,
   leaderboardController: null,
   lastRunSummary: null,
+  lastRunLocalBest: null,
+  pendingPostRunModal: false,
 };
 
 function setBridgeBadge(label, statusKey) {
@@ -594,6 +596,7 @@ function registerGlobalCallbacks() {
   };
 
   window.onResonantiaRestartRequested = async () => {
+    state.pendingPostRunModal = false;
     if (!state.demoStarted) {
       return;
     }
@@ -628,16 +631,27 @@ function registerGlobalCallbacks() {
 
     const activeSha = state.activeTrack?.sha256 || summary.telemetryJson?.trackSha256 || "";
     const localRes = activeSha ? saveLocalBest(activeSha, summary) : { personalBest: false };
+    state.lastRunLocalBest = localRes;
+    state.pendingPostRunModal = true;
     const tel = summary.telemetryJson || {};
     const rank = tel.rank || "C";
     const score = Number(summary.score || 0);
     const acc = Number(summary.accuracy || 0).toFixed(1);
-    const pbSuffix = localRes.personalBest ? " • NEW LOCAL BEST!" : "";
+    const pbSuffix = localRes.personalBest ? " • NOVO RECORDE PESSOAL!" : "";
     setEngineHint(
-      `Run finalizada · Rank ${rank} · Score ${score} · Acc ${acc}%${pbSuffix}`,
+      `Partida encerrada · Rank ${rank} · Score ${score} · Precisão ${acc}%${pbSuffix}`,
       tel.outcome === "DEFEATED" ? "is-error" : "is-ready"
     );
+  };
 
+  window.onResonantiaRunSummaryClosed = (runSummaryJson) => {
+    const summary = safeParseJson(runSummaryJson) || state.lastRunSummary;
+    if (!summary || !state.pendingPostRunModal) {
+      return;
+    }
+    state.pendingPostRunModal = false;
+    const activeSha = state.activeTrack?.sha256 || summary.telemetryJson?.trackSha256 || "";
+    const localRes = state.lastRunLocalBest || (activeSha ? { personalBest: false } : { personalBest: false });
     if (state.leaderboardController && typeof state.leaderboardController.openPostRun === "function") {
       void state.leaderboardController.openPostRun({
         track: state.activeTrack,
