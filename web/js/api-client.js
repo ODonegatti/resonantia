@@ -13,7 +13,7 @@
 
 export const PLAYER_TAG_REGEX = /^[A-Za-z0-9_-]{2,32}$/;
 export const SHA256_REGEX = /^[0-9a-fA-F]{64}$/;
-export const MAX_UPLOAD_SIZE_BYTES = 20 * 1024 * 1024;
+export const MAX_UPLOAD_SIZE_BYTES = 30 * 1024 * 1024;
 export const ALLOWED_AUDIO_EXTENSIONS = Object.freeze([".mp3", ".wav", ".ogg"]);
 export const ALLOWED_TIKTOK_HOSTS = Object.freeze([
   "tiktok.com",
@@ -81,7 +81,7 @@ export function validateUploadFile(file) {
     const mb = (sizeBytes / (1024 * 1024)).toFixed(1);
     return {
       valid: false,
-      error: `Arquivo muito grande (${mb} MB). Limite máximo: 20 MB.`,
+      error: `Arquivo muito grande (${mb} MB). Limite máximo: 30 MB.`,
     };
   }
   return { valid: true, error: "" };
@@ -172,7 +172,7 @@ export async function parseProblemDetailError(response) {
   let message = detail || title || `Erro HTTP ${status}`;
 
   if (status === 413) {
-    message = detail || "Arquivo excede o limite máximo de 20 MB.";
+    message = detail || "Arquivo excede o limite máximo de 30 MB.";
   } else if (status === 415) {
     message = detail || "Formato binário de áudio não suportado (aceito: MP3, WAV ou OGG).";
   } else if (status === 429) {
@@ -350,6 +350,19 @@ export function createApiClient({
     return { status: response.status, data };
   }
 
+  async function getMediaImportStatus(importId) {
+    const response = await fetchImpl(`${normalizedBase}/imports/${encodeURIComponent(importId)}`, {
+      method: "GET",
+      headers: { Accept: "application/json" },
+      cache: "no-store",
+    });
+    if (!response.ok) {
+      throw await parseProblemDetailError(response);
+    }
+    const data = await response.json();
+    return { status: response.status, data };
+  }
+
   function subscribeJobStream(jobId, { streamUrl = "", onStatus = () => {}, onError = () => {}, onClose = () => {}, fallbackPollMs = 1500 } = {}) {
     let closed = false;
     let terminalReached = false;
@@ -467,10 +480,14 @@ export function createApiClient({
     return { exists: true, status: response.status, data };
   }
 
-  async function getTrackChart(sha256) {
+  async function getTrackChart(sha256, { accessToken = "" } = {}) {
     const cleanSha = normalizeSha256(sha256);
     const t0 = nowImpl();
-    const response = await fetchImpl(`${normalizedBase}/tracks/${cleanSha}/chart`, {
+    const tokenQuery =
+      typeof accessToken === "string" && accessToken.trim()
+        ? `?accessToken=${encodeURIComponent(accessToken.trim())}`
+        : "";
+    const response = await fetchImpl(`${normalizedBase}/tracks/${cleanSha}/chart${tokenQuery}`, {
       method: "GET",
       headers: { Accept: "application/json" },
       cache: "no-store",
@@ -561,6 +578,7 @@ export function createApiClient({
     listTracks,
     uploadTrack,
     importTikTokTrack,
+    getMediaImportStatus,
     getJob,
     subscribeJobStream,
     getTrackMetadata,

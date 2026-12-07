@@ -229,4 +229,74 @@ describe("upload-flow state machine", () => {
     });
     await assert.rejects(() => badFlow.promise, (err) => err instanceof ApiError && err.status === 400);
   });
+
+  it("polls async media import (202 FETCHING -> QUEUED -> SSE -> READY) and propagates pending chartAccessToken", async () => {
+    const phases = [];
+    let pollCalls = 0;
+    const fakeAsyncApi = {
+      importTikTokTrack: async () => ({
+        status: 202,
+        cacheHit: false,
+        deduplicated: false,
+        readyImmediately: false,
+        elapsedMs: 12,
+        data: {
+          importId: "imp-long-1",
+          status: "FETCHING",
+          title: "Long Mixtape",
+          artist: "Community",
+        },
+      }),
+      getMediaImportStatus: async () => {
+        pollCalls += 1;
+        if (pollCalls === 1) {
+          return { status: 200, data: { importId: "imp-long-1", status: "FETCHING" } };
+        }
+        return {
+          status: 200,
+          data: {
+            importId: "imp-long-1",
+            status: "QUEUED",
+            trackSha256: SHA,
+            jobId: "job-long-2",
+            title: "Long Mixtape",
+            artist: "Community",
+            streamUrl: "/api/jobs/job-long-2/stream",
+            moderationStatus: "PENDING_REVIEW",
+            chartAccessToken: "hmac-token-abc",
+          },
+        };
+      },
+      subscribeJobStream: (_jobId, { onStatus }) => {
+        queueMicrotask(() => {
+          onStatus({ status: "PROCESSING", jobId: "job-long-2", workerId: "worker-04" });
+          onStatus({ status: "COMPLETED", jobId: "job-long-2", workerId: "worker-04", processingMs: 810 });
+        });
+        return { close: () => {} };
+      },
+      getTrackChart: async (_sha, opts) => {
+        assert.equal(opts?.accessToken, "hmac-token-abc");
+        return {
+          rawJson: '{"schema_version":"1.0","bpm":148,"beats":[{"time_sec":0}]}',
+          parsed: { schema_version: "1.0", bpm: 148, beats: [{ time_sec: 0 }] },
+          cacheStatus: "MISS",
+          elapsedMs: 5,
+        };
+      },
+    };
+
+    const flow = startTikTokImportFlow({
+      apiClient: fakeAsyncApi,
+      url: "https://www.tiktok.com/@mixtape/video/734567890123",
+      pollIntervalMs: 5,
+      onStateChange: (ev) => phases.push(ev.phase),
+    });
+
+    const ready = await flow.promise;
+    assert.deepEqual(phases, ["UPLOADING", "EXTRACTING", "QUEUED", "PROCESSING", "READY"]);
+    assert.equal(pollCalls, 2);
+    assert.equal(ready.moderationStatus, "PENDING_REVIEW");
+    assert.equal(ready.chartAccessToken, "hmac-token-abc");
+    assert.equal(ready.audioUrl, null);
+  });
 });

@@ -44,8 +44,10 @@ describe("api-client validators", () => {
     assert.throws(() => normalizeSha256("short"), ApiError);
   });
 
-  it("validates upload file extension and 20 MB cap", () => {
+  it("validates upload file extension and 30 MB cap", () => {
+    assert.equal(MAX_UPLOAD_SIZE_BYTES, 30 * 1024 * 1024);
     assert.equal(validateUploadFile({ name: "boss.MP3", size: 1024 }).valid, true);
+    assert.equal(validateUploadFile({ name: "huge-allowed.mp3", size: 28 * 1024 * 1024 }).valid, true);
     assert.equal(validateUploadFile({ name: "song.ogg", size: 4096 }).valid, true);
     assert.equal(validateUploadFile({ name: "clip.wav", size: 2048 }).valid, true);
     assert.equal(validateUploadFile({ name: "malware.exe", size: 1024 }).valid, false);
@@ -263,5 +265,19 @@ describe("createApiClient REST & SSE contracts", () => {
     });
     assert.equal(importRes.status, 202);
     assert.equal(importRes.data.jobId, "job-tt-1");
+
+    const chartWithTokenClient = createApiClient({
+      fetchImpl: async (url) => {
+        seenUrls.push({ url: String(url), method: "GET" });
+        if (String(url).includes("/api/imports/imp-9")) {
+          return mockResponse({ status: 200, body: { importId: "imp-9", status: "FETCHING" } });
+        }
+        return mockResponse({ status: 200, body: '{"schema_version":"1.0","bpm":120}' });
+      },
+    });
+    const impStatus = await chartWithTokenClient.getMediaImportStatus("imp-9");
+    assert.equal(impStatus.data.status, "FETCHING");
+    await chartWithTokenClient.getTrackChart(VALID_SHA, { accessToken: "signed-tok" });
+    assert.ok(seenUrls.some((u) => u.url.includes("?accessToken=signed-tok")));
   });
 });
