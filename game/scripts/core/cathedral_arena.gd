@@ -199,6 +199,8 @@ func _ready() -> void:
 			arena_hud.toggle_crystal_requested.connect(_on_hud_toggle_crystal_requested)
 		if not arena_hud.run_summary_closed.is_connected(_on_hud_run_summary_closed):
 			arena_hud.run_summary_closed.connect(_on_hud_run_summary_closed)
+		if not arena_hud.exit_requested.is_connected(_on_hud_exit_requested):
+			arena_hud.exit_requested.connect(_on_hud_exit_requested)
 
 	_current_accent_color = _color_for_section(rhythm_clock.current_section_type)
 	_display_accent_color = _current_accent_color
@@ -246,21 +248,29 @@ func _input(event: InputEvent) -> void:
 		if event is InputEventKey:
 			var kev: InputEventKey = event as InputEventKey
 			if kev.pressed and not kev.echo and (kev.keycode == KEY_ENTER or kev.keycode == KEY_KP_ENTER):
+				arena_hud.dismiss_run_summary(false)
+				get_viewport().set_input_as_handled()
+				return
+			if kev.pressed and not kev.echo and kev.keycode == KEY_R:
 				_on_hud_restart_requested()
 				get_viewport().set_input_as_handled()
 				return
 			if kev.pressed and not kev.echo and kev.keycode == KEY_ESCAPE:
-				arena_hud.dismiss_run_summary(false)
+				arena_hud.request_exit_from_summary()
 				get_viewport().set_input_as_handled()
 				return
 		if event is InputEventJoypadButton:
 			var jb: InputEventJoypadButton = event as InputEventJoypadButton
 			if jb.pressed and jb.button_index == JOY_BUTTON_A:
+				arena_hud.dismiss_run_summary(false)
+				get_viewport().set_input_as_handled()
+				return
+			if jb.pressed and jb.button_index == JOY_BUTTON_Y:
 				_on_hud_restart_requested()
 				get_viewport().set_input_as_handled()
 				return
 			if jb.pressed and jb.button_index == JOY_BUTTON_B:
-				arena_hud.dismiss_run_summary(false)
+				arena_hud.request_exit_from_summary()
 				get_viewport().set_input_as_handled()
 				return
 	if event.is_action_pressed(InputBindings.ACTION_PAUSE):
@@ -313,7 +323,7 @@ func _process(delta: float) -> void:
 	_sync_visuals(safe_delta)
 
 
-func start_playback() -> void:
+func _reset_arena_state() -> void:
 	rhythm_clock.manual_clock_enabled = false
 	rhythm_clock.reset_clock()
 	if rhythm_judge != null:
@@ -352,6 +362,10 @@ func start_playback() -> void:
 	_beats_received_count = 0
 	_current_accent_color = _color_for_section(rhythm_clock.current_section_type)
 	_display_accent_color = _current_accent_color
+
+
+func start_playback() -> void:
+	_reset_arena_state()
 
 	if not rhythm_clock.external_clock_enabled and music_player != null and music_player.stream != null:
 		music_player.stream_paused = false
@@ -954,6 +968,19 @@ func _on_hud_toggle_crystal_requested() -> void:
 func _on_hud_run_summary_closed() -> void:
 	if web_bridge != null:
 		web_bridge.notify_run_summary_closed()
+
+
+func exit_run_to_idle() -> void:
+	_reset_arena_state()
+	stop_playback()
+	if knight != null:
+		knight.input_enabled = false
+	if web_bridge != null:
+		web_bridge.notify_exit_requested()
+
+
+func _on_hud_exit_requested() -> void:
+	exit_run_to_idle()
 
 
 func _emit_knight_judgment_feedback(judgment: Dictionary, custom_label: String) -> void:

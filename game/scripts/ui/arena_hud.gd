@@ -8,6 +8,7 @@ signal resume_requested()
 signal restart_requested()
 signal toggle_crystal_requested()
 signal run_summary_closed()
+signal exit_requested()
 
 const COLOR_BG: Color = Color(0.055, 0.055, 0.085, 0.84)
 const COLOR_PAUSE_BACKDROP: Color = Color(0.024, 0.024, 0.043, 0.80)
@@ -53,6 +54,7 @@ var _summary_rhythm_label: Label = null
 var _summary_combat_label: Label = null
 var _btn_summary_restart: Button = null
 var _btn_summary_menu: Button = null
+var _btn_summary_exit: Button = null
 var _summary_restart_style: StyleBoxFlat = null
 var _summary_left_gem: ColorRect = null
 var _summary_right_gem: ColorRect = null
@@ -352,10 +354,11 @@ func show_run_summary(summary: Dictionary, defeated: bool = false) -> void:
 		"ESTILHACADOS: %d  (Shard %d / Prisma %d / Serafim %d)%s   •   PARRIES: %d   •   REFLECTS: %d   •   HP: %d/%d"
 	) % [kills_total, shards_k, prismas_k, seraph_k, bonus_suffix, parries_val, reflects_val, rem_hp, PrismaticKnight.MAX_HP]
 
-	_btn_summary_restart.text = "[ENTER]  TENTAR NOVAMENTE" if defeated else "[ENTER]  JOGAR NOVAMENTE"
-	_btn_summary_menu.text = "[ESC]  CONTINUAR / REGISTRAR SCORE"
+	_btn_summary_menu.text = "[ENTER / X]  CONTINUAR / REGISTRAR SCORE"
+	_btn_summary_restart.text = "[R / TRIANGULO]  TENTAR NOVAMENTE" if defeated else "[R / TRIANGULO]  JOGAR NOVAMENTE"
+	if _btn_summary_exit != null:
+		_btn_summary_exit.text = "[ESC / BOLINHA]  SAIR"
 	_summary_overlay.visible = true
-	_btn_summary_restart.grab_focus()
 
 
 func hide_run_summary() -> void:
@@ -369,6 +372,14 @@ func dismiss_run_summary(open_pause_menu: bool = false) -> void:
 	hide_run_summary()
 	set_pause_visible(open_pause_menu)
 	run_summary_closed.emit()
+
+
+func request_exit_from_summary() -> void:
+	if not is_run_summary_visible():
+		return
+	hide_run_summary()
+	set_pause_visible(false)
+	exit_requested.emit()
 
 
 func is_run_summary_visible() -> bool:
@@ -623,21 +634,37 @@ func _build_run_summary_overlay() -> void:
 
 	var left_wrap: Control = _make_diamond_gem_holder(COLOR_RUBY, true)
 	var right_wrap: Control = _make_diamond_gem_holder(COLOR_RUBY, false)
-	_btn_summary_restart = _make_gothic_action_button("[ENTER]  TENTAR NOVAMENTE", true)
-	_btn_summary_restart.pressed.connect(func() -> void:
-		restart_requested.emit()
+	_btn_summary_menu = _make_gothic_action_button("[ENTER / X]  CONTINUAR / REGISTRAR SCORE", true)
+	_btn_summary_menu.focus_mode = Control.FOCUS_NONE
+	_btn_summary_menu.pressed.connect(func() -> void:
+		dismiss_run_summary(false)
 	)
 	primary_row.add_child(left_wrap)
-	primary_row.add_child(_btn_summary_restart)
+	primary_row.add_child(_btn_summary_menu)
 	primary_row.add_child(right_wrap)
 
 	var btn_center_2: CenterContainer = CenterContainer.new()
 	vbox.add_child(btn_center_2)
-	_btn_summary_menu = _make_gothic_action_button("[ESC]  CONTINUAR / REGISTRAR SCORE", false)
-	_btn_summary_menu.pressed.connect(func() -> void:
-		dismiss_run_summary(false)
+	var secondary_row: HBoxContainer = HBoxContainer.new()
+	secondary_row.add_theme_constant_override("separation", 12)
+	secondary_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	btn_center_2.add_child(secondary_row)
+
+	_btn_summary_restart = _make_gothic_action_button("[R / TRIANGULO]  TENTAR NOVAMENTE", false)
+	_btn_summary_restart.custom_minimum_size = Vector2(268.0, 44.0)
+	_btn_summary_restart.focus_mode = Control.FOCUS_NONE
+	_btn_summary_restart.pressed.connect(func() -> void:
+		restart_requested.emit()
 	)
-	btn_center_2.add_child(_btn_summary_menu)
+	secondary_row.add_child(_btn_summary_restart)
+
+	_btn_summary_exit = _make_gothic_action_button("[ESC / BOLINHA]  SAIR", false)
+	_btn_summary_exit.custom_minimum_size = Vector2(204.0, 44.0)
+	_btn_summary_exit.focus_mode = Control.FOCUS_NONE
+	_btn_summary_exit.pressed.connect(func() -> void:
+		request_exit_from_summary()
+	)
+	secondary_row.add_child(_btn_summary_exit)
 
 
 func _make_diamond_gem_holder(col: Color, is_left: bool) -> Control:

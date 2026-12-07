@@ -279,6 +279,14 @@ func reset_summary_state() -> void:
 	_summary_closed_notified = false
 
 
+func notify_exit_requested() -> void:
+	_summary_closed_notified = false
+	if _is_web_runtime:
+		JavaScriptBridge.eval(
+			"if (typeof window.onResonantiaExitRequested === 'function') { window.onResonantiaExitRequested(); }"
+		)
+
+
 func is_summary_closed_notified() -> bool:
 	return _summary_closed_notified
 
