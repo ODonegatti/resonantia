@@ -2,7 +2,8 @@
 
 **Arena de combate rítmico em estética Vitral Gótico** ([Godot 4.7.2 WebGL2](game/)) onde uma **rede neural própria em PyTorch** ([`ResonantiaTCN v1`](ml/)) analisa qualquer música (`MP3`, `WAV` ou `OGG`) e gera batalhas determinísticas na batida — orquestrada por um **back-end poliglota escalável** em Java 21 (Spring Boot 3), Redis 7, PostgreSQL 16 e provada com suíte de testes de carga **k6**.
 
-> **Jogue agora no navegador (24/7, sem instalação):** [`https://odonegatti.github.io/resonantia/`](https://odonegatti.github.io/resonantia/) *(publicado automaticamente a partir da `main` via [GitHub Pages CI](.github/workflows/deploy-pages.yml), com fallback `Modo Local` para as 5 faixas CC0 pré-processadas e painel interativo **Desempenho**).*
+> **Jogue agora no navegador (24/7, sem instalação):** [`https://odonegatti.github.io/resonantia/`](https://odonegatti.github.io/resonantia/) *(publicado automaticamente a partir da `main` via [GitHub Pages CI](.github/workflows/deploy-pages.yml), com fallback `Modo Local` para as 5 faixas CC0 pré-processadas e painel interativo **Desempenho**).*  
+> **Vídeo Demo (60s · 1080p):** [`docs/portfolio/resonantia-demo-60s.mp4`](docs/portfolio/resonantia-demo-60s.mp4) *(roteiro em [`demo-video-60s-script.md`](docs/portfolio/demo-video-60s-script.md)).*
 
 ![RESONANTIA — Arena Vitral Gótico com o Boss Serafim da Rosácea durante o DROP](docs/design-refs/screenshots/01-arena-cathedral.png)
 

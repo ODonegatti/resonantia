@@ -33,11 +33,11 @@
   - *Critérios:* Gerar 4 screenshots reais em `docs/design-refs/screenshots/` (`01-arena-cathedral.png`, `02-setlist-catalog.png`, `03-upload-sse-flow.png`, `04-benchmarks-panel.png`); reescrever `README.md` com link do site 24/7, diagrama Mermaid (Modo Estático vs Full-Stack Docker `--scale worker=4`), tabelas exatas de PyTorch e k6 extraídas de `benchmarks.v1.json`, guia de execução local, suítes das 7 camadas e links legais (`THIRD-PARTY-NOTICES.md`, `CREDITS.md`, `docs/legal/`).
   - *Estimativa:* 2h 00m
 
-- [ ] **Card #4:** `[Portfolio/Video] #04 - Roteiro Cronometrado, Captura & Montagem do Vídeo Demo de 60 Segundos`
+- [x] **Card #4:** `[Portfolio/Video] #04 - Roteiro Cronometrado, Captura & Montagem do Vídeo Demo de 60 Segundos` — **[CONCLUÍDO]**
   - *Critérios:* Criar `docs/portfolio/demo-video-60s-script.md` com decupagem 0–60s cobrindo arena no `DROP`, fluxo `Nova Música` + SSE + `SHA-256`, painel `Desempenho`, ranking e site 24/7; montar vídeo `1080p` leve com `ffmpeg` / `ffmpeg-mcp` pronto para GitHub/LinkedIn/portfólio.
   - *Estimativa:* 2h 00m
 
-- [ ] **Card #5:** `[Portfolio/Site] #05 - Pacote Oficial & Atualização do Portfólio ODonegatti.github.io`
+- [x] **Card #5:** `[Portfolio/Site] #05 - Pacote Oficial & Atualização do Portfólio ODonegatti.github.io` — **[CONCLUÍDO]**
   - *Critérios:* Gerar `docs/portfolio/odonegatti-portfolio-entry.md` com copy PT-BR e EN, destaque do salto técnico sobre `efficientia-servlet`, métricas reais verificadas e snippet pronto (HTML/Markdown) para publicação em `ODonegatti.github.io` (ou aplicar diretamente se o repositório local estiver disponível).
   - *Estimativa:* 1h 30m
 
