@@ -7,7 +7,7 @@
 - **Prioridade #1:** **Terminar o projeto 100%** com qualidade de portfólio sênior.
 - **Blueprint oficial:** [`docs/BLUEPRINT.md`](docs/BLUEPRINT.md)
 - **Referência visual:** [`docs/design-refs/start-screen-concept.jpg`](docs/design-refs/start-screen-concept.jpg)
-- **Sprint ativa:** [`docs/sprints/sprint-07.md`](docs/sprints/sprint-07.md)
+- **Sprint ativa:** [`docs/sprints/sprint-08.md`](docs/sprints/sprint-08.md)
 
 ---
 

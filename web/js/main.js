@@ -14,6 +14,7 @@
 import { initAdminModal } from "./admin-modal.js";
 import { createApiClient } from "./api-client.js";
 import { ResonantiaAudioEngine } from "./audio-engine.js";
+import { initBenchmarksModal } from "./benchmarks-modal.js";
 import {
   clampOffsetMs,
   formatOffsetMs,
@@ -95,6 +96,7 @@ const state = {
   uploadController: null,
   leaderboardController: null,
   adminController: null,
+  benchmarksController: null,
   lastRunSummary: null,
   lastRunLocalBest: null,
   pendingPostRunModal: false,
@@ -990,6 +992,11 @@ async function init() {
         cacheBadgeTone: "cyan",
       });
     },
+    onOpen: () => onModalOpened(),
+    onClose: (opts) => onModalClosed(opts),
+  });
+
+  state.benchmarksController = initBenchmarksModal({
     onOpen: () => onModalOpened(),
     onClose: (opts) => onModalClosed(opts),
   });

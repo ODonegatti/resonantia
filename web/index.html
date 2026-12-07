@@ -5,7 +5,16 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>RESONANTIA</title>
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
-  <meta name="description" content="Arena de combate rítmico em estética Vitral Gótico." />
+  <meta name="description" content="Arena de combate rítmico em estética Vitral Gótico (Godot 4 WebGL2) movida por rede neural própria em PyTorch, Spring Boot 3, Redis e k6." />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="RESONANTIA — Arena de Combate Rítmico" />
+  <meta property="og:description" content="Arena de combate rítmico em estética Vitral Gótico onde uma rede neural própria em PyTorch transforma músicas em batalhas determinísticas na batida." />
+  <meta property="og:url" content="https://odonegatti.github.io/resonantia/" />
+  <meta property="og:image" content="https://odonegatti.github.io/resonantia/assets/og-preview.jpg" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="RESONANTIA — Arena de Combate Rítmico" />
+  <meta name="twitter:description" content="Godot 4 WebGL2 + PyTorch TCN CPU + Spring Boot 3 + Redis + PostgreSQL + k6." />
+  <meta name="twitter:image" content="https://odonegatti.github.io/resonantia/assets/og-preview.jpg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
@@ -53,9 +62,7 @@
           <button
             id="btn-benchmarks"
             type="button"
-            class="cathedral-btn cathedral-btn-muted"
-            disabled
-            title="Disponível na próxima etapa"
+            class="cathedral-btn cathedral-btn-secondary"
           >
             <span class="btn-label">Desempenho</span>
           </button>
@@ -582,6 +589,78 @@
         <p id="admin-workspace-feedback" class="calib-tap-feedback is-hidden" data-tone="neutral" role="status" aria-live="polite"></p>
 
         <div id="admin-track-list" class="admin-track-list" role="list"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Desempenho (Benchmarks Reais k6 + PyTorch TCN) -->
+  <div
+    id="benchmarks-modal"
+    class="calib-modal-backdrop is-hidden"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="benchmarks-modal-title"
+    aria-hidden="true"
+  >
+    <div class="calib-modal-card modal-card-benchmarks">
+      <header class="calib-modal-header">
+        <div>
+          <h2 id="benchmarks-modal-title" class="calib-title">Desempenho</h2>
+          <p class="modal-subtitle">
+            Métricas reais de carga em Docker (k6) e inferência local em CPU (PyTorch TCN)
+          </p>
+        </div>
+        <button id="btn-benchmarks-close" type="button" class="calib-close-btn" aria-label="Fechar painel de desempenho">
+          &times;
+        </button>
+      </header>
+
+      <div id="bench-loading-box" class="bench-state-box is-hidden" role="status" aria-live="polite">
+        Carregando métricas consolidadas de desempenho...
+      </div>
+
+      <div id="bench-error-box" class="bench-state-box is-hidden">
+        <p id="bench-error-msg" class="calib-tap-feedback" data-tone="error">
+          Não foi possível carregar os benchmarks.
+        </p>
+        <button id="btn-benchmarks-retry" type="button" class="calib-ghost-btn">Tentar novamente</button>
+      </div>
+
+      <div id="bench-content-box" class="bench-content-box is-hidden">
+        <div id="bench-kpi-strip" class="bench-kpi-strip"></div>
+
+        <div class="catalog-filter-tabs bench-tabs" role="tablist" aria-label="Categorias de desempenho">
+          <button
+            id="tab-bench-k6"
+            type="button"
+            role="tab"
+            aria-selected="true"
+            aria-controls="bench-panel-k6"
+            class="catalog-filter-btn is-active"
+            data-bench-tab="k6"
+          >
+            Escalabilidade Back-End (k6)
+          </button>
+          <button
+            id="tab-bench-ml"
+            type="button"
+            role="tab"
+            aria-selected="false"
+            aria-controls="bench-panel-ml"
+            class="catalog-filter-btn"
+            data-bench-tab="ml"
+          >
+            Rede Neural em CPU (PyTorch)
+          </button>
+        </div>
+
+        <div id="bench-panel-k6" class="bench-tab-panel" role="tabpanel" aria-labelledby="tab-bench-k6"></div>
+        <div id="bench-panel-ml" class="bench-tab-panel is-hidden" role="tabpanel" aria-labelledby="tab-bench-ml"></div>
+
+        <footer class="bench-footer">
+          <p id="bench-meta-foot" class="bench-meta-foot"></p>
+          <button id="btn-benchmarks-close-footer" type="button" class="calib-ghost-btn">Fechar</button>
+        </footer>
       </div>
     </div>
   </div>
