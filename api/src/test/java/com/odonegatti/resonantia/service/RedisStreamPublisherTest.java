@@ -94,8 +94,14 @@ class RedisStreamPublisherTest {
                 "sha256", sha,
                 "audio_path", path,
                 "title", "Hymn",
-                "artist", "Artist"
+                "artist", "Artist",
+                "cache_chart", "true"
         ));
+
+        UUID pendingJobId = UUID.fromString("22222222-2222-2222-2222-222222222222");
+        publisher.publishTrackAnalysisJob(pendingJobId, sha, path, "Pending Hymn", "Indie", false);
+        verify(streamOps, org.mockito.Mockito.times(2)).add(captor.capture());
+        assertThat(captor.getValue().getValue().get("cache_chart")).isEqualTo("false");
     }
 
     @Test

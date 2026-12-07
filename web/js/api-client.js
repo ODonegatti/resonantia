@@ -13,7 +13,7 @@
 
 export const PLAYER_TAG_REGEX = /^[A-Za-z0-9_-]{2,32}$/;
 export const SHA256_REGEX = /^[0-9a-fA-F]{64}$/;
-export const MAX_UPLOAD_SIZE_BYTES = 20 * 1024 * 1024;
+export const MAX_UPLOAD_SIZE_BYTES = 30 * 1024 * 1024;
 export const ALLOWED_AUDIO_EXTENSIONS = Object.freeze([".mp3", ".wav", ".ogg"]);
 export const ALLOWED_TIKTOK_HOSTS = Object.freeze([
   "tiktok.com",
@@ -81,7 +81,7 @@ export function validateUploadFile(file) {
     const mb = (sizeBytes / (1024 * 1024)).toFixed(1);
     return {
       valid: false,
-      error: `Arquivo muito grande (${mb} MB). Limite máximo: 20 MB.`,
+      error: `Arquivo muito grande (${mb} MB). Limite máximo: 30 MB.`,
     };
   }
   return { valid: true, error: "" };
@@ -171,15 +171,17 @@ export async function parseProblemDetailError(response) {
   const detail = payload && typeof payload.detail === "string" ? payload.detail : "";
   let message = detail || title || `Erro HTTP ${status}`;
 
-  if (status === 413) {
-    message = detail || "Arquivo excede o limite máximo de 20 MB.";
+  if (status === 401) {
+    message = detail || "Usuário ou senha inválidos.";
+  } else if (status === 413) {
+    message = detail || "Arquivo excede o limite máximo de 30 MB.";
   } else if (status === 415) {
-    message = detail || "Formato binário de áudio não suportado (aceito: MP3, WAV ou OGG).";
+    message = detail || "Formato de áudio não suportado. Use MP3, WAV ou OGG.";
   } else if (status === 429) {
     const waitHint = retryAfterSec ? ` Aguarde ${retryAfterSec}s e tente novamente.` : "";
-    message = `Limite de requisições atingido (429 Too Many Requests).${waitHint}`;
+    message = `Limite de envios atingido no momento.${waitHint}`;
   } else if (status === 503) {
-    message = detail || "Fila de análise temporariamente indisponível (503).";
+    message = detail || "Serviço temporariamente indisponível. Tente em instantes.";
   }
 
   return new ApiError(message, {
@@ -208,6 +210,7 @@ export function createApiClient({
         method: "GET",
         headers: { Accept: "application/json" },
         cache: "no-store",
+        credentials: "same-origin",
         signal: controller?.signal,
       });
       if (!response.ok) {
@@ -249,6 +252,7 @@ export function createApiClient({
       method: "POST",
       body: formData,
       headers: { Accept: "application/json" },
+      credentials: "same-origin",
     });
     const elapsedMs = Math.max(0, Math.round(nowImpl() - t0));
 
@@ -288,6 +292,7 @@ export function createApiClient({
         "Content-Type": "application/json",
         Accept: "application/json",
       },
+      credentials: "same-origin",
       body: JSON.stringify(payload),
     });
     const elapsedMs = Math.max(0, Math.round(nowImpl() - t0));
@@ -342,6 +347,20 @@ export function createApiClient({
       method: "GET",
       headers: { Accept: "application/json" },
       cache: "no-store",
+    });
+    if (!response.ok) {
+      throw await parseProblemDetailError(response);
+    }
+    const data = await response.json();
+    return { status: response.status, data };
+  }
+
+  async function getMediaImportStatus(importId) {
+    const response = await fetchImpl(`${normalizedBase}/imports/${encodeURIComponent(importId)}`, {
+      method: "GET",
+      headers: { Accept: "application/json" },
+      cache: "no-store",
+      credentials: "same-origin",
     });
     if (!response.ok) {
       throw await parseProblemDetailError(response);
@@ -467,13 +486,18 @@ export function createApiClient({
     return { exists: true, status: response.status, data };
   }
 
-  async function getTrackChart(sha256) {
+  async function getTrackChart(sha256, { accessToken = "" } = {}) {
     const cleanSha = normalizeSha256(sha256);
     const t0 = nowImpl();
-    const response = await fetchImpl(`${normalizedBase}/tracks/${cleanSha}/chart`, {
+    const tokenQuery =
+      typeof accessToken === "string" && accessToken.trim()
+        ? `?accessToken=${encodeURIComponent(accessToken.trim())}`
+        : "";
+    const response = await fetchImpl(`${normalizedBase}/tracks/${cleanSha}/chart${tokenQuery}`, {
       method: "GET",
       headers: { Accept: "application/json" },
       cache: "no-store",
+      credentials: "same-origin",
     });
     const elapsedMs = Math.max(0, Math.round(nowImpl() - t0));
     if (!response.ok) {
@@ -556,11 +580,132 @@ export function createApiClient({
     };
   }
 
+  async function getAdminSession() {
+    const response = await fetchImpl(`${normalizedBase}/admin/auth/session`, {
+      method: "GET",
+      headers: { Accept: "application/json" },
+      cache: "no-store",
+      credentials: "same-origin",
+    });
+    if (!response.ok) {
+      throw await parseProblemDetailError(response);
+    }
+    const data = await response.json();
+    return { status: response.status, data };
+  }
+
+  async function adminLogin({ username, password }) {
+    const response = await fetchImpl(`${normalizedBase}/admin/auth/login`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      credentials: "same-origin",
+      body: JSON.stringify({
+        username: String(username || "").trim(),
+        password: String(password || ""),
+      }),
+    });
+    if (!response.ok) {
+      throw await parseProblemDetailError(response);
+    }
+    const data = await response.json();
+    return { status: response.status, data };
+  }
+
+  async function adminLogout() {
+    const response = await fetchImpl(`${normalizedBase}/admin/auth/logout`, {
+      method: "POST",
+      headers: { Accept: "application/json" },
+      credentials: "same-origin",
+    });
+    if (!response.ok) {
+      throw await parseProblemDetailError(response);
+    }
+    const data = await response.json();
+    return { status: response.status, data };
+  }
+
+  async function listAdminTracks({ status = "PENDING_REVIEW", page = 0, size = 20 } = {}) {
+    const params = new URLSearchParams();
+    params.set("status", status);
+    params.set("page", String(Math.max(0, Math.floor(Number(page) || 0))));
+    params.set("size", String(Math.max(1, Math.min(50, Math.floor(Number(size) || 20)))));
+    const response = await fetchImpl(`${normalizedBase}/admin/tracks?${params.toString()}`, {
+      method: "GET",
+      headers: { Accept: "application/json" },
+      cache: "no-store",
+      credentials: "same-origin",
+    });
+    if (!response.ok) {
+      throw await parseProblemDetailError(response);
+    }
+    const data = await response.json();
+    return { status: response.status, data };
+  }
+
+  function getAdminTrackAudioUrl(sha256) {
+    const cleanSha = normalizeSha256(sha256);
+    return `${normalizedBase}/admin/tracks/${cleanSha}/audio`;
+  }
+
+  async function getAdminTrackChart(sha256) {
+    const cleanSha = normalizeSha256(sha256);
+    const response = await fetchImpl(`${normalizedBase}/admin/tracks/${cleanSha}/chart`, {
+      method: "GET",
+      headers: { Accept: "application/json" },
+      cache: "no-store",
+      credentials: "same-origin",
+    });
+    if (!response.ok) {
+      throw await parseProblemDetailError(response);
+    }
+    const rawJson = await response.text();
+    return { rawJson, parsed: JSON.parse(rawJson) };
+  }
+
+  async function approveAdminTrack(sha256) {
+    const cleanSha = normalizeSha256(sha256);
+    const response = await fetchImpl(`${normalizedBase}/admin/tracks/${cleanSha}/approve`, {
+      method: "POST",
+      headers: { Accept: "application/json" },
+      credentials: "same-origin",
+    });
+    if (!response.ok) {
+      throw await parseProblemDetailError(response);
+    }
+    const data = await response.json();
+    return { status: response.status, data };
+  }
+
+  async function rejectAdminTrack(sha256, { reason = "", blockHash = true } = {}) {
+    const cleanSha = normalizeSha256(sha256);
+    const response = await fetchImpl(`${normalizedBase}/admin/tracks/${cleanSha}/reject`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      credentials: "same-origin",
+      body: JSON.stringify({
+        reason: String(reason || "").trim() || null,
+        blockHash: Boolean(blockHash),
+      }),
+    });
+    if (!response.ok) {
+      throw await parseProblemDetailError(response);
+    }
+    const data = await response.json();
+    return { status: response.status, data };
+  }
+
   return {
     checkHealth,
     listTracks,
     uploadTrack,
     importTikTokTrack,
+    getMediaImportStatus,
     getJob,
     subscribeJobStream,
     getTrackMetadata,
@@ -568,5 +713,13 @@ export function createApiClient({
     getTrackAudioUrl,
     submitRun,
     getLeaderboard,
+    getAdminSession,
+    adminLogin,
+    adminLogout,
+    listAdminTracks,
+    getAdminTrackAudioUrl,
+    getAdminTrackChart,
+    approveAdminTrack,
+    rejectAdminTrack,
   };
 }

@@ -281,15 +281,15 @@ export function initDemoCatalogModal({
       detailOnlineBox?.classList.add("is-hidden");
       detailStaticBox?.classList.remove("is-hidden");
       if (detailCacheEl) {
-        detailCacheEl.textContent = "STATIC DEMO // LOCAL STORAGE";
+        detailCacheEl.textContent = "Recorde salvo neste navegador";
         detailCacheEl.dataset.cache = "STATIC";
         detailCacheEl.classList.remove("is-hidden");
       }
       const best = loadLocalBest(track.sha256);
       if (detailStaticBestEl) {
         detailStaticBestEl.textContent = best
-          ? `LOCAL BEST: ${String(best.score).padStart(6, "0")} • RANK ${best.rank} • ACC ${Number(best.accuracy).toFixed(1)}% • COMBO ${best.maxCombo}x`
-          : "Nenhum recorde local salvo nesta faixa ainda. Jogue para estrear!";
+          ? `Melhor marca local: ${String(best.score).padStart(6, "0")} · Rank ${best.rank} · Precisão ${Number(best.accuracy).toFixed(1)}% · ${best.maxCombo}x combo`
+          : "Nenhum recorde salvo nesta música ainda. Toque uma partida para registrar!";
       }
       return;
     }
@@ -315,12 +315,12 @@ export function initDemoCatalogModal({
       const entries = Array.isArray(data.entries) ? data.entries : [];
 
       if (detailCacheEl) {
-        detailCacheEl.textContent = `RANKING AO VIVO • X-Cache: ${lbRes.cacheStatus} (${lbRes.elapsedMs} ms)`;
+        detailCacheEl.textContent = "Placar da Comunidade";
         detailCacheEl.dataset.cache = lbRes.cacheStatus;
         detailCacheEl.classList.remove("is-hidden");
       }
       if (detailLbPageInfo) {
-        detailLbPageInfo.textContent = `PÁG ${detailLbPage + 1}/${detailLbTotalPages} • ${totalPlayers} JOGADOR${totalPlayers === 1 ? "" : "ES"}`;
+        detailLbPageInfo.textContent = `Página ${detailLbPage + 1} de ${detailLbTotalPages} · ${totalPlayers} jogador${totalPlayers === 1 ? "" : "es"}`;
       }
       if (detailLbPrev) {
         detailLbPrev.disabled = detailLbPage <= 0;
@@ -364,15 +364,15 @@ export function initDemoCatalogModal({
       }
       if (err instanceof ApiError && err.status === 404 && track.sourceType === "DEMO") {
         if (detailCacheEl) {
-          detailCacheEl.textContent = "DEMO CC0 LOCAL • RANKING NÃO ATIVADO";
+          detailCacheEl.textContent = "Música oficial · Ranking indisponível ainda";
           detailCacheEl.dataset.cache = "STATIC";
           detailCacheEl.classList.remove("is-hidden");
         }
         if (detailLbBody) {
-          detailLbBody.innerHTML = `<tr><td colspan="5" class="lb-empty-cell">Esta demo CC0 ainda não foi sincronizada no PostgreSQL local.</td></tr>`;
+          detailLbBody.innerHTML = `<tr><td colspan="5" class="lb-empty-cell">O placar online ainda não foi iniciado para esta faixa.</td></tr>`;
         }
         if (detailLbPageInfo) {
-          detailLbPageInfo.textContent = "0 JOGADORES";
+          detailLbPageInfo.textContent = "0 jogadores";
         }
         if (detailLbPrev) detailLbPrev.disabled = true;
         if (detailLbNext) detailLbNext.disabled = true;
@@ -401,9 +401,9 @@ export function initDemoCatalogModal({
     if (detailSourceBadgeEl) {
       detailSourceBadgeEl.textContent = track.inApi
         ? track.sourceType === "DEMO"
-          ? "CC0 DEMO • SALVA NA API"
-          : "BIBLIOTECA • SALVA NA API"
-        : "CC0 1.0 • DEMO LOCAL";
+          ? "Oficial"
+          : "Comunidade"
+        : "Oficial";
       detailSourceBadgeEl.dataset.source = track.inApi ? "api" : "demo";
     }
     if (detailTitleEl) {
@@ -415,11 +415,10 @@ export function initDemoCatalogModal({
     if (detailMetaEl) {
       const bpmLabel = `${Math.round(track.bpm || 120)} BPM`;
       const durLabel = formatDurationSec(track.duration_sec);
-      const shaShort = track.sha256 ? `SHA ${track.sha256.slice(0, 8)}` : "";
-      detailMetaEl.textContent = [bpmLabel, durLabel, shaShort].filter(Boolean).join(" • ");
+      detailMetaEl.textContent = [bpmLabel, durLabel].filter(Boolean).join(" · ");
     }
     if (detailPlayLabel) {
-      detailPlayLabel.textContent = activeSha === track.sha256 ? "JOGAR NOVAMENTE" : "JOGAR ESTA MÚSICA";
+      detailPlayLabel.textContent = activeSha === track.sha256 ? "Jogar Novamente" : "Jogar esta Música";
     }
 
     void renderDetailLeaderboard(track, 0);
@@ -435,10 +434,10 @@ export function initDemoCatalogModal({
     });
 
     if (modeNoteEl) {
-      const savedCount = merged.filter((t) => t.inApi).length;
+      const totalCount = merged.length;
       modeNoteEl.textContent = online
-        ? `API ONLINE // ${savedCount} SALVA${savedCount === 1 ? "" : "S"} NO CATÁLOGO + 5 DEMOS CC0 • SELECIONE PARA VER RANKING E JOGAR`
-        : "STATIC DEMO // 100% JOGÁVEL OFFLINE • PESQUISE E SELECIONE UMA DAS 5 FAIXAS CC0";
+        ? `${totalCount} música${totalCount === 1 ? "" : "s"} no Setlist · Selecione uma faixa para ver o placar e jogar.`
+        : `${totalCount} faixas oficiais prontas para jogar offline.`;
       modeNoteEl.dataset.online = online ? "true" : "false";
     }
 
@@ -488,17 +487,17 @@ export function initDemoCatalogModal({
       const best = loadLocalBest(track.sha256);
       const badgeText = track.inApi
         ? track.sourceType === "DEMO"
-          ? "CC0 + API"
-          : "SALVA"
-        : track.difficulty || "CC0";
+          ? "Oficial"
+          : "Setlist"
+        : track.difficulty || "Oficial";
       const badgeTone = track.inApi ? "API" : track.difficulty || "MEDIUM";
       const statsText = track.inApi
         ? track.playersCount > 0
-          ? `${track.playersCount} NO RANKING • TOP ${String(track.topScore || 0).padStart(6, "0")}`
-          : "SALVA NO CATÁLOGO • SEM SCORES AINDA"
+          ? `${track.playersCount} no placar · Top ${String(track.topScore || 0).padStart(6, "0")}`
+          : "No Setlist · Sem placares ainda"
         : best
-          ? `LOCAL BEST: ${String(best.score).padStart(6, "0")} (${best.rank})`
-          : "DEMO CC0 PRONTA";
+          ? `Recorde local: ${String(best.score).padStart(6, "0")} (${best.rank})`
+          : "Disponível para jogar";
 
       card.innerHTML = `
         <div class="demo-track-main">
@@ -635,7 +634,7 @@ export function initDemoCatalogModal({
       return;
     }
     detailSyncBtn.disabled = true;
-    setDetailFeedback("Sincronizando faixa CC0 na API local...", "active");
+    setDetailFeedback("Ativando ranking online desta faixa...", "active");
     try {
       await syncDemoTrackToApi({
         apiClient,

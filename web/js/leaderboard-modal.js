@@ -82,19 +82,19 @@ export function initLeaderboardModal({
     const acc = Number(summary.accuracy || 0).toFixed(1);
     const combo = Number(summary.maxCombo || 0);
     const bossBonus = Number(tel.bossShatterBonus || 0);
-    const bonusPart = bossBonus > 0 ? ` • BOSS BONUS +${bossBonus}` : "";
-    const localPbPart = localRes?.personalBest ? " • NEW LOCAL BEST!" : "";
-    postRunSummaryEl.textContent = `${outcome} • SCORE ${String(score).padStart(6, "0")} • ACC ${acc}% • MAX COMBO ${combo}${bonusPart}${localPbPart}`;
+    const bonusPart = bossBonus > 0 ? ` · Bônus Chefe +${bossBonus}` : "";
+    const localPbPart = localRes?.personalBest ? " · Novo Recorde!" : "";
+    postRunSummaryEl.textContent = `${outcome} · ${String(score).padStart(6, "0")} pts · Precisão ${acc}% · Combo ${combo}x${bonusPart}${localPbPart}`;
     postRunBox.classList.remove("is-hidden");
   };
 
-  const renderTable = (pageData, cacheStatus = "", elapsedMs = 0) => {
+  const renderTable = (pageData, cacheStatus = "", _elapsedMs = 0) => {
     if (!tbodyEl) {
       return;
     }
     if (cachePillEl) {
-      cachePillEl.textContent = `REDIS ZSET // X-Cache: ${cacheStatus} (${elapsedMs} ms)`;
-      cachePillEl.dataset.cache = cacheStatus;
+      cachePillEl.textContent = "Ranking Geral";
+      cachePillEl.dataset.cache = cacheStatus || "LIVE";
       cachePillEl.classList.remove("is-hidden");
     }
 
@@ -104,7 +104,7 @@ export function initLeaderboardModal({
     const entries = Array.isArray(pageData.entries) ? pageData.entries : [];
 
     if (pageInfoEl) {
-      pageInfoEl.textContent = `PÁGINA ${currentPage + 1} / ${totalPages} • ${totalPlayers} JOGADOR${totalPlayers === 1 ? "" : "ES"}`;
+      pageInfoEl.textContent = `Página ${currentPage + 1} de ${totalPages} · ${totalPlayers} jogador${totalPlayers === 1 ? "" : "es"}`;
     }
     if (btnPrev) {
       btnPrev.disabled = currentPage <= 0;
@@ -160,16 +160,35 @@ export function initLeaderboardModal({
       submitFormBox?.classList.add("is-hidden");
       staticBox?.classList.remove("is-hidden");
       if (cachePillEl) {
-        cachePillEl.textContent = "STATIC DEMO // LOCAL STORAGE";
+        cachePillEl.textContent = "Recorde Local";
         cachePillEl.dataset.cache = "STATIC";
         cachePillEl.classList.remove("is-hidden");
       }
       const best = sha ? loadLocalBest(sha) : null;
       if (staticBestEl) {
         staticBestEl.textContent = best
-          ? `LOCAL BEST: ${String(best.score).padStart(6, "0")} • RANK ${best.rank} • ACC ${Number(best.accuracy).toFixed(1)}% • MAX COMBO ${best.maxCombo}x`
-          : "Nenhum score local salvo para esta faixa ainda. Conclua uma partida para registrar seu recorde local!";
+          ? `Melhor marca local: ${String(best.score).padStart(6, "0")} · Rank ${best.rank} · Precisão ${Number(best.accuracy).toFixed(1)}% · ${best.maxCombo}x combo`
+          : "Nenhum recorde salvo para esta faixa ainda. Conclua uma partida para registrar!";
       }
+      return;
+    }
+
+    if (currentTrack?.moderationStatus === "PENDING_REVIEW") {
+      onlineBox?.classList.add("is-hidden");
+      submitFormBox?.classList.add("is-hidden");
+      staticBox?.classList.remove("is-hidden");
+      if (cachePillEl) {
+        cachePillEl.textContent = "Sessão Local · Aguardando Setlist";
+        cachePillEl.dataset.cache = "STATIC";
+        cachePillEl.classList.remove("is-hidden");
+      }
+      const best = sha ? loadLocalBest(sha) : null;
+      if (staticBestEl) {
+        staticBestEl.textContent = best
+          ? `Recorde local: ${String(best.score).padStart(6, "0")} · Rank ${best.rank} · Precisão ${Number(best.accuracy).toFixed(1)}%`
+          : "Partida jogada na sua sessão local.";
+      }
+      setFeedback("O placar global abre assim que esta música for aprovada para o Setlist.", "neutral");
       return;
     }
 
@@ -180,7 +199,7 @@ export function initLeaderboardModal({
     }
 
     if (!sha) {
-      setFeedback("Nenhuma faixa ativa selecionada.", "neutral");
+      setFeedback("Nenhuma música selecionada.", "neutral");
       return;
     }
 
@@ -190,13 +209,13 @@ export function initLeaderboardModal({
     } catch (err) {
       if (err instanceof ApiError && err.status === 404 && currentTrack?.sourceType === "DEMO") {
         if (tbodyEl) {
-          tbodyEl.innerHTML = `<tr><td colspan="5" class="lb-empty-cell">Esta faixa CC0 ainda não foi sincronizada no PostgreSQL local. Clique em SINCRONIZAR DEMO NA API para ativar o ranking ao vivo!</td></tr>`;
+          tbodyEl.innerHTML = `<tr><td colspan="5" class="lb-empty-cell">O ranking online desta faixa ainda não foi ativado.</td></tr>`;
         }
         btnSyncDemo?.classList.remove("is-hidden");
         if (btnSubmitRun) {
           btnSubmitRun.disabled = true;
         }
-        setFeedback("Sincronize a faixa CC0 na API local (1 clique) para gravar scores no PostgreSQL + Redis ZSET.", "neutral");
+        setFeedback("Ative o ranking online desta música oficial com um clique para enviar seu score.", "neutral");
         return;
       }
       setFeedback(err instanceof Error ? err.message : "Erro ao consultar leaderboard.", "error");
@@ -208,7 +227,7 @@ export function initLeaderboardModal({
       return;
     }
     btnSyncDemo.disabled = true;
-    setFeedback("Sincronizando faixa CC0 na API local (POST /api/tracks + worker PyTorch)...", "active");
+    setFeedback("Ativando ranking online...", "active");
     try {
       await syncDemoTrackToApi({
         apiClient,
@@ -219,7 +238,7 @@ export function initLeaderboardModal({
           }
         },
       });
-      setFeedback("Faixa CC0 sincronizada! Ranking ao vivo ativado.", "ready");
+      setFeedback("Ranking online ativado!", "ready");
       btnSyncDemo.classList.add("is-hidden");
       if (btnSubmitRun) {
         btnSubmitRun.disabled = false;
@@ -247,7 +266,7 @@ export function initLeaderboardModal({
     savePlayerTag(tagCheck.value);
     highlightTag = tagCheck.value;
     btnSubmitRun.disabled = true;
-    setFeedback("Registrando partida no PostgreSQL + Redis ZSET...", "active");
+    setFeedback("Registrando sua pontuação...", "active");
 
     try {
       const res = await submitRunAndRefresh({
@@ -259,9 +278,9 @@ export function initLeaderboardModal({
       });
       submittedThisRun = true;
       submitFormBox?.classList.add("is-hidden");
-      const pbTag = res.submission.personalBest ? " ⚡ NEW PERSONAL BEST!" : "";
+      const pbTag = res.submission.personalBest ? " · Novo Recorde Pessoal!" : "";
       setFeedback(
-        `Score enviado com sucesso! RANK #${res.submission.rank} • BEST ${res.submission.bestScore}${pbTag}`,
+        `Pontuação salva! Posição #${res.submission.rank} · Melhor marca: ${res.submission.bestScore}${pbTag}`,
         "ready"
       );
       renderTable(res.leaderboard, res.cacheStatus, res.elapsedMs);
@@ -279,8 +298,8 @@ export function initLeaderboardModal({
 
     if (trackTitleEl) {
       trackTitleEl.textContent = currentTrack
-        ? `${currentTrack.title.toUpperCase()} // ${Math.round(currentTrack.bpm || 120)} BPM`
-        : "RANKING DA ARENA";
+        ? `${currentTrack.title} · ${Math.round(currentTrack.bpm || 120)} BPM`
+        : "Ranking da Arena";
     }
     if (playerTagInput) {
       const saved = loadSavedPlayerTag();

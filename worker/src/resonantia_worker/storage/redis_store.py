@@ -161,8 +161,9 @@ class RedisJobStore:
         processing_ms: int,
         chart_json_text: str | None = None,
         updated_at: str | None = None,
+        cache_chart: bool = True,
     ) -> dict[str, Any]:
-        """Grava chart validado no cache `resonantia:chart:{sha256}` e publica `COMPLETED`."""
+        """Grava chart validado no cache `resonantia:chart:{sha256}` (quando aprovado) e publica `COMPLETED`."""
         payload_json = (
             chart_json_text if chart_json_text is not None else canonical_chart_json(chart)
         )
@@ -177,7 +178,8 @@ class RedisJobStore:
             updated_at=updated_at,
         )
         pipe = self._client.pipeline()
-        pipe.set(chart_cache_key(sha256), payload_json, ex=self._chart_cache_ttl_sec)
+        if cache_chart:
+            pipe.set(chart_cache_key(sha256), payload_json, ex=self._chart_cache_ttl_sec)
         self._publish_status_event(pipe, event)
         pipe.execute()
         return event

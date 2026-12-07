@@ -1,9 +1,11 @@
 package com.odonegatti.resonantia.ratelimit;
 
+import com.odonegatti.resonantia.config.AdminAuthProperties;
 import com.odonegatti.resonantia.config.RedisKeys;
 import com.odonegatti.resonantia.config.ResonantiaProperties;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataAccessException;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -17,6 +19,7 @@ import java.util.List;
 public class RedisRateLimiter {
 
     private static final Logger log = LoggerFactory.getLogger(RedisRateLimiter.class);
+    private static final int DEFAULT_ADMIN_LOGIN_LIMIT = 5;
 
     private static final String FIXED_WINDOW_LUA = """
             local current = redis.call('INCR', KEYS[1])
@@ -33,16 +36,38 @@ public class RedisRateLimiter {
     private final DefaultRedisScript<List> fixedWindowScript;
     private final StringRedisTemplate redisTemplate;
     private final ResonantiaProperties properties;
+    private final int adminLoginAttemptsPerMinute;
     private final Clock clock;
 
     @Autowired
-    public RedisRateLimiter(StringRedisTemplate redisTemplate, ResonantiaProperties properties) {
-        this(redisTemplate, properties, Clock.systemUTC());
+    public RedisRateLimiter(
+            StringRedisTemplate redisTemplate,
+            ResonantiaProperties properties,
+            ObjectProvider<AdminAuthProperties> adminAuthPropertiesProvider
+    ) {
+        this(
+                redisTemplate,
+                properties,
+                adminAuthPropertiesProvider != null && adminAuthPropertiesProvider.getIfAvailable() != null
+                        ? adminAuthPropertiesProvider.getIfAvailable().loginAttemptsPerMinute()
+                        : DEFAULT_ADMIN_LOGIN_LIMIT,
+                Clock.systemUTC()
+        );
     }
 
     RedisRateLimiter(StringRedisTemplate redisTemplate, ResonantiaProperties properties, Clock clock) {
+        this(redisTemplate, properties, DEFAULT_ADMIN_LOGIN_LIMIT, clock);
+    }
+
+    RedisRateLimiter(
+            StringRedisTemplate redisTemplate,
+            ResonantiaProperties properties,
+            int adminLoginAttemptsPerMinute,
+            Clock clock
+    ) {
         this.redisTemplate = redisTemplate;
         this.properties = properties;
+        this.adminLoginAttemptsPerMinute = Math.max(1, adminLoginAttemptsPerMinute);
         this.clock = clock;
         this.fixedWindowScript = new DefaultRedisScript<>();
         this.fixedWindowScript.setScriptText(FIXED_WINDOW_LUA);
@@ -99,6 +124,7 @@ public class RedisRateLimiter {
         return switch (scope) {
             case UPLOAD -> properties.rateLimit().uploadsPerMinute();
             case RUN -> properties.rateLimit().runsPerMinute();
+            case ADMIN_LOGIN -> adminLoginAttemptsPerMinute;
         };
     }
 

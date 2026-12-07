@@ -21,6 +21,10 @@ export function deriveDefaultTitle(filename = "") {
   return base || "Untitled Track";
 }
 
+function sleepMs(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 function runIngestionStateMachine({
   apiClient,
   initialTitle,
@@ -28,6 +32,8 @@ function runIngestionStateMachine({
   uploadingMessage,
   submitRequest,
   onStateChange = () => {},
+  pollIntervalMs = 1200,
+  maxPollAttempts = 180,
 }) {
   let cancelled = false;
   let activeStream = null;
@@ -69,33 +75,93 @@ function runIngestionStateMachine({
       return null;
     }
 
-    const uploadData = uploadRes.data;
+    let uploadData = uploadRes.data;
+    let readyImmediately = Boolean(uploadRes.readyImmediately);
+
+    // Importação TikTok assíncrona (`202 Accepted` com `importId`, sem `trackSha256` imediato)
+    if (uploadData && uploadData.importId && !uploadData.trackSha256) {
+      const importId = uploadData.importId;
+      emit({
+        phase: "EXTRACTING",
+        importId,
+        title: uploadData.title || initialTitle,
+        artist: uploadData.artist || initialArtist,
+        message: "Buscando e preparando o áudio...",
+      });
+
+      let currentImport = uploadData;
+      let attempts = 0;
+      while (!cancelled && currentImport.status === "FETCHING") {
+        attempts += 1;
+        if (attempts > maxPollAttempts) {
+          const timeoutErr = new ApiError("Tempo limite excedido aguardando extração do áudio.", { status: 504 });
+          emit({ phase: "ERROR", status: 504, message: timeoutErr.message, retryAfterSec: null });
+          throw timeoutErr;
+        }
+        await sleepMs(pollIntervalMs);
+        if (cancelled) {
+          return null;
+        }
+        const pollRes = await apiClient.getMediaImportStatus(importId);
+        currentImport = pollRes?.data || currentImport;
+      }
+
+      if (cancelled) {
+        return null;
+      }
+
+      if (currentImport.status === "FAILED") {
+        const failMsg = currentImport.errorMessage || "Não foi possível importar este áudio.";
+        const err = new ApiError(failMsg, { status: 422, payload: currentImport });
+        emit({
+          phase: "FAILED",
+          importId,
+          errorCode: currentImport.errorCode || "IMPORT_FAILED",
+          message: failMsg,
+        });
+        throw err;
+      }
+
+      uploadData = currentImport;
+      readyImmediately = currentImport.status === "COMPLETED";
+    }
+
     const sha256 = uploadData.trackSha256;
     const resolvedTitle = uploadData.title || initialTitle || "Untitled Track";
     const resolvedArtist = uploadData.artist || initialArtist || "Unknown Artist";
+    const moderationStatus = uploadData.moderationStatus || "APPROVED";
+    const chartAccessToken = uploadData.chartAccessToken || "";
+    const isPendingModeration = moderationStatus === "PENDING_REVIEW";
     const audioUrl =
-      typeof apiClient.getTrackAudioUrl === "function"
+      !isPendingModeration && typeof apiClient.getTrackAudioUrl === "function"
         ? apiClient.getTrackAudioUrl(sha256)
-        : `/api/tracks/${sha256}/audio`;
+        : !isPendingModeration
+          ? `/api/tracks/${sha256}/audio`
+          : null;
 
-    // Fast-path: 200 OK (SHA-256 Cache Hit no Redis ou Beatmap pronto no PostgreSQL)
-    if (uploadRes.readyImmediately) {
+    const fetchChart = () =>
+      chartAccessToken
+        ? apiClient.getTrackChart(sha256, { accessToken: chartAccessToken })
+        : apiClient.getTrackChart(sha256);
+
+    // Fast-path: 200 OK (Cache Hit ou Beatmap já pronto)
+    if (readyImmediately) {
       emit({
         phase: "CACHE_HIT",
         trackSha256: sha256,
         title: resolvedTitle,
         artist: resolvedArtist,
         audioUrl,
+        moderationStatus,
+        chartAccessToken: chartAccessToken || null,
         cacheHit: uploadRes.cacheHit,
         deduplicated: uploadRes.deduplicated,
         uploadElapsedMs: uploadRes.elapsedMs,
         rateLimit: uploadRes.rateLimit,
-        message: uploadRes.cacheHit
-          ? `SHA-256 CACHE HIT em ${uploadRes.elapsedMs} ms! Carregando partitura...`
-          : `Faixa já analisada (dedup SHA-256 em ${uploadRes.elapsedMs} ms). Carregando partitura...`,
+        message: "Faixa pronta! Carregando partitura...",
       });
 
-      const chartRes = await apiClient.getTrackChart(sha256);
+      const chartRes = await fetchChart();
       if (cancelled) {
         return null;
       }
@@ -106,6 +172,8 @@ function runIngestionStateMachine({
         title: resolvedTitle,
         artist: resolvedArtist,
         audioUrl,
+        moderationStatus,
+        chartAccessToken: chartAccessToken || null,
         cacheHit: uploadRes.cacheHit,
         deduplicated: uploadRes.deduplicated,
         uploadElapsedMs: uploadRes.elapsedMs,
@@ -115,7 +183,9 @@ function runIngestionStateMachine({
         workerId: null,
         chartRawJson: chartRes.rawJson,
         chartParsed: chartRes.parsed,
-        message: "Partitura determinística pronta e salva no catálogo!",
+        message: isPendingModeration
+          ? "Pronta para tocar localmente em RAM!"
+          : "Pronta para o Setlist!",
       };
       emit(readyState);
       return readyState;
@@ -131,12 +201,14 @@ function runIngestionStateMachine({
       title: resolvedTitle,
       artist: resolvedArtist,
       audioUrl,
+      moderationStatus,
+      chartAccessToken: chartAccessToken || null,
       deduplicated: uploadRes.deduplicated,
       uploadElapsedMs: uploadRes.elapsedMs,
       rateLimit: uploadRes.rateLimit,
       workerId: null,
       processingMs: null,
-      message: "Na fila Redis Streams (aguardando worker PyTorch CPU)...",
+      message: "Na fila de preparação...",
     });
 
     const terminalDto = await new Promise((resolve, reject) => {
@@ -155,7 +227,7 @@ function runIngestionStateMachine({
               artist: resolvedArtist,
               workerId: dto.workerId || null,
               attemptCount: dto.attemptCount || 0,
-              message: "Job enfileirado em resonantia:tracks:stream...",
+              message: "Aguardando leitura musical...",
             });
           } else if (dto.status === "PROCESSING") {
             emit({
@@ -166,7 +238,7 @@ function runIngestionStateMachine({
               artist: resolvedArtist,
               workerId: dto.workerId || "worker",
               attemptCount: dto.attemptCount || 1,
-              message: `Inferência PyTorch TCN em curso (${dto.workerId || "worker CPU"})...`,
+              message: "Mapeando batidas e seções da música...",
             });
           } else if (dto.status === "COMPLETED") {
             resolve(dto);
@@ -204,7 +276,9 @@ function runIngestionStateMachine({
       return null;
     }
 
-    const chartRes = await apiClient.getTrackChart(sha256);
+    const chartRes = chartAccessToken
+      ? await apiClient.getTrackChart(sha256, { accessToken: chartAccessToken })
+      : await apiClient.getTrackChart(sha256);
     if (cancelled) {
       return null;
     }
@@ -216,6 +290,8 @@ function runIngestionStateMachine({
       title: resolvedTitle,
       artist: resolvedArtist,
       audioUrl,
+      moderationStatus,
+      chartAccessToken: chartAccessToken || null,
       cacheHit: false,
       deduplicated: uploadRes.deduplicated,
       uploadElapsedMs: uploadRes.elapsedMs,
@@ -225,7 +301,9 @@ function runIngestionStateMachine({
       workerId: terminalDto.workerId || null,
       chartRawJson: chartRes.rawJson,
       chartParsed: chartRes.parsed,
-      message: `Análise concluída por ${terminalDto.workerId || "worker"} em ${terminalDto.processingMs ?? 0} ms e salva no catálogo!`,
+      message: isPendingModeration
+        ? "Pronta para tocar localmente e enviada para curadoria!"
+        : "Partitura pronta e adicionada ao Setlist!",
     };
     emit(readyState);
     return readyState;
@@ -255,7 +333,7 @@ export function startTrackUploadFlow({
     apiClient,
     initialTitle: effectiveTitle,
     initialArtist: effectiveArtist,
-    uploadingMessage: "Enviando áudio e calculando SHA-256 no servidor...",
+    uploadingMessage: "Verificando e enviando arquivo de áudio...",
     submitRequest: () =>
       apiClient.uploadTrack({
         file,
@@ -272,6 +350,8 @@ export function startTikTokImportFlow({
   title = "",
   artist = "",
   onStateChange = () => {},
+  pollIntervalMs = 1200,
+  maxPollAttempts = 180,
 }) {
   const check = validateTikTokUrl(url);
   if (!check.valid) {
@@ -284,7 +364,7 @@ export function startTikTokImportFlow({
     apiClient,
     initialTitle: title.trim() || "TikTok Track",
     initialArtist: artist.trim() || "TikTok Import",
-    uploadingMessage: "Extraindo áudio MP3 do link do TikTok (yt-dlp + ffmpeg)...",
+    uploadingMessage: "Iniciando importação do link do TikTok...",
     submitRequest: () =>
       apiClient.importTikTokTrack({
         url: check.value,
@@ -292,5 +372,7 @@ export function startTikTokImportFlow({
         artist: artist.trim(),
       }),
     onStateChange,
+    pollIntervalMs,
+    maxPollAttempts,
   });
 }

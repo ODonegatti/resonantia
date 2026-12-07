@@ -15,8 +15,8 @@ spring:
     multipart:
       enabled: true
       file-size-threshold: 2MB
-      max-file-size: ${MAX_UPLOAD_SIZE_MB:20}MB
-      max-request-size: ${MAX_UPLOAD_REQUEST_MB:22}MB
+      max-file-size: ${MAX_UPLOAD_SIZE_MB:30}MB
+      max-request-size: ${MAX_UPLOAD_REQUEST_MB:32}MB
   mvc:
     async:
       request-timeout: ${SSE_TIMEOUT_MS:300000}
@@ -49,7 +49,7 @@ resonantia:
     db-validation-timeout-seconds: 2
   storage:
     audio-dir: ${AUDIO_STORAGE_DIR:/data/uploads}
-    max-upload-size-mb: ${MAX_UPLOAD_SIZE_MB:20}
+    max-upload-size-mb: ${MAX_UPLOAD_SIZE_MB:30}
   redis:
     stream-key: ${REDIS_STREAM_KEY:resonantia:tracks:stream}
     consumer-group: ${REDIS_CONSUMER_GROUP:audio-workers}
@@ -75,5 +75,28 @@ resonantia:
   tiktok:
     enabled: ${TIKTOK_IMPORT_ENABLED:true}
     extractor-url: ${TIKTOK_EXTRACTOR_URL:http://media-extractor:8090}
-    timeout-ms: ${TIKTOK_IMPORT_TIMEOUT_MS:55000}
+    timeout-ms: ${TIKTOK_IMPORT_TIMEOUT_MS:185000}
     max-duration-seconds: ${TIKTOK_MAX_DURATION_SEC:600}
+  admin:
+    username: ${ADMIN_USERNAME:admin}
+    password: ${ADMIN_PASSWORD:}
+    password-hash: ${ADMIN_PASSWORD_HASH:}
+    session-ttl-seconds: ${ADMIN_SESSION_TTL_SEC:28800}
+    cookie-name: ${ADMIN_COOKIE_NAME:RESONANTIA_ADMIN_SID}
+    cookie-secure: ${ADMIN_COOKIE_SECURE:false}
+    login-attempts-per-minute: ${RATE_LIMIT_ADMIN_LOGIN_PER_MIN:5}
+  moderation:
+    require-approval: ${MODERATION_REQUIRE_APPROVAL:true}
+    community-uploads-enabled: ${COMMUNITY_UPLOADS_ENABLED:true}
+    max-pending-tracks: ${MODERATION_MAX_PENDING_TRACKS:50}
+    chart-access-secret: ${CHART_ACCESS_SECRET:}
+    chart-access-ttl-seconds: ${CHART_ACCESS_TTL_SEC:7200}
+  cdr:
+    enabled: ${CDR_ENABLED:true}
+    ffprobe-binary: ${CDR_FFPROBE_BIN:ffprobe}
+    ffmpeg-binary: ${CDR_FFMPEG_BIN:ffmpeg}
+    probe-timeout-seconds: ${CDR_PROBE_TIMEOUT_SEC:15}
+    encode-timeout-seconds: ${CDR_ENCODE_TIMEOUT_SEC:90}
+    max-duration-seconds: ${CDR_MAX_DURATION_SEC:600}
+    max-sample-rate-hz: ${CDR_MAX_SAMPLE_RATE_HZ:192000}
+    max-channels: ${CDR_MAX_CHANNELS:8}

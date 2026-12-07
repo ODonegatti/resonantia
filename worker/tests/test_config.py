@@ -26,7 +26,7 @@ def test_from_env_uses_expected_defaults() -> None:
     assert config.worker_id.startswith("worker-")
     assert config.model_path == "/app/models/resonantia_tcn_v1.pt"
     assert config.max_retries == 3
-    assert config.claim_min_idle_ms == 60_000
+    assert config.claim_min_idle_ms == 180_000
     assert config.chart_cache_ttl_sec == 86_400
     assert config.log_level == "INFO"
     assert config.torch_num_threads == 2

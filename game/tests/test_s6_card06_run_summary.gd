@@ -32,6 +32,14 @@ static func _test_ranks_and_contract(h: TestHarness) -> void:
 	h.expect(main_js.find("audioEngine.play({") != -1, "onResonantiaRestartRequested deve reiniciar via audioEngine.play")
 	h.expect(main_js.find("audioEngine.start(") == -1, "web/js/main.js nao deve chamar metodo inexistente audioEngine.start")
 	h.expect(main_js.find("__resonantiaLastRunSummary") != -1, "web/js/main.js deve expor window.__resonantiaLastRunSummary")
+	h.expect(WebBridge.BRIDGE_VERSION == "2.2", "WebBridge deve estar na versao 2.2 para fechamento pos-resumo")
+	h.expect(main_js.find("window.onResonantiaRunSummaryClosed") != -1, "web/js/main.js deve registrar window.onResonantiaRunSummaryClosed")
+	var finish_idx: int = main_js.find("window.onResonantiaTrackFinished")
+	var closed_idx: int = main_js.find("window.onResonantiaRunSummaryClosed")
+	h.expect(finish_idx != -1 and closed_idx > finish_idx, "onResonantiaRunSummaryClosed deve suceder onResonantiaTrackFinished")
+	var finish_slice: String = main_js.substr(finish_idx, closed_idx - finish_idx)
+	h.expect(finish_slice.find("openPostRun") == -1, "onResonantiaTrackFinished NAO pode abrir openPostRun antes do jogador fechar Vitoria/Derrota")
+	h.expect(main_js.find("window.onResonantiaExitRequested") != -1, "web/js/main.js deve registrar window.onResonantiaExitRequested para Esc/Bolinha")
 
 
 static func _test_overlays_and_restart(tree: SceneTree, h: TestHarness) -> void:
@@ -78,12 +86,66 @@ static func _test_overlays_and_restart(tree: SceneTree, h: TestHarness) -> void:
 	h.expect(not arena.arena_hud.is_run_summary_visible(), "start_playback deve ocultar RunSummaryOverlay")
 	h.expect(k.current_hp == PrismaticKnight.MAX_HP and not k.is_defeated, "Restart deve restaurar HP cheio")
 
-	# 3. Fluxo de Vitoria (loop_enabled=false atingindo fim da faixa) -> abre RunSummaryOverlay com Rank S
+	# 2b. Botao R e Triangulo (JOY_BUTTON_Y) reiniciam imediatamente sem abrir score modal
+	var r_ev: InputEventKey = InputEventKey.new()
+	r_ev.pressed = true
+	r_ev.keycode = KEY_R
+	arena._input(r_ev)
+	h.expect(not arena.arena_hud.is_run_summary_visible(), "[R] deve reiniciar e fechar RunSummaryOverlay")
+	h.expect(k.current_hp == PrismaticKnight.MAX_HP and not k.is_defeated, "[R] deve restaurar HP cheio")
+	h.expect(not arena.web_bridge.is_summary_closed_notified(), "[R] nao pode abrir modal de registro de score")
+
+	k.consume_incoming_hit(Vector2.ZERO, 150)
+	h.expect(arena.arena_hud.is_run_summary_visible(), "Segunda derrota deve reabrir RunSummaryOverlay")
+	var tri_ev: InputEventJoypadButton = InputEventJoypadButton.new()
+	tri_ev.pressed = true
+	tri_ev.button_index = JOY_BUTTON_Y
+	arena._input(tri_ev)
+	h.expect(not arena.arena_hud.is_run_summary_visible(), "Triangulo (JOY_BUTTON_Y) deve reiniciar")
+	h.expect(not arena.web_bridge.is_summary_closed_notified(), "Triangulo nao pode abrir modal de score")
+
+	# 2c. ESC e Bolinha (JOY_BUTTON_B) saem para estado inativo sem abrir modal de score
+	k.consume_incoming_hit(Vector2.ZERO, 150)
+	h.expect(arena.arena_hud.is_run_summary_visible(), "Terceira derrota deve reabrir RunSummaryOverlay")
+	var esc_ev: InputEventKey = InputEventKey.new()
+	esc_ev.pressed = true
+	esc_ev.keycode = KEY_ESCAPE
+	arena._input(esc_ev)
+	h.expect(not arena.arena_hud.is_run_summary_visible(), "[ESC] deve sair e fechar RunSummaryOverlay")
+	h.expect(k.current_hp == PrismaticKnight.MAX_HP and not k.is_defeated, "[ESC] deve limpar derrota ao sair")
+	h.expect(not arena.rhythm_clock.is_actively_playing(), "[ESC] ao sair deve parar reproducao")
+	h.expect(not arena.web_bridge.is_summary_closed_notified(), "[ESC] nao pode abrir modal de score ao sair")
+
+	arena.start_playback()
+	k.consume_incoming_hit(Vector2.ZERO, 150)
+	var circle_ev: InputEventJoypadButton = InputEventJoypadButton.new()
+	circle_ev.pressed = true
+	circle_ev.button_index = JOY_BUTTON_B
+	arena._input(circle_ev)
+	h.expect(not arena.arena_hud.is_run_summary_visible(), "Bolinha (JOY_BUTTON_B) deve sair e fechar RunSummaryOverlay")
+	h.expect(not arena.web_bridge.is_summary_closed_notified(), "Bolinha nao pode abrir modal de score ao sair")
+
+	# 3. Fluxo de Vitoria (loop_enabled=false atingindo fim da faixa) -> [ENTER] e [X / JOY_BUTTON_A] seguem para score
+	arena.start_playback()
 	arena.rhythm_clock.loop_enabled = false
 	arena.step_manual_clock(0.500, 0.016)
 	k.trigger_attack() # 100% PERFECT
 	arena.step_manual_clock(16.050, 0.016)
 	h.expect(arena.arena_hud.is_run_summary_visible(), "Fim da faixa deve exibir RunSummaryOverlay de vitoria")
+	h.expect(not arena.web_bridge.is_summary_closed_notified(), "Fechamento do resumo nao deve disparar antes do usuario confirmar")
+	var enter_ev: InputEventKey = InputEventKey.new()
+	enter_ev.pressed = true
+	enter_ev.keycode = KEY_ENTER
+	arena._input(enter_ev)
+	h.expect(not arena.arena_hud.is_run_summary_visible(), "[ENTER] deve fechar tela de Vitoria/Derrota")
+	h.expect(not arena.arena_hud.is_pause_visible(), "Seguir para score nao deve abrir PauseOverlay")
+	h.expect(arena.web_bridge.is_summary_closed_notified(), "[ENTER] deve disparar notify_run_summary_closed() para registrar score")
+	h.expect(arena.web_bridge.notify_run_summary_closed() == "", "Segunda chamada a notify_run_summary_closed() deve ser idempotente")
+
+	# Restart direto ([R / Triangulo]) com tela aberta NUNCA deve disparar onResonantiaRunSummaryClosed
+	arena.start_playback()
+	h.expect(not arena.web_bridge.is_summary_closed_notified(), "start_playback deve limpar estado de summary_closed_notified")
+
 	var win_json: Variant = JSON.parse_string(arena.web_bridge.get_last_run_summary_json())
 	if win_json is Dictionary:
 		var wtel: Dictionary = (win_json as Dictionary).get("telemetryJson", {}) as Dictionary

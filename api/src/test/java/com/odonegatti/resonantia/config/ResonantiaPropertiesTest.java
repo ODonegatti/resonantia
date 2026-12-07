@@ -38,8 +38,8 @@ class ResonantiaPropertiesTest {
 
             assertThat(props.health().dbValidationTimeoutSeconds()).isEqualTo(2);
             assertThat(props.storage().audioDir()).isEqualTo("/data/uploads");
-            assertThat(props.storage().maxUploadSizeMb()).isEqualTo(20);
-            assertThat(props.storage().maxUploadSizeBytes()).isEqualTo(20L * 1024L * 1024L);
+            assertThat(props.storage().maxUploadSizeMb()).isEqualTo(30);
+            assertThat(props.storage().maxUploadSizeBytes()).isEqualTo(30L * 1024L * 1024L);
 
             assertThat(props.redis().streamKey()).isEqualTo("resonantia:tracks:stream");
             assertThat(props.redis().consumerGroup()).isEqualTo("audio-workers");

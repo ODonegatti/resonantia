@@ -39,6 +39,7 @@ export function initUploadModal({
   const tiktokUrlInput = document.getElementById("upload-tiktok-url");
   const titleInput = document.getElementById("upload-title-input");
   const artistInput = document.getElementById("upload-artist-input");
+  const rightsCheckbox = document.getElementById("upload-rights-checkbox");
   const btnSubmit = document.getElementById("btn-upload-submit");
   const btnLaunch = document.getElementById("btn-upload-launch");
 
@@ -71,6 +72,9 @@ export function initUploadModal({
   };
 
   const canSubmitCurrentMode = () => {
+    if (rightsCheckbox && !rightsCheckbox.checked) {
+      return false;
+    }
     if (activeMode === "TIKTOK") {
       return validateTikTokUrl(tiktokUrlInput?.value || "").valid;
     }
@@ -82,7 +86,10 @@ export function initUploadModal({
       return;
     }
     const order = ["UPLOADING", "QUEUED", "PROCESSING", "READY"];
-    const normalized = phase === "CACHE_HIT" ? "READY" : phase;
+    let normalized = phase === "CACHE_HIT" ? "READY" : phase;
+    if (normalized === "EXTRACTING") {
+      normalized = "UPLOADING";
+    }
     const activeIdx = order.indexOf(normalized);
     const steps = stepperEl.querySelectorAll("[data-step]");
     steps.forEach((stepEl) => {
@@ -115,15 +122,15 @@ export function initUploadModal({
 
   const defaultIdleMessage = () =>
     activeMode === "TIKTOK"
-      ? "Cole o link de um vídeo público do TikTok (https://www.tiktok.com/... ou https://vm.tiktok.com/...)."
-      : "Selecione um arquivo MP3, WAV ou OGG (até 20 MB) para analisar e salvar no Catálogo.";
+      ? "Cole o link de um vídeo público do TikTok (até 10 minutos)."
+      : "Escolha um MP3, WAV ou OGG (até 30 MB) para gerar sua partida.";
 
   const updateSubmitButtonState = () => {
     if (!btnSubmit) {
       return;
     }
     btnSubmit.textContent =
-      activeMode === "TIKTOK" ? "EXTRAIR TIKTOK & ANALISAR" : "ANALISAR COM PYTORCH";
+      activeMode === "TIKTOK" ? "Importar Link e Preparar" : "Preparar Música";
     btnSubmit.disabled = Boolean(activeFlow) || !canSubmitCurrentMode();
   };
 
@@ -195,49 +202,56 @@ export function initUploadModal({
       titleInput.value = deriveDefaultTitle(file.name);
     }
     updateSubmitButtonState();
-    setStatus("Arquivo validado. Clique em ANALISAR COM PYTORCH para enviar e salvar no catálogo.", "neutral");
+    setStatus("Arquivo pronto. Confirme os direitos de uso e clique em Preparar Música.", "neutral");
   };
 
   const handleFlowStateChange = (ev) => {
     setStepperPhase(ev.phase);
-    if (ev.phase === "UPLOADING" || ev.phase === "QUEUED" || ev.phase === "PROCESSING") {
+    if (
+      ev.phase === "UPLOADING" ||
+      ev.phase === "EXTRACTING" ||
+      ev.phase === "QUEUED" ||
+      ev.phase === "PROCESSING"
+    ) {
       setStatus(ev.message, "active");
-      if (workerMetaEl && ev.workerId) {
-        workerMetaEl.textContent = `WORKER: ${ev.workerId} // JOB: ${(ev.jobId || "").slice(0, 8)}…`;
-        workerMetaEl.classList.remove("is-hidden");
-      }
     } else if (ev.phase === "CACHE_HIT") {
-      setStatus(ev.message, "ready");
+      setStatus("Partitura pronta!", "ready");
       if (cacheHitBanner) {
-        cacheHitBanner.textContent = `⚡ SHA-256 CACHE HIT (${ev.uploadElapsedMs} ms) — DEDUPLICAÇÃO INSTANTÂNEA`;
-        cacheHitBanner.classList.remove("is-hidden");
+        cacheHitBanner.classList.add("is-hidden");
       }
     } else if (ev.phase === "READY") {
+      const localFile = activeMode === "FILE" ? selectedFile : null;
+      const isPending = ev.moderationStatus === "PENDING_REVIEW";
+      const canPlayNow = Boolean(localFile) || Boolean(ev.audioUrl) || !isPending;
       readyPayload = {
         ...ev,
-        file: activeMode === "FILE" ? selectedFile : null,
+        file: localFile,
         importSource: activeMode,
       };
-      setStatus(ev.message, "ready");
-      if (cacheHitBanner && (ev.cacheHit || ev.deduplicated)) {
-        cacheHitBanner.textContent = ev.cacheHit
-          ? `⚡ SHA-256 CACHE HIT (${ev.uploadElapsedMs} ms) • X-Cache: ${ev.chartCacheStatus}`
-          : `⚡ DEDUP SHA-256 (${ev.uploadElapsedMs} ms) • X-Cache: ${ev.chartCacheStatus}`;
-        cacheHitBanner.classList.remove("is-hidden");
+      if (isPending && !canPlayNow) {
+        setStatus("Áudio importado e enviado para curadoria antes de entrar no Setlist.", "ready");
+      } else if (isPending) {
+        setStatus("Pronta para jogar na sua sessão e enviada para revisão no Setlist.", "ready");
+      } else {
+        setStatus(ev.message || "Música pronta no Setlist e liberada para jogar!", "ready");
+      }
+      if (cacheHitBanner) {
+        cacheHitBanner.classList.add("is-hidden");
       }
       if (workerMetaEl) {
         const bpm = Math.round(ev.chartParsed?.bpm || 120);
         const beats = ev.chartParsed?.beats?.length || 0;
-        const events = ev.chartParsed?.events?.length || 0;
-        const workerPart = ev.workerId
-          ? `${ev.workerId} (${ev.processingMs} ms)`
-          : `CACHE (${ev.uploadElapsedMs} ms)`;
-        workerMetaEl.textContent = `${workerPart} • ${bpm} BPM • ${beats} BEATS • ${events} EVENTOS • SALVA NO CATÁLOGO`;
+        const accessNote = isPending
+          ? canPlayNow
+            ? "Sessão local · Aguardando Setlist"
+            : "Aguardando aprovação no Setlist"
+          : "Disponível no Setlist";
+        workerMetaEl.textContent = `${bpm} BPM · ${beats} batidas · ${accessNote}`;
         workerMetaEl.classList.remove("is-hidden");
       }
       if (btnLaunch) {
-        btnLaunch.classList.remove("is-hidden");
-        btnLaunch.disabled = false;
+        btnLaunch.classList.toggle("is-hidden", !canPlayNow);
+        btnLaunch.disabled = !canPlayNow;
       }
       if (btnSubmit) {
         btnSubmit.disabled = false;
@@ -252,15 +266,15 @@ export function initUploadModal({
         if (btnSubmit) {
           btnSubmit.disabled = true;
         }
-        setStatus(`Rate limit atingido (429). Nova tentativa liberada em ${remaining}s...`, "error");
+        setStatus(`Muitas solicitações seguidas. Aguarde ${remaining}s para tentar novamente.`, "error");
         retryCountdownId = window.setInterval(() => {
           remaining -= 1;
           if (remaining <= 0) {
             stopRetryCountdown();
             updateSubmitButtonState();
-            setStatus("Janela de rate limit renovada. Você pode tentar novamente.", "neutral");
+            setStatus("Pronto para tentar novamente.", "neutral");
           } else {
-            setStatus(`Rate limit atingido (429). Nova tentativa liberada em ${remaining}s...`, "error");
+            setStatus(`Muitas solicitações seguidas. Aguarde ${remaining}s para tentar novamente.`, "error");
           }
         }, 1000);
       }
@@ -380,7 +394,7 @@ export function initUploadModal({
       if (!check.valid) {
         setStatus(check.error, "error");
       } else {
-        setStatus("Link oficial do TikTok validado. Clique em EXTRAIR TIKTOK & ANALISAR.", "neutral");
+        setStatus("Link reconhecido. Confirme os direitos de uso e clique em Importar Link e Preparar.", "neutral");
       }
     }
     updateSubmitButtonState();
@@ -413,6 +427,10 @@ export function initUploadModal({
   fileInput?.addEventListener("change", () => {
     const file = fileInput.files?.[0] || null;
     applySelectedFile(file);
+  });
+
+  rightsCheckbox?.addEventListener("change", () => {
+    updateSubmitButtonState();
   });
 
   btnSubmit?.addEventListener("click", () => {

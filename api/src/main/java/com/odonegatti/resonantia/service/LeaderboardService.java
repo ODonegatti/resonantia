@@ -9,9 +9,13 @@ import com.odonegatti.resonantia.dto.SubmitRunRequest;
 import com.odonegatti.resonantia.dto.SubmitRunResponse;
 import com.odonegatti.resonantia.exception.AnalysisConflictException;
 import com.odonegatti.resonantia.exception.ResourceNotFoundException;
+import com.odonegatti.resonantia.exception.TrackModerationException;
 import com.odonegatti.resonantia.model.AnalysisJobEntity;
+import com.odonegatti.resonantia.model.ModerationStatus;
 import com.odonegatti.resonantia.model.PlayerBestRun;
 import com.odonegatti.resonantia.model.RunEntity;
+import com.odonegatti.resonantia.model.TrackEntity;
+import org.springframework.http.HttpStatus;
 import com.odonegatti.resonantia.repository.AnalysisJobRepository;
 import com.odonegatti.resonantia.repository.BeatmapRepository;
 import com.odonegatti.resonantia.repository.RunRepository;
@@ -149,7 +153,7 @@ public class LeaderboardService {
             log.warn("Redis unavailable during leaderboard query for {}; degrading to PostgreSQL: {}", sha256, ex.getMessage());
         }
 
-        if (!trackRepository.existsBySha256(sha256)) {
+        if (!trackRepository.isApprovedBySha256(sha256)) {
             throw new ResourceNotFoundException("Track", sha256);
         }
 
@@ -181,6 +185,22 @@ public class LeaderboardService {
     }
 
     private void ensureBeatmapReadyForRuns(String sha256) {
+        Optional<TrackEntity> trackOpt = trackRepository.findBySha256(sha256);
+        if (trackOpt.isPresent()) {
+            ModerationStatus status = trackOpt.get().moderationStatus() != null
+                    ? trackOpt.get().moderationStatus()
+                    : ModerationStatus.APPROVED;
+            if (status == ModerationStatus.REJECTED) {
+                throw new ResourceNotFoundException("Track", sha256);
+            }
+            if (status != ModerationStatus.APPROVED) {
+                throw new TrackModerationException(
+                        HttpStatus.FORBIDDEN,
+                        "TRACK_NOT_APPROVED",
+                        "Apenas músicas aprovadas no Setlist aceitam pontuação no ranking."
+                );
+            }
+        }
         if (beatmapRepository.existsByTrackSha256(sha256)) {
             return;
         }

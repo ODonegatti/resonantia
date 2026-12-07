@@ -1,12 +1,15 @@
 package com.odonegatti.resonantia.service;
 
+import com.odonegatti.resonantia.config.ModerationProperties;
 import com.odonegatti.resonantia.config.ResonantiaProperties;
 import com.odonegatti.resonantia.dto.TrackMetadataResponse;
 import com.odonegatti.resonantia.exception.AnalysisConflictException;
 import com.odonegatti.resonantia.exception.ResourceNotFoundException;
 import com.odonegatti.resonantia.model.AnalysisJobEntity;
 import com.odonegatti.resonantia.model.AnalysisJobStatus;
+import com.odonegatti.resonantia.model.ModerationStatus;
 import com.odonegatti.resonantia.model.TrackEntity;
+import com.odonegatti.resonantia.model.TrackSourceType;
 import com.odonegatti.resonantia.repository.AnalysisJobRepository;
 import com.odonegatti.resonantia.repository.BeatmapRepository;
 import com.odonegatti.resonantia.repository.TrackRepository;
@@ -146,5 +149,43 @@ class BeatmapQueryServiceTest {
         assertThat(meta.latestJobStatus()).isEqualTo(AnalysisJobStatus.COMPLETED);
         assertThat(meta.streamUrl()).isNull();
         assertThat(meta.chartUrl()).isEqualTo("/api/tracks/" + SHA + "/chart");
+    }
+
+    @Test
+    void shouldBlockPendingChartForPublicAndAllowWithAccessTokenWithoutPublicRedisCache() {
+        ChartAccessTokenService tokenService = new ChartAccessTokenService(
+                new ModerationProperties(true, true, 50, "secret-key-test", 3600L)
+        );
+        BeatmapQueryService moderatedService = new BeatmapQueryService(
+                redisTemplate,
+                beatmapRepository,
+                trackRepository,
+                analysisJobRepository,
+                new ResonantiaProperties(
+                        new ResonantiaProperties.HealthProperties(2),
+                        new ResonantiaProperties.StorageProperties("/data/uploads", 20),
+                        new ResonantiaProperties.RedisProperties("s", "g", "d", 86_400, 86_400, 3_600),
+                        new ResonantiaProperties.SseProperties(300_000, 15_000),
+                        new ResonantiaProperties.RateLimitProperties(true, 5, 30, 60, true),
+                        new ResonantiaProperties.LeaderboardProperties(20, 100, 60),
+                        new ResonantiaProperties.RunsProperties(16_384)
+                ),
+                tokenService
+        );
+        when(redisTemplate.opsForValue()).thenReturn(valueOps);
+        when(valueOps.get("resonantia:chart:" + SHA)).thenReturn(null);
+        when(trackRepository.findBySha256(SHA)).thenReturn(Optional.of(new TrackEntity(
+                SHA, "Local Song", "User", "local.mp3", "audio/mpeg", 1000L, 120.0, 22050,
+                "aa/" + SHA + ".mp3", NOW, ModerationStatus.PENDING_REVIEW, TrackSourceType.COMMUNITY_UPLOAD, null, null, null
+        )));
+        when(beatmapRepository.findChartJsonByTrackSha256(SHA)).thenReturn(Optional.of(CHART_JSON));
+
+        assertThatThrownBy(() -> moderatedService.getChart(SHA, null, false))
+                .isInstanceOf(ResourceNotFoundException.class);
+
+        String token = tokenService.issueToken(SHA);
+        BeatmapQueryService.ChartLookupResult localRes = moderatedService.getChart(SHA, token, false);
+        assertThat(localRes.chartJson()).isEqualTo(CHART_JSON);
+        assertThat(localRes.cacheStatus()).isEqualTo(BeatmapQueryService.CACHE_BYPASS);
     }
 }

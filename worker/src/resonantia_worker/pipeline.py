@@ -245,6 +245,9 @@ class AudioAnalysisPipeline:
         persist_start = time.perf_counter()
         total_elapsed_ms = int(round((time.perf_counter() - overall_start) * 1_000.0))
 
+        cache_chart_raw = job.payload.get("cache_chart", "true").strip().lower()
+        cache_chart = cache_chart_raw not in ("false", "0", "no")
+
         self._postgres_repo.save_beatmap_and_complete_job(
             job_id=job_id,
             track_sha256=sha256,
@@ -263,6 +266,7 @@ class AudioAnalysisPipeline:
             attempt=job.attempt_count,
             processing_ms=total_elapsed_ms,
             chart_json_text=output.chart_json,
+            cache_chart=cache_chart,
         )
         persist_ms = round((time.perf_counter() - persist_start) * 1_000.0, 2)
         final_total_ms = round((time.perf_counter() - overall_start) * 1_000.0, 2)

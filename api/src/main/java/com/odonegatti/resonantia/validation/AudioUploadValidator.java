@@ -37,6 +37,10 @@ public class AudioUploadValidator {
         this.maxUploadSizeBytes = maxUploadSizeBytes;
     }
 
+    public long getMaxUploadSizeBytes() {
+        return maxUploadSizeBytes;
+    }
+
     public void validateUploadPreconditions(MultipartFile file) {
         if (file == null || file.isEmpty() || file.getSize() <= 0) {
             throw new IllegalArgumentException("Audio file must not be empty");

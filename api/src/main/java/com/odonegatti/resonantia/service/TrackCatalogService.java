@@ -4,6 +4,7 @@ import com.odonegatti.resonantia.dto.TrackCatalogItemDto;
 import com.odonegatti.resonantia.dto.TrackCatalogPageResponse;
 import com.odonegatti.resonantia.exception.AudioStorageException;
 import com.odonegatti.resonantia.exception.ResourceNotFoundException;
+import com.odonegatti.resonantia.model.ModerationStatus;
 import com.odonegatti.resonantia.model.TrackCatalogRow;
 import com.odonegatti.resonantia.model.TrackEntity;
 import com.odonegatti.resonantia.repository.TrackRepository;
@@ -80,9 +81,27 @@ public class TrackCatalogService {
     }
 
     public AudioFileResult loadTrackAudio(String rawSha256) {
+        return loadTrackAudio(rawSha256, false);
+    }
+
+    public AudioFileResult loadAdminTrackAudio(String rawSha256) {
+        return loadTrackAudio(rawSha256, true);
+    }
+
+    private AudioFileResult loadTrackAudio(String rawSha256, boolean allowPendingForAdmin) {
         String sha256 = Sha256Validator.normalizeAndValidate(rawSha256);
         TrackEntity track = trackRepository.findBySha256(sha256)
                 .orElseThrow(() -> new ResourceNotFoundException("Track", sha256));
+
+        ModerationStatus status = track.moderationStatus() != null
+                ? track.moderationStatus()
+                : ModerationStatus.APPROVED;
+        if (status == ModerationStatus.REJECTED) {
+            throw new ResourceNotFoundException("Track", sha256);
+        }
+        if (status != ModerationStatus.APPROVED && !allowPendingForAdmin) {
+            throw new ResourceNotFoundException("Track", sha256);
+        }
 
         Path resolvedPath = audioStorageService.resolveConfinedPath(track.storagePath());
         if (!Files.isRegularFile(resolvedPath)) {

@@ -36,10 +36,295 @@ ALLOWED_TIKTOK_HOSTS: frozenset[str] = frozenset(
 )
 
 MAX_URL_LENGTH: int = 512
-DEFAULT_MAX_BYTES: int = 20 * 1024 * 1024
+DEFAULT_MAX_BYTES: int = 30 * 1024 * 1024
 DEFAULT_MAX_DURATION_SEC: int = 600
-DEFAULT_SUBPROCESS_TIMEOUT_SEC: int = 45
+DEFAULT_SUBPROCESS_TIMEOUT_SEC: int = 180
+DEFAULT_PRECHECK_TIMEOUT_SEC: int = 25
 MAX_META_LEN: int = 160
+
+
+def select_target_bitrate_kbps(duration_sec: float | None) -> int:
+    """Seleciona bitrate adaptativo: 256 kbps até 6 min; 192 kbps até 10 min (cabe < 30 MB)."""
+    if duration_sec is not None and duration_sec > 360.0:
+        return 192
+    return 256
+
+
+def probe_tiktok_metadata(
+    canonical_url: str,
+    *,
+    max_duration_sec: int = DEFAULT_MAX_DURATION_SEC,
+    timeout_sec: int = DEFAULT_PRECHECK_TIMEOUT_SEC,
+    runner: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run,
+) -> dict[str, Any]:
+    """Pré-verifica metadados e duração via `--dump-single-json` antes de baixar qualquer vídeo."""
+    yt_dlp_bin = shutil.which("yt-dlp") or "yt-dlp"
+    cmd = [
+        yt_dlp_bin,
+        "--no-playlist",
+        "--no-exec",
+        "--no-warnings",
+        "--skip-download",
+        "--dump-single-json",
+        "--socket-timeout",
+        "15",
+        "--",
+        canonical_url,
+    ]
+    try:
+        proc = runner(cmd, capture_output=True, text=True, timeout=timeout_sec, check=False)
+    except subprocess.TimeoutExpired as exc:
+        raise TikTokExtractionError(
+            "Tempo limite excedido ao consultar metadados do TikTok.",
+            status_code=504,
+            error_code="TIKTOK_TIMEOUT",
+        ) from exc
+    except FileNotFoundError as exc:
+        raise TikTokExtractionError(
+            "Extrator yt-dlp indisponível no container media-extractor.",
+            status_code=503,
+            error_code="EXTRACTOR_UNAVAILABLE",
+        ) from exc
+
+    if proc.returncode != 0:
+        stderr = (proc.stderr or proc.stdout or "")
+        classified = _classify_yt_dlp_error(stderr)
+        if classified.error_code in {"TIKTOK_VERIFICATION_REQUIRED", "TIKTOK_VIDEO_UNAVAILABLE"}:
+            raise classified
+        return {}
+
+    raw_stdout = (proc.stdout or "").strip()
+    if not raw_stdout:
+        return {}
+    try:
+        parsed = json.loads(raw_stdout)
+    except ValueError:
+        return {}
+    if not isinstance(parsed, dict):
+        return {}
+
+    duration_raw = parsed.get("duration")
+    if isinstance(duration_raw, (int, float)) and duration_raw > float(max_duration_sec):
+        raise TikTokExtractionError(
+            f"O vídeo excede a duração máxima permitida ({max_duration_sec}s).",
+            status_code=422,
+            error_code="TIKTOK_DURATION_EXCEEDED",
+        )
+    return parsed
+
+
+def sanitize_mp3_cdr(
+    input_path: Path,
+    output_path: Path,
+    *,
+    max_bytes: int = DEFAULT_MAX_BYTES,
+    max_duration_sec: int = DEFAULT_MAX_DURATION_SEC,
+    bitrate_kbps: int = 192,
+    timeout_sec: int = 60,
+    runner: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run,
+) -> tuple[bytes, float]:
+    """Valida via ffprobe e reconstrói apenas o stream de áudio MP3 sem metadados nem payloads ocultos."""
+    ffprobe_bin = shutil.which("ffprobe") or "ffprobe"
+    ffmpeg_bin = shutil.which("ffmpeg") or "ffmpeg"
+
+    probe_cmd = [
+        ffprobe_bin,
+        "-v",
+        "error",
+        "-show_entries",
+        "format=format_name,duration,size:stream=index,codec_type,codec_name,channels,sample_rate,bit_rate,duration:stream_disposition=attached_pic",
+        "-of",
+        "json",
+        str(input_path),
+    ]
+    try:
+        probe_proc = runner(probe_cmd, capture_output=True, text=True, timeout=min(15, timeout_sec), check=False)
+    except (subprocess.TimeoutExpired, FileNotFoundError) as exc:
+        raise TikTokExtractionError(
+            "Falha ao inspecionar integridade do áudio extraído.",
+            status_code=422,
+            error_code="AUDIO_CDR_PROBE_FAILED",
+        ) from exc
+
+    if probe_proc.returncode != 0 or not (probe_proc.stdout or "").strip():
+        raise TikTokExtractionError(
+            "Arquivo extraído falhou na inspeção estrutural de áudio.",
+            status_code=422,
+            error_code="MALICIOUS_OR_CORRUPT_AUDIO",
+        )
+
+    try:
+        probe_json = json.loads(probe_proc.stdout)
+    except ValueError as exc:
+        raise TikTokExtractionError(
+            "Metadados de container inválidos.",
+            status_code=422,
+            error_code="MALICIOUS_OR_CORRUPT_AUDIO",
+        ) from exc
+
+    fmt_tokens = {
+        tok.strip().lower()
+        for tok in str(probe_json.get("format", {}).get("format_name", "")).split(",")
+        if tok.strip()
+    }
+    if "mp3" not in fmt_tokens:
+        raise TikTokExtractionError(
+            "Container de áudio inválido após extração.",
+            status_code=415,
+            error_code="UNSUPPORTED_AUDIO_CONTAINER",
+        )
+
+    streams = probe_json.get("streams")
+    if not isinstance(streams, list) or not streams:
+        raise TikTokExtractionError(
+            "Nenhum stream de áudio válido encontrado.",
+            status_code=422,
+            error_code="INVALID_AUDIO_STREAM_LAYOUT",
+        )
+
+    audio_streams: list[dict[str, Any]] = []
+    for stream in streams:
+        codec_type = str(stream.get("codec_type", "")).strip().lower()
+        if codec_type == "audio":
+            audio_streams.append(stream)
+        elif codec_type == "video":
+            attached_pic = int((stream.get("disposition") or {}).get("attached_pic", 0) or 0)
+            if attached_pic != 1:
+                raise TikTokExtractionError(
+                    "Streams de vídeo embutidos são proibidos por segurança.",
+                    status_code=422,
+                    error_code="FORBIDDEN_VIDEO_STREAM",
+                )
+        else:
+            raise TikTokExtractionError(
+                "Stream não suportado rejeitado pela política de segurança.",
+                status_code=422,
+                error_code="FORBIDDEN_MEDIA_STREAM",
+            )
+
+    if len(audio_streams) != 1:
+        raise TikTokExtractionError(
+            "O arquivo precisa conter exatamente um stream de áudio.",
+            status_code=422,
+            error_code="INVALID_AUDIO_STREAM_LAYOUT",
+        )
+
+    audio_stream = audio_streams[0]
+    codec_name = str(audio_stream.get("codec_name", "")).strip().lower()
+    if codec_name not in {"mp3", "mp3float"}:
+        raise TikTokExtractionError(
+            "Codec incompatível no stream de áudio extraído.",
+            status_code=415,
+            error_code="UNSUPPORTED_AUDIO_CODEC",
+        )
+
+    try:
+        sample_rate = int(audio_stream.get("sample_rate") or 0)
+        channels = int(audio_stream.get("channels") or 0)
+    except (TypeError, ValueError) as exc:
+        raise TikTokExtractionError(
+            "Parâmetros de áudio inválidos.",
+            status_code=422,
+            error_code="INVALID_AUDIO_PARAMETERS",
+        ) from exc
+
+    if sample_rate < 8000 or sample_rate > 192000 or channels < 1 or channels > 8:
+        raise TikTokExtractionError(
+            "Taxa de amostragem ou canais fora dos limites seguros.",
+            status_code=422,
+            error_code="INVALID_AUDIO_PARAMETERS",
+        )
+
+    duration_val = -1.0
+    for candidate in (probe_json.get("format", {}).get("duration"), audio_stream.get("duration")):
+        try:
+            parsed = float(candidate)  # type: ignore[arg-type]
+            if parsed > 0:
+                duration_val = parsed
+                break
+        except (TypeError, ValueError):
+            continue
+
+    if duration_val <= 0.05:
+        raise TikTokExtractionError(
+            "Duração de áudio corrompida ou curta demais.",
+            status_code=422,
+            error_code="MALICIOUS_OR_CORRUPT_AUDIO",
+        )
+    if duration_val > float(max_duration_sec):
+        raise TikTokExtractionError(
+            f"O vídeo excede a duração máxima permitida ({max_duration_sec}s).",
+            status_code=422,
+            error_code="TIKTOK_DURATION_EXCEEDED",
+        )
+
+    out_sr = min(sample_rate, 48_000)
+    out_ch = min(channels, 2)
+    encode_cmd = [
+        ffmpeg_bin,
+        "-y",
+        "-v",
+        "error",
+        "-nostdin",
+        "-t",
+        str(max_duration_sec + 1),
+        "-i",
+        str(input_path),
+        "-vn",
+        "-sn",
+        "-dn",
+        "-map",
+        "0:a:0",
+        "-map_metadata",
+        "-1",
+        "-id3v2_version",
+        "0",
+        "-fflags",
+        "+bitexact",
+        "-ar",
+        str(out_sr),
+        "-ac",
+        str(out_ch),
+        "-f",
+        "mp3",
+        "-c:a",
+        "libmp3lame",
+        "-b:a",
+        f"{int(bitrate_kbps)}k",
+        "-write_xing",
+        "0",
+        str(output_path),
+    ]
+    try:
+        enc_proc = runner(encode_cmd, capture_output=True, text=True, timeout=timeout_sec, check=False)
+    except (subprocess.TimeoutExpired, FileNotFoundError) as exc:
+        raise TikTokExtractionError(
+            "Tempo excedido durante sanitização CDR do áudio.",
+            status_code=504,
+            error_code="CDR_TIMEOUT",
+        ) from exc
+
+    if enc_proc.returncode != 0 or not output_path.is_file():
+        raise TikTokExtractionError(
+            "Falha ao reconstruir stream de áudio limpo.",
+            status_code=422,
+            error_code="MALICIOUS_OR_CORRUPT_AUDIO",
+        )
+
+    clean_bytes = output_path.read_bytes()
+    if len(clean_bytes) <= 0:
+        raise TikTokExtractionError(
+            "Áudio reconstruído vazio.",
+            status_code=422,
+            error_code="TIKTOK_EMPTY_AUDIO",
+        )
+    if len(clean_bytes) > max_bytes:
+        raise TikTokExtractionError(
+            f"O áudio sanitizado excede o limite de {max_bytes // (1024 * 1024)} MB.",
+            status_code=413,
+            error_code="TIKTOK_FILE_TOO_LARGE",
+        )
+    return clean_bytes, duration_val
 
 
 class TikTokExtractionError(Exception):
@@ -173,7 +458,7 @@ def _classify_yt_dlp_error(stderr: str) -> TikTokExtractionError:
         )
     if "file is larger than max-filesize" in lower or "max-filesize" in lower:
         return TikTokExtractionError(
-            "O áudio extraído do vídeo excede o limite máximo de 20 MB.",
+            "O arquivo remoto excede o teto operacional permitido para download.",
             status_code=413,
             error_code="TIKTOK_FILE_TOO_LARGE",
         )
@@ -197,10 +482,28 @@ def extract_tiktok_audio(
     max_duration_sec: int = DEFAULT_MAX_DURATION_SEC,
     timeout_sec: int = DEFAULT_SUBPROCESS_TIMEOUT_SEC,
     runner: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run,
+    probe_runner: Callable[..., subprocess.CompletedProcess[str]] | None = None,
 ) -> ExtractedTikTokAudio:
-    """Baixa e converte para MP3 (128 kbps) o áudio de um link público do TikTok."""
+    """Baixa bestaudio e reconstrói em MP3 adaptativo (256/192 kbps) com pré-checagem e CDR."""
     canonical_url = validate_tiktok_url(raw_url)
     yt_dlp_bin = shutil.which("yt-dlp") or "yt-dlp"
+
+    precheck_info: dict[str, Any] = {}
+    if probe_runner is not None or runner is subprocess.run:
+        precheck_info = probe_tiktok_metadata(
+            canonical_url,
+            max_duration_sec=max_duration_sec,
+            timeout_sec=min(DEFAULT_PRECHECK_TIMEOUT_SEC, timeout_sec),
+            runner=probe_runner or runner,
+        )
+
+    precheck_duration_raw = precheck_info.get("duration")
+    precheck_duration = (
+        float(precheck_duration_raw)
+        if isinstance(precheck_duration_raw, (int, float)) and precheck_duration_raw > 0
+        else None
+    )
+    target_bitrate_kbps = select_target_bitrate_kbps(precheck_duration)
 
     with tempfile.TemporaryDirectory(prefix="resonantia-tiktok-") as tmp_dir_str:
         tmp_dir = Path(tmp_dir_str)
@@ -213,16 +516,18 @@ def extract_tiktok_audio(
             "--no-warnings",
             "--restrict-filenames",
             "--socket-timeout",
-            "15",
+            "20",
             "--retries",
             "2",
+            "-f",
+            "bestaudio[ext=m4a]/bestaudio/best",
             "--max-filesize",
-            "30M",
+            "150M",
             "--extract-audio",
             "--audio-format",
             "mp3",
             "--audio-quality",
-            "128K",
+            f"{target_bitrate_kbps}K",
             "--write-info-json",
             "--no-write-playlist-metafiles",
             "-o",
@@ -307,7 +612,21 @@ def extract_tiktok_audio(
         title = sanitize_metadata_text(raw_title, f"TikTok Track {video_id[:12]}".strip())
         artist = sanitize_metadata_text(raw_artist, "TikTok Import")
         filename = build_safe_filename(title, video_id)
-        audio_bytes = mp3_path.read_bytes()
+        if runner is subprocess.run:
+            cdr_output = tmp_dir / "track_cdr.mp3"
+            final_bitrate = select_target_bitrate_kbps(duration_sec if duration_sec is not None else precheck_duration)
+            audio_bytes, verified_duration = sanitize_mp3_cdr(
+                mp3_path,
+                cdr_output,
+                max_bytes=max_bytes,
+                max_duration_sec=max_duration_sec,
+                bitrate_kbps=final_bitrate,
+                timeout_sec=max(45, timeout_sec),
+            )
+            if duration_sec is None:
+                duration_sec = verified_duration
+        else:
+            audio_bytes = mp3_path.read_bytes()
 
         return ExtractedTikTokAudio(
             audio_bytes=audio_bytes,
@@ -433,7 +752,7 @@ def main() -> None:
     )
     host = os.getenv("EXTRACTOR_HOST", "0.0.0.0")
     port = int(os.getenv("EXTRACTOR_PORT", "8090"))
-    max_bytes = int(os.getenv("MAX_UPLOAD_SIZE_MB", "20")) * 1024 * 1024
+    max_bytes = int(os.getenv("MAX_UPLOAD_SIZE_MB", "30")) * 1024 * 1024
     max_duration_sec = int(os.getenv("TIKTOK_MAX_DURATION_SEC", str(DEFAULT_MAX_DURATION_SEC)))
     timeout_sec = int(os.getenv("TIKTOK_SUBPROCESS_TIMEOUT_SEC", str(DEFAULT_SUBPROCESS_TIMEOUT_SEC)))
 

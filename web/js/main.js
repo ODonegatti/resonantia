@@ -11,6 +11,7 @@
  *    - Gestor central de foco de modais (inputs HTML nunca vazam para a Godot).
  */
 
+import { initAdminModal } from "./admin-modal.js";
 import { createApiClient } from "./api-client.js";
 import { ResonantiaAudioEngine } from "./audio-engine.js";
 import {
@@ -62,6 +63,13 @@ const dom = {
   telemetryBridge: document.getElementById("telemetry-bridge"),
 };
 
+const SECTION_LABELS = {
+  CALM: "Calma",
+  BUILDUP: "Crescendo",
+  DROP: "Clímax",
+  COOLDOWN: "Alívio",
+};
+
 const apiClient = createApiClient({ baseUrl: "/api" });
 const audioEngine = new ResonantiaAudioEngine();
 
@@ -86,11 +94,17 @@ const state = {
   demoCatalogController: null,
   uploadController: null,
   leaderboardController: null,
+  adminController: null,
   lastRunSummary: null,
+  lastRunLocalBest: null,
+  pendingPostRunModal: false,
 };
 
 function setBridgeBadge(label, statusKey) {
-  dom.telemetryBridge.textContent = `JSBRIDGE: ${label}`;
+  if (!dom.telemetryBridge) {
+    return;
+  }
+  dom.telemetryBridge.textContent = label;
   dom.telemetryBridge.dataset.state = statusKey;
 }
 
@@ -118,15 +132,19 @@ function setCacheBadge(text = "", tone = "cyan") {
 
 function updateOffsetBadge() {
   if (dom.telemetryOffset) {
-    dom.telemetryOffset.textContent = `OFFSET: ${formatOffsetMs(state.calibrationOffsetMs)}`;
+    dom.telemetryOffset.textContent = `Sincronia: ${formatOffsetMs(state.calibrationOffsetMs)}`;
   }
 }
 
 function updateModePill() {
-  const modeLabel = state.apiOnline ? "API ONLINE" : "STATIC DEMO";
+  const modeLabel = state.apiOnline ? "Setlist Online" : "Modo Local";
   const bpmRounded = Math.round(state.bpm || 120);
-  dom.modePill.dataset.mode = state.apiOnline ? "api" : "static";
-  dom.modePillText.textContent = `${bpmRounded} BPM // WEBGL2 • ${modeLabel}`;
+  if (dom.modePill) {
+    dom.modePill.dataset.mode = state.apiOnline ? "api" : "static";
+  }
+  if (dom.modePillText) {
+    dom.modePillText.textContent = `${bpmRounded} BPM · ${modeLabel}`;
+  }
 }
 
 function updateProgress(current, total) {
@@ -161,10 +179,10 @@ function updatePlaybackButton(isPlaying, isPaused = false) {
   dom.btnTogglePlayback.disabled = !state.godotReady || !state.demoStarted;
   if (state.playing && !state.paused) {
     dom.playbackIcon.innerHTML = "&#10074;&#10074;";
-    dom.playbackLabel.textContent = "PAUSE";
+    dom.playbackLabel.textContent = "Pausar";
   } else {
     dom.playbackIcon.innerHTML = "&#9654;";
-    dom.playbackLabel.textContent = state.demoStarted ? "RESUME" : "PLAY";
+    dom.playbackLabel.textContent = state.demoStarted ? "Continuar" : "Tocar";
   }
 }
 
@@ -252,7 +270,7 @@ function applyTelemetry(snapshot) {
   }
 
   if (snapshot.track_title) {
-    const nextTitle = String(snapshot.track_title).toUpperCase();
+    const nextTitle = String(snapshot.track_title);
     if (dom.telemetryTrack.textContent !== nextTitle) {
       dom.telemetryTrack.textContent = nextTitle;
     }
@@ -265,18 +283,18 @@ function applyTelemetry(snapshot) {
 
   const bar = Number.isFinite(snapshot.bar) ? snapshot.bar : 1;
   const beatInBar = Number.isFinite(snapshot.beat_in_bar) ? snapshot.beat_in_bar : 1;
-  const nextBarText = `BAR ${bar}.${beatInBar}`;
-  if (dom.telemetryBarBeat.textContent !== nextBarText) {
+  const nextBarText = `Compasso ${bar}.${beatInBar}`;
+  if (dom.telemetryBarBeat && dom.telemetryBarBeat.textContent !== nextBarText) {
     dom.telemetryBarBeat.textContent = nextBarText;
   }
 
   const validSections = new Set(["CALM", "BUILDUP", "DROP", "COOLDOWN"]);
   const sectionName = validSections.has(snapshot.section) ? snapshot.section : "CALM";
-  if (dom.sectionPill.dataset.section !== sectionName) {
+  if (dom.sectionPill && dom.sectionPill.dataset.section !== sectionName) {
     dom.sectionPill.dataset.section = sectionName;
   }
-  const nextSecText = `SECTION: ${sectionName}`;
-  if (dom.telemetrySection.textContent !== nextSecText) {
+  const nextSecText = SECTION_LABELS[sectionName] || "Calma";
+  if (dom.telemetrySection && dom.telemetrySection.textContent !== nextSecText) {
     dom.telemetrySection.textContent = nextSecText;
   }
 
@@ -330,6 +348,9 @@ async function checkApiHealth() {
   if (state.uploadController) {
     state.uploadController.syncOnlineView();
   }
+  if (state.adminController) {
+    await state.adminController.refreshSession();
+  }
 }
 
 async function loadInitialCatalog() {
@@ -339,7 +360,7 @@ async function loadInitialCatalog() {
     const first = state.demoTracks[0];
     state.activeTrack = { ...first, sourceType: "DEMO" };
     state.bpm = first.bpm;
-    dom.telemetryTrack.textContent = String(first.title).toUpperCase();
+    dom.telemetryTrack.textContent = String(first.title);
     updateModePill();
     return;
   } catch (err) {
@@ -371,7 +392,7 @@ async function loadInitialCatalog() {
   ];
   state.activeTrack = { ...state.demoTracks[0], sourceType: "DEMO" };
   state.bpm = parsed.bpm || 120;
-  dom.telemetryTrack.textContent = String(state.activeTrack.title).toUpperCase();
+  dom.telemetryTrack.textContent = String(state.activeTrack.title);
   updateModePill();
 }
 
@@ -403,7 +424,7 @@ async function launchTrackSession({
   stopExternalClockSyncLoop();
   audioEngine.stop();
   dom.btnPlayDemo.disabled = true;
-  setEngineHint(`Preparando "${track.title}" via Web Audio API...`, "");
+  setEngineHint(`Preparando "${track.title}"...`, "");
 
   try {
     await audioEngine.ensureContext();
@@ -460,12 +481,12 @@ async function launchTrackSession({
       await audioEngine.play({ loop: state.activeTrackLoop, offsetSec: 0 });
       state.demoStarted = true;
       dom.btnPlayDemo.classList.add("is-active");
-      dom.btnPlayDemoLabel.textContent = "TRACK CATALOG";
+      dom.btnPlayDemoLabel.textContent = "Setlist";
       updatePlaybackButton(true, false);
       startExternalClockSyncLoop();
       dom.canvas.focus();
       setEngineHint(
-        `${state.activeTrack.title} (${Math.round(state.bpm)} BPM · offset ${formatOffsetMs(state.calibrationOffsetMs)}).`,
+        `${state.activeTrack.title} (${Math.round(state.bpm)} BPM · sincronia ${formatOffsetMs(state.calibrationOffsetMs)})`,
         "is-ready"
       );
       return true;
@@ -473,7 +494,7 @@ async function launchTrackSession({
 
     setBridgeBadge("ERR", "error");
     setEngineHint(
-      `Falha ao carregar chart na Godot: ${syncResult?.error || "sem resposta da bridge"}`,
+      `Não foi possível iniciar a partitura: ${syncResult?.error || "tente novamente."}`,
       "is-error"
     );
     return false;
@@ -490,7 +511,7 @@ async function launchTrackSession({
 }
 
 async function selectAndPlayCatalogTrack(track) {
-  setEngineHint(`Carregando partitura TCN de "${track.title}"...`, "");
+  setEngineHint(`Carregando "${track.title}"...`, "");
 
   if (track.sourceType === "API") {
     const chartRes = await apiClient.getTrackChart(track.sha256);
@@ -506,14 +527,14 @@ async function selectAndPlayCatalogTrack(track) {
       audioUrl: localBlob ? "" : resolvedAudioUrl,
       audioBlob: localBlob,
       loop: false,
-      cacheBadgeText: `LIBRARY • X-Cache: ${chartRes.cacheStatus}`,
-      cacheBadgeTone: chartRes.cacheStatus === "HIT" ? "emerald" : "cyan",
+      cacheBadgeText: "Setlist",
+      cacheBadgeTone: "emerald",
     });
   }
 
   const response = await fetch(track.chart_url, { cache: "no-store" });
   if (!response.ok) {
-    setEngineHint(`Chart ${track.chart_url} retornou HTTP ${response.status}.`, "is-error");
+    setEngineHint(`Não foi possível carregar a partitura de "${track.title}".`, "is-error");
     return false;
   }
   const rawJson = await response.text();
@@ -523,7 +544,7 @@ async function selectAndPlayCatalogTrack(track) {
     chartRawJson: rawJson,
     audioUrl: track.audio_url,
     loop: isLoop,
-    cacheBadgeText: "CC0 • TCN v1",
+    cacheBadgeText: "Oficial",
     cacheBadgeTone: "cyan",
   });
 }
@@ -539,9 +560,9 @@ function registerGlobalCallbacks() {
     if (dom.btnUploadTrack) {
       dom.btnUploadTrack.disabled = false;
     }
-    setBridgeBadge("READY", "ready");
+    setBridgeBadge("OK", "ready");
     setEngineHint(
-      `Pronto! Abra TRACK CATALOG para pesquisar músicas e rankings, ou UPLOAD / TIKTOK (offset ${formatOffsetMs(state.calibrationOffsetMs)}).`,
+      `Arena pronta! Escolha uma música no Setlist ou envie uma nova faixa (${formatOffsetMs(state.calibrationOffsetMs)}).`,
       "is-ready"
     );
 
@@ -568,7 +589,7 @@ function registerGlobalCallbacks() {
     }
     if (!result.ok) {
       setBridgeBadge("ERR", "error");
-      setEngineHint(`Erro JSBridge: ${result.error || "payload rejeitado"}`, "is-error");
+      setEngineHint(`Erro ao iniciar partida: ${result.error || "tente novamente."}`, "is-error");
       return;
     }
     if (result.action === "loadChartAndStart" || result.action === "loadChart") {
@@ -594,6 +615,7 @@ function registerGlobalCallbacks() {
   };
 
   window.onResonantiaRestartRequested = async () => {
+    state.pendingPostRunModal = false;
     if (!state.demoStarted) {
       return;
     }
@@ -628,16 +650,27 @@ function registerGlobalCallbacks() {
 
     const activeSha = state.activeTrack?.sha256 || summary.telemetryJson?.trackSha256 || "";
     const localRes = activeSha ? saveLocalBest(activeSha, summary) : { personalBest: false };
+    state.lastRunLocalBest = localRes;
+    state.pendingPostRunModal = true;
     const tel = summary.telemetryJson || {};
     const rank = tel.rank || "C";
     const score = Number(summary.score || 0);
     const acc = Number(summary.accuracy || 0).toFixed(1);
-    const pbSuffix = localRes.personalBest ? " • NEW LOCAL BEST!" : "";
+    const pbSuffix = localRes.personalBest ? " • NOVO RECORDE PESSOAL!" : "";
     setEngineHint(
-      `Run finalizada · Rank ${rank} · Score ${score} · Acc ${acc}%${pbSuffix}`,
+      `Partida encerrada · Rank ${rank} · Score ${score} · Precisão ${acc}%${pbSuffix}`,
       tel.outcome === "DEFEATED" ? "is-error" : "is-ready"
     );
+  };
 
+  window.onResonantiaRunSummaryClosed = (runSummaryJson) => {
+    const summary = safeParseJson(runSummaryJson) || state.lastRunSummary;
+    if (!summary || !state.pendingPostRunModal) {
+      return;
+    }
+    state.pendingPostRunModal = false;
+    const activeSha = state.activeTrack?.sha256 || summary.telemetryJson?.trackSha256 || "";
+    const localRes = state.lastRunLocalBest || (activeSha ? { personalBest: false } : { personalBest: false });
     if (state.leaderboardController && typeof state.leaderboardController.openPostRun === "function") {
       void state.leaderboardController.openPostRun({
         track: state.activeTrack,
@@ -645,6 +678,18 @@ function registerGlobalCallbacks() {
         localBestResult: localRes,
       });
     }
+  };
+
+  window.onResonantiaExitRequested = () => {
+    state.pendingPostRunModal = false;
+    stopExternalClockSyncLoop();
+    audioEngine.stop();
+    state.demoStarted = false;
+    dom.btnPlayDemo.classList.remove("is-active");
+    dom.btnPlayDemoLabel.textContent = "Setlist";
+    updatePlaybackButton(false, false);
+    setEngineHint("Partida encerrada. Escolha outra música no Setlist ou envie uma nova faixa.", "");
+    dom.btnPlayDemo?.focus();
   };
 }
 
@@ -734,8 +779,8 @@ async function probeFileSize(url) {
 async function bootGodotEngine() {
   if (!detectWebGL2Support()) {
     showOverlayError(
-      "WEBGL2 INDISPONÍVEL",
-      "Ative a aceleração de hardware no navegador (Chrome/Edge) para executar o motor Godot 4."
+      "Aceleração Gráfica Indisponível",
+      "Ative a aceleração de hardware nas configurações do navegador para abrir a arena."
     );
     return;
   }
@@ -744,15 +789,15 @@ async function bootGodotEngine() {
     const probe = await fetch(GODOT_LOADER_SCRIPT, { method: "HEAD", cache: "no-store" });
     if (!probe.ok) {
       showOverlayError(
-        "EXPORT WEB NÃO ENCONTRADO",
-        "Execute .\\game\\export_web.ps1 na raiz do projeto para gerar web/game-export/resonantia.{js,wasm,pck}."
+        "Arena Indisponível",
+        "Os arquivos da arena não puderam ser carregados. Recarregue a página em instantes."
       );
       return;
     }
   } catch {
     showOverlayError(
-      "EXPORT WEB NÃO ENCONTRADO",
-      "Execute .\\game\\export_web.ps1 para gerar os artefatos WebGL2 em web/game-export/."
+      "Arena Indisponível",
+      "Os arquivos da arena não puderam ser carregados. Recarregue a página em instantes."
     );
     return;
   }
@@ -865,13 +910,22 @@ async function init() {
       if (readyPayload.file) {
         state.uploadedFileMap.set(readyPayload.trackSha256, readyPayload.file);
       }
-      const badgeText = readyPayload.cacheHit
-        ? `SHA-256 HIT (${readyPayload.uploadElapsedMs}ms)`
+      const isPending = readyPayload.moderationStatus === "PENDING_REVIEW";
+      if (isPending && !readyPayload.file && !readyPayload.audioUrl) {
+        setEngineHint(
+          `"${readyPayload.title}" foi enviada para aprovação no Setlist.`,
+          "is-ready"
+        );
+        return;
+      }
+      const badgeText = isPending
+        ? "Sessão Local"
         : readyPayload.importSource === "TIKTOK"
-          ? `TIKTOK • ${readyPayload.processingMs || 0}ms`
-          : `TCN • ${readyPayload.processingMs || 0}ms`;
-      const persistedAudioUrl =
-        readyPayload.audioUrl || apiClient.getTrackAudioUrl(readyPayload.trackSha256);
+          ? "TikTok · Setlist"
+          : "Setlist";
+      const resolvedAudioUrl = readyPayload.file
+        ? ""
+        : readyPayload.audioUrl || apiClient.getTrackAudioUrl(readyPayload.trackSha256);
       await launchTrackSession({
         track: {
           id: readyPayload.trackSha256.slice(0, 12),
@@ -880,16 +934,17 @@ async function init() {
           artist: readyPayload.artist,
           bpm: readyPayload.chartParsed?.bpm || 120,
           duration_sec: readyPayload.chartParsed?.track?.duration_sec || 0,
-          audio_url: persistedAudioUrl,
+          audio_url: resolvedAudioUrl,
           sourceType: "API",
-          inApi: true,
+          moderationStatus: readyPayload.moderationStatus || "APPROVED",
+          inApi: !isPending,
         },
         chartRawJson: readyPayload.chartRawJson,
-        audioUrl: readyPayload.file ? "" : persistedAudioUrl,
+        audioUrl: resolvedAudioUrl,
         audioBlob: readyPayload.file || null,
         loop: false,
         cacheBadgeText: badgeText,
-        cacheBadgeTone: readyPayload.cacheHit ? "emerald" : "cyan",
+        cacheBadgeTone: isPending ? "cyan" : "emerald",
       });
     },
     onOpen: () => onModalOpened(),
@@ -902,6 +957,41 @@ async function init() {
     getActiveTrack: () => state.activeTrack,
     onOpen: () => onModalOpened(),
     onClose: () => onModalClosed({ resumeIfWasPlaying: true }),
+  });
+
+  state.adminController = initAdminModal({
+    apiClient,
+    isApiOnline: () => state.apiOnline,
+    onCatalogMutated: () => {
+      void state.demoCatalogController?.refreshApiTracks();
+    },
+    onPlayAdminTrack: async (item) => {
+      state.wasPlayingBeforeModal = false;
+      const chartRes = await apiClient.getAdminTrackChart(item.trackSha256);
+      const audioUrl = apiClient.getAdminTrackAudioUrl(item.trackSha256);
+      await launchTrackSession({
+        track: {
+          id: item.trackSha256.slice(0, 12),
+          sha256: item.trackSha256,
+          title: item.title,
+          artist: item.artist,
+          bpm: chartRes.parsed?.bpm || item.bpm || 120,
+          duration_sec: chartRes.parsed?.track?.duration_sec || item.durationSec || 0,
+          audio_url: audioUrl,
+          sourceType: "ADMIN_REVIEW",
+          moderationStatus: item.moderationStatus || "PENDING_REVIEW",
+          inApi: false,
+        },
+        chartRawJson: chartRes.rawJson,
+        audioUrl,
+        audioBlob: null,
+        loop: false,
+        cacheBadgeText: "Em Revisão",
+        cacheBadgeTone: "cyan",
+      });
+    },
+    onOpen: () => onModalOpened(),
+    onClose: (opts) => onModalClosed(opts),
   });
 
   const healthPromise = checkApiHealth();
@@ -917,9 +1007,9 @@ async function init() {
   try {
     await bootGodotEngine();
   } catch (err) {
-    console.error("[RESONANTIA] Erro ao inicializar Godot WebGL2:", err);
+    console.error("[RESONANTIA] Erro ao inicializar motor:", err);
     showOverlayError(
-      "FALHA NO BOOT WEBGL2",
+      "Falha ao Iniciar a Arena",
       err instanceof Error ? err.message : String(err)
     );
   }

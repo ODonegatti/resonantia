@@ -2,7 +2,8 @@ package com.odonegatti.resonantia.ratelimit;
 
 public enum RateLimitScope {
     UPLOAD("uploads"),
-    RUN("runs");
+    RUN("runs"),
+    ADMIN_LOGIN("admin-login");
 
     private final String keySegment;
 

@@ -19,6 +19,9 @@ from resonantia_worker.tiktok_extractor import (
     build_safe_filename,
     create_extractor_handler,
     extract_tiktok_audio,
+    probe_tiktok_metadata,
+    sanitize_mp3_cdr,
+    select_target_bitrate_kbps,
     validate_tiktok_url,
 )
 
@@ -178,3 +181,135 @@ def test_http_handler_serves_health_extract_audio_and_errors() -> None:
 def test_build_safe_filename_sanitizes_unicode_and_symbols() -> None:
     assert build_safe_filename("Vitral #1 / Drop!", "12345") == "Vitral_1_Drop.mp3"
     assert build_safe_filename("!!!", "abc99") == "tiktok_abc99.mp3"
+
+
+def test_real_ffmpeg_cdr_strips_id3_and_blocks_adversarial_polyglot_containers(tmp_path: Path) -> None:
+    import shutil
+
+    if shutil.which("ffmpeg") is None or shutil.which("ffprobe") is None:
+        pytest.skip("ffmpeg/ffprobe ausentes neste ambiente")
+
+    dirty_mp3 = tmp_path / "dirty_meta.mp3"
+    clean_mp3 = tmp_path / "clean_out.mp3"
+    subprocess.run(
+        [
+            "ffmpeg",
+            "-y",
+            "-v",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=frequency=440:duration=2.0",
+            "-metadata",
+            "comment=<script>alert(1)</script>",
+            "-metadata",
+            "title=EvilID3",
+            "-c:a",
+            "libmp3lame",
+            "-b:a",
+            "128k",
+            str(dirty_mp3),
+        ],
+        check=True,
+    )
+
+    clean_bytes, dur = sanitize_mp3_cdr(dirty_mp3, clean_mp3, bitrate_kbps=192)
+    assert dur == pytest.approx(2.0, abs=0.2)
+    assert len(clean_bytes) > 1000
+    assert b"<script>" not in clean_bytes
+    assert b"EvilID3" not in clean_bytes
+
+    # Container MP4 real mascarado como .mp3 -> rejeitado pelo ffprobe CDR
+    disguised_mp4 = tmp_path / "fake_mp3_is_actually_mp4.mp3"
+    subprocess.run(
+        [
+            "ffmpeg",
+            "-y",
+            "-v",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc=size=16x16:rate=2:duration=1",
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=frequency=440:duration=1",
+            "-f",
+            "mp4",
+            "-c:v",
+            "mpeg4",
+            "-c:a",
+            "aac",
+            str(disguised_mp4),
+        ],
+        check=True,
+    )
+    with pytest.raises(TikTokExtractionError) as exc_polyglot:
+        sanitize_mp3_cdr(disguised_mp4, tmp_path / "should_not_exist.mp3")
+    assert exc_polyglot.value.error_code in {"UNSUPPORTED_AUDIO_CONTAINER", "FORBIDDEN_VIDEO_STREAM"}
+    assert not (tmp_path / "should_not_exist.mp3").exists()
+
+    # Bytes HTML/script disfarçados -> rejeitados
+    fake_html = tmp_path / "html_payload.mp3"
+    fake_html.write_bytes(b"<!doctype html><script>alert(1)</script>")
+    with pytest.raises(TikTokExtractionError):
+        sanitize_mp3_cdr(fake_html, tmp_path / "should_not_exist2.mp3")
+
+
+def test_long_tiktok_precheck_bestaudio_and_adaptive_bitrate() -> None:
+    assert select_target_bitrate_kbps(None) == 256
+    assert select_target_bitrate_kbps(180.0) == 256
+    assert select_target_bitrate_kbps(360.0) == 256
+    assert select_target_bitrate_kbps(361.0) == 192
+    assert select_target_bitrate_kbps(595.0) == 192
+
+    download_called = False
+
+    def probe_too_long(cmd: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+        assert "--dump-single-json" in cmd
+        return subprocess.CompletedProcess(cmd, 0, stdout=json.dumps({"id": "99", "duration": 640}), stderr="")
+
+    def fail_if_downloaded(cmd: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+        nonlocal download_called
+        download_called = True
+        return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+
+    with pytest.raises(TikTokExtractionError) as exc:
+        extract_tiktok_audio(
+            "https://www.tiktok.com/@mixtape/video/7345678909",
+            max_duration_sec=600,
+            runner=fail_if_downloaded,
+            probe_runner=probe_too_long,
+        )
+    assert exc.value.error_code == "TIKTOK_DURATION_EXCEEDED"
+    assert download_called is False
+
+    seen_cmd: list[str] = []
+
+    def probe_long_allowed(cmd: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+        return subprocess.CompletedProcess(
+            cmd,
+            0,
+            stdout=json.dumps({"id": "77", "duration": 480.0, "track": "Long Set"}),
+            stderr="",
+        )
+
+    def fake_long_download(cmd: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+        seen_cmd.extend(cmd)
+        tmp_dir = Path(cmd[cmd.index("-o") + 1]).parent
+        (tmp_dir / "track.mp3").write_bytes(b"ID3\x03\x00long-set-mp3")
+        (tmp_dir / "track.info.json").write_text(json.dumps({"id": "77", "duration": 480.0}), encoding="utf-8")
+        return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+
+    extracted = extract_tiktok_audio(
+        "https://www.tiktok.com/@mixtape/video/7345678977",
+        max_duration_sec=600,
+        runner=fake_long_download,
+        probe_runner=probe_long_allowed,
+    )
+    assert extracted.duration_sec == pytest.approx(480.0)
+    assert "bestaudio[ext=m4a]/bestaudio/best" in seen_cmd
+    assert "192K" in seen_cmd
+    assert "150M" in seen_cmd

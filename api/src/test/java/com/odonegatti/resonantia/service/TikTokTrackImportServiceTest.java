@@ -1,9 +1,19 @@
 package com.odonegatti.resonantia.service;
 
+import com.odonegatti.resonantia.config.ModerationProperties;
 import com.odonegatti.resonantia.config.ResonantiaProperties;
 import com.odonegatti.resonantia.config.TikTokImportProperties;
+import com.odonegatti.resonantia.dto.MediaImportResponse;
 import com.odonegatti.resonantia.dto.TrackUploadResponse;
 import com.odonegatti.resonantia.exception.ExternalMediaImportException;
+import com.odonegatti.resonantia.exception.TrackModerationException;
+import com.odonegatti.resonantia.model.MediaImportEntity;
+import com.odonegatti.resonantia.model.MediaImportStatus;
+import com.odonegatti.resonantia.model.TrackSourceType;
+import com.odonegatti.resonantia.repository.AnalysisJobRepository;
+import com.odonegatti.resonantia.repository.BlockedTrackRepository;
+import com.odonegatti.resonantia.repository.MediaImportRepository;
+import com.odonegatti.resonantia.repository.TrackRepository;
 import com.odonegatti.resonantia.validation.TikTokUrlValidator;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -16,12 +26,16 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.time.Instant;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -120,7 +134,14 @@ class TikTokTrackImportServiceTest {
                 SHA, jobId, "QUEUED", false, false, "Cathedral Phonk", "DJ Vitral",
                 "/api/jobs/" + jobId + "/stream", "/api/tracks/" + SHA + "/chart"
         );
-        when(trackIngestionService.ingest(any(MultipartFile.class), eq("Cathedral Phonk"), eq("DJ Vitral")))
+        when(trackIngestionService.ingest(
+                any(MultipartFile.class),
+                eq("Cathedral Phonk"),
+                eq("DJ Vitral"),
+                eq(false),
+                eq(TrackSourceType.COMMUNITY_TIKTOK),
+                eq(url)
+        ))
                 .thenReturn(new TrackIngestionService.IngestResult(expectedResponse, false));
 
         TrackIngestionService.IngestResult result = service.importFromTikTokUrl(url, "", "   ");
@@ -129,7 +150,14 @@ class TikTokTrackImportServiceTest {
         assertThat(result.response()).isEqualTo(expectedResponse);
 
         ArgumentCaptor<MultipartFile> fileCaptor = ArgumentCaptor.forClass(MultipartFile.class);
-        verify(trackIngestionService).ingest(fileCaptor.capture(), eq("Cathedral Phonk"), eq("DJ Vitral"));
+        verify(trackIngestionService).ingest(
+                fileCaptor.capture(),
+                eq("Cathedral Phonk"),
+                eq("DJ Vitral"),
+                eq(false),
+                eq(TrackSourceType.COMMUNITY_TIKTOK),
+                eq(url)
+        );
         assertThat(fileCaptor.getValue().getOriginalFilename()).isEqualTo("cathedral_phonk.mp3");
         assertThat(fileCaptor.getValue().getContentType()).isEqualTo("audio/mpeg");
         assertThat(fileCaptor.getValue().getBytes()).isEqualTo(fakeMp3);
@@ -152,5 +180,57 @@ class TikTokTrackImportServiceTest {
                     assertThat(importEx.getErrorCode()).isEqualTo("TIKTOK_IMPORT_DISABLED");
                 });
         verifyNoInteractions(extractorClient, trackIngestionService);
+    }
+
+    @Test
+    void shouldStartAsyncTikTokImportBlockRejectedKeyAndRecordErrors() {
+        MediaImportRepository importRepo = mock(MediaImportRepository.class);
+        TrackRepository trackRepo = mock(TrackRepository.class);
+        AnalysisJobRepository jobRepo = mock(AnalysisJobRepository.class);
+        BlockedTrackRepository blockedRepo = mock(BlockedTrackRepository.class);
+        ModerationProperties modProps = new ModerationProperties(true, true, 50, "secret", 3600L);
+        ChartAccessTokenService tokenService = new ChartAccessTokenService(modProps);
+        AtomicReference<Runnable> capturedTask = new AtomicReference<>();
+
+        TikTokTrackImportService asyncService = new TikTokTrackImportService(
+                new TikTokImportProperties(true, "http://media-extractor:8090", 185_000L, 600),
+                resonantiaProperties,
+                extractorClient,
+                trackIngestionService,
+                importRepo,
+                trackRepo,
+                jobRepo,
+                blockedRepo,
+                modProps,
+                tokenService,
+                capturedTask::set
+        );
+
+        String url = "https://www.tiktok.com/@djvitral/video/7345678901234567890";
+        when(blockedRepo.isExternalMediaKeyBlocked("tiktok:7345678901234567890")).thenReturn(true);
+        assertThatThrownBy(() -> asyncService.startAsyncTikTokImport(url, "Blocked", "Artist", false))
+                .isInstanceOf(TrackModerationException.class);
+
+        when(blockedRepo.isExternalMediaKeyBlocked("tiktok:7345678901234567890")).thenReturn(false);
+        when(trackRepo.countPendingReview()).thenReturn(0L);
+        when(importRepo.findActiveByCanonicalMediaKey("tiktok:7345678901234567890")).thenReturn(Optional.empty());
+        Instant now = Instant.parse("2026-12-06T23:00:00Z");
+        when(importRepo.insertFetching(any(UUID.class), eq("TIKTOK"), eq(url), eq("tiktok:7345678901234567890"), eq("Long Set"), eq("DJ"), eq(false)))
+                .thenAnswer(inv -> new MediaImportEntity(
+                        inv.getArgument(0), "TIKTOK", url, "tiktok:7345678901234567890",
+                        "Long Set", "DJ", false, MediaImportStatus.FETCHING,
+                        null, null, null, null, now, now, null
+                ));
+
+        MediaImportResponse initial = asyncService.startAsyncTikTokImport(url, "Long Set", "DJ", false);
+        assertThat(initial.status()).isEqualTo("FETCHING");
+        assertThat(initial.statusUrl()).isEqualTo("/api/imports/" + initial.importId());
+        assertThat(capturedTask.get()).isNotNull();
+
+        when(extractorClient.extractAudio(eq(url), eq(20L * 1024L * 1024L), eq(600)))
+                .thenThrow(new ExternalMediaImportException(HttpStatus.UNPROCESSABLE_ENTITY, "TIKTOK_DURATION_EXCEEDED", "Video > 600s"));
+
+        capturedTask.get().run();
+        verify(importRepo).markFailed(initial.importId(), "TIKTOK_DURATION_EXCEEDED", "Video > 600s");
     }
 }

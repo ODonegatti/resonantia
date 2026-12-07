@@ -4,6 +4,8 @@ import com.odonegatti.resonantia.model.AnalysisJobEntity;
 import com.odonegatti.resonantia.model.AnalysisJobStatus;
 import com.odonegatti.resonantia.model.BeatmapEntity;
 import com.odonegatti.resonantia.model.PlayerBestRun;
+import com.odonegatti.resonantia.model.MediaImportEntity;
+import com.odonegatti.resonantia.model.MediaImportStatus;
 import com.odonegatti.resonantia.model.RunEntity;
 import com.odonegatti.resonantia.model.TrackCatalogRow;
 import com.odonegatti.resonantia.model.TrackEntity;
@@ -23,6 +25,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -73,6 +76,8 @@ class JdbcRepositoriesTest {
         when(rs.wasNull()).thenReturn(true, true);
         when(rs.getString("storage_path")).thenReturn("aa/" + SHA + ".mp3");
         when(rs.getObject("created_at", OffsetDateTime.class)).thenReturn(NOW.atOffset(ZoneOffset.UTC));
+        when(rs.getString("moderation_status")).thenReturn("APPROVED");
+        when(rs.getString("source_type")).thenReturn("UPLOAD");
 
         TrackEntity mappedTrack = mapperCaptor.getValue().mapRow(rs, 0);
         assertThat(mappedTrack).isEqualTo(track);
@@ -186,5 +191,37 @@ class JdbcRepositoriesTest {
                 .contains("LEFT JOIN LATERAL")
                 .contains("LOWER(t.title) LIKE :pattern ESCAPE")
                 .contains("LIMIT :limit OFFSET :offset");
+    }
+
+    @Test
+    void shouldPersistAndUpdateMediaImportRowsViaJdbcClient() {
+        JdbcClient jdbc = mock(JdbcClient.class);
+        JdbcClient.StatementSpec spec = mock(JdbcClient.StatementSpec.class);
+        JdbcClient.MappedQuerySpec<MediaImportEntity> mapped = mock(JdbcClient.MappedQuerySpec.class);
+        UUID importId = UUID.randomUUID();
+        MediaImportEntity entity = new MediaImportEntity(
+                importId, "TIKTOK", "https://vm.tiktok.com/ZM8abc/", "tiktok:123",
+                "Track", "Artist", false, MediaImportStatus.FETCHING,
+                null, null, null, null, NOW, NOW, null
+        );
+
+        when(jdbc.sql(anyString())).thenReturn(spec);
+        when(spec.param(anyString(), any())).thenReturn(spec);
+        when(spec.param(anyString(), any(), anyInt())).thenReturn(spec);
+        when(spec.query(any(RowMapper.class))).thenReturn(mapped);
+        when(mapped.single()).thenReturn(entity);
+        when(spec.update()).thenReturn(1);
+
+        MediaImportRepository repo = new MediaImportRepository(jdbc);
+        assertThat(repo.insertFetching(importId, "TIKTOK", "https://vm.tiktok.com/ZM8abc/", "tiktok:123", "Track", "Artist", false))
+                .isEqualTo(entity);
+        assertThat(repo.updateLinkedJob(importId, MediaImportStatus.QUEUED, SHA, UUID.randomUUID())).isEqualTo(1);
+        assertThat(repo.markFailed(importId, "TIKTOK_TIMEOUT", "Timed out")).isEqualTo(1);
+
+        ArgumentCaptor<String> sqlCaptor = ArgumentCaptor.forClass(String.class);
+        verify(jdbc, org.mockito.Mockito.times(3)).sql(sqlCaptor.capture());
+        assertThat(sqlCaptor.getAllValues().get(0)).contains("INSERT INTO media_imports");
+        assertThat(sqlCaptor.getAllValues().get(1)).contains("UPDATE media_imports");
+        assertThat(sqlCaptor.getAllValues().get(2)).contains("status = 'FAILED'");
     }
 }
