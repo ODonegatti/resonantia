@@ -108,10 +108,10 @@ export function initCalibrationModal({
       }
     }
     if (activePad) {
-      gamepadBadge.textContent = `CONTROLE DETECTADO: ${activePad.id.slice(0, 32)} (X / Quadrado)`;
+      gamepadBadge.textContent = `Controle detectado: ${activePad.id.slice(0, 32)} (X / Quadrado)`;
       gamepadBadge.dataset.connected = "true";
     } else {
-      gamepadBadge.textContent = "ENTRADA: TECLADO (ESPAÇO) • CLIQUE • PS5 (X / QUADRADO)";
+      gamepadBadge.textContent = "Entrada: Teclado (Espaço) · Clique · Controle (X / Quadrado)";
       gamepadBadge.dataset.connected = "false";
     }
     return activePad;
@@ -121,7 +121,7 @@ export function initCalibrationModal({
     isTesting = false;
     audioEngine.stopCalibrationMetronome();
     if (btnStartStop) {
-      btnStartStop.textContent = "RECOMEÇAR TESTE (8 BEATS)";
+      btnStartStop.textContent = "Recomeçar Teste (8 batidas)";
     }
     if (btnTapPad) {
       btnTapPad.disabled = true;
@@ -136,11 +136,11 @@ export function initCalibrationModal({
     if (summaryLabel) {
       summaryLabel.textContent =
         `Mediana medida: ${stats.medianTapDeltaMs >= 0 ? "+" : ""}${stats.medianTapDeltaMs} ms `
-        + `(${stats.discardedCount} outlier${stats.discardedCount === 1 ? "" : "s"} descartado${stats.discardedCount === 1 ? "" : "s"}, dispersão ${stats.spreadMs} ms) `
-        + `→ Offset sugerido: ${formatOffsetMs(snapped)}`;
+        + `(${stats.discardedCount} desvio${stats.discardedCount === 1 ? "" : "s"} ignorado${stats.discardedCount === 1 ? "" : "s"}) `
+        + `→ Sugestão: ${formatOffsetMs(snapped)}`;
     }
     if (tapFeedback) {
-      tapFeedback.textContent = "CALIBRAÇÃO CONCLUÍDA — AJUSTE NO SLIDER OU CLIQUE EM APLICAR";
+      tapFeedback.textContent = "Sincronização medida! Ajuste fino abaixo ou clique em Aplicar e Salvar.";
       tapFeedback.dataset.tone = "ok";
     }
   }
@@ -156,7 +156,7 @@ export function initCalibrationModal({
     const elapsedSec = audioEngine.getCalibrationElapsedSec();
     if (elapsedSec < 0.25) {
       if (tapFeedback) {
-        tapFeedback.textContent = "AGUARDE A PRIMEIRA BATIDA E SIGA O PULSO...";
+        tapFeedback.textContent = "Aguarde a primeira batida e acompanhe o pulso...";
         tapFeedback.dataset.tone = "neutral";
       }
       return;
@@ -168,7 +168,7 @@ export function initCalibrationModal({
     flashTimer = 1.0;
 
     if (tapCounter) {
-      tapCounter.textContent = `${tapDeltas.length} / ${REQUIRED_TAPS} BEATS`;
+      tapCounter.textContent = `${tapDeltas.length} / ${REQUIRED_TAPS} batidas`;
     }
     if (tapFeedback) {
       const sign = deltaMs >= 0 ? "+" : "";
@@ -189,20 +189,20 @@ export function initCalibrationModal({
     lastTapPerfMs = 0;
     renderGems();
     if (tapCounter) {
-      tapCounter.textContent = `0 / ${REQUIRED_TAPS} BEATS`;
+      tapCounter.textContent = `0 / ${REQUIRED_TAPS} batidas`;
     }
     if (tapFeedback) {
-      tapFeedback.textContent = "OUÇA O PULSO 120 BPM E BATA JUNTO (ESPAÇO / CLIQUE / PS5 X)";
+      tapFeedback.textContent = "Ouça o pulso e toque junto (Espaço, Clique ou X).";
       tapFeedback.dataset.tone = "neutral";
     }
     if (summaryLabel) {
-      summaryLabel.textContent = "Coletando 8 batidas para calcular a mediana sem outliers...";
+      summaryLabel.textContent = "Coletando 8 batidas para calcular o tempo médio...";
     }
 
     await audioEngine.startCalibrationMetronome(CALIBRATION_BPM);
     isTesting = true;
     if (btnStartStop) {
-      btnStartStop.textContent = "PARAR METRÔNOMO";
+      btnStartStop.textContent = "Parar Metrônomo";
     }
     if (btnTapPad) {
       btnTapPad.disabled = false;
@@ -214,7 +214,7 @@ export function initCalibrationModal({
     isTesting = false;
     audioEngine.stopCalibrationMetronome();
     if (btnStartStop) {
-      btnStartStop.textContent = "INICIAR TESTE (8 BEATS)";
+      btnStartStop.textContent = "Iniciar Teste (8 batidas)";
     }
     if (btnTapPad) {
       btnTapPad.disabled = true;
@@ -277,14 +277,14 @@ export function initCalibrationModal({
     renderGems();
     updateSliderDisplay(getCurrentOffsetMs());
     if (tapCounter) {
-      tapCounter.textContent = `0 / ${REQUIRED_TAPS} BEATS`;
+      tapCounter.textContent = `0 / ${REQUIRED_TAPS} batidas`;
     }
     if (tapFeedback) {
-      tapFeedback.textContent = "Clique em INICIAR TESTE ou ajuste o slider manualmente.";
+      tapFeedback.textContent = "Clique em Iniciar Teste ou deslize o ajuste manual.";
       tapFeedback.dataset.tone = "neutral";
     }
     if (summaryLabel) {
-      summaryLabel.textContent = `Offset atual salvo: ${formatOffsetMs(draftOffsetMs)} (faixa ${MIN_OFFSET_MS} ms a +${MAX_OFFSET_MS} ms).`;
+      summaryLabel.textContent = `Sincronia salva: ${formatOffsetMs(draftOffsetMs)}.`;
     }
     stopCalibrationTest();
     modal.classList.remove("is-hidden");
@@ -356,7 +356,7 @@ export function initCalibrationModal({
     btnReset.addEventListener("click", () => {
       updateSliderDisplay(0);
       if (summaryLabel) {
-        summaryLabel.textContent = "Offset redefinido para +0 ms (clique em APLICAR & SALVAR para confirmar).";
+        summaryLabel.textContent = "Sincronia zerada (+0 ms). Clique em Aplicar e Salvar.";
       }
     });
   }

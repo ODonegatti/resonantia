@@ -86,7 +86,7 @@ function runIngestionStateMachine({
         importId,
         title: uploadData.title || initialTitle,
         artist: uploadData.artist || initialArtist,
-        message: "Extraindo e higienizando áudio em alta qualidade...",
+        message: "Buscando e preparando o áudio...",
       });
 
       let currentImport = uploadData;
@@ -208,7 +208,7 @@ function runIngestionStateMachine({
       rateLimit: uploadRes.rateLimit,
       workerId: null,
       processingMs: null,
-      message: "Na fila de análise rítmica...",
+      message: "Na fila de preparação...",
     });
 
     const terminalDto = await new Promise((resolve, reject) => {
@@ -227,7 +227,7 @@ function runIngestionStateMachine({
               artist: resolvedArtist,
               workerId: dto.workerId || null,
               attemptCount: dto.attemptCount || 0,
-              message: "Job enfileirado em resonantia:tracks:stream...",
+              message: "Aguardando leitura musical...",
             });
           } else if (dto.status === "PROCESSING") {
             emit({
@@ -238,7 +238,7 @@ function runIngestionStateMachine({
               artist: resolvedArtist,
               workerId: dto.workerId || "worker",
               attemptCount: dto.attemptCount || 1,
-              message: `Inferência PyTorch TCN em curso (${dto.workerId || "worker CPU"})...`,
+              message: "Mapeando batidas e seções da música...",
             });
           } else if (dto.status === "COMPLETED") {
             resolve(dto);
@@ -333,7 +333,7 @@ export function startTrackUploadFlow({
     apiClient,
     initialTitle: effectiveTitle,
     initialArtist: effectiveArtist,
-    uploadingMessage: "Enviando áudio e calculando SHA-256 no servidor...",
+    uploadingMessage: "Verificando e enviando arquivo de áudio...",
     submitRequest: () =>
       apiClient.uploadTrack({
         file,

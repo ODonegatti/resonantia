@@ -3,187 +3,146 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>RESONANTIA — Vitral Gótico Rítmico</title>
-  <meta name="description" content="Arena de combate rítmico em estética Vitral Gótico Luminoso (Godot 4 WebGL2 + PyTorch Audio Engine)." />
+  <title>RESONANTIA</title>
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+  <meta name="description" content="Arena de combate rítmico em estética Vitral Gótico." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="./css/styles.css" />
 </head>
 <body>
   <div class="app-shell">
-    <!-- Moldura externa em latao com filigrana gotica nos 4 cantos -->
-    <div class="app-frame">
-      <svg class="corner-ornament corner-tl" viewBox="0 0 48 48" aria-hidden="true">
-        <path d="M2 46 V10 C2 5 5 2 10 2 H46 M8 30 C8 16 16 8 30 8 M10 10 L18 18" fill="none" stroke="currentColor" stroke-width="1.4" />
-        <polygon points="10,6 14,10 10,14 6,10" fill="currentColor" />
-      </svg>
-      <svg class="corner-ornament corner-tr" viewBox="0 0 48 48" aria-hidden="true">
-        <path d="M2 46 V10 C2 5 5 2 10 2 H46 M8 30 C8 16 16 8 30 8 M10 10 L18 18" fill="none" stroke="currentColor" stroke-width="1.4" />
-        <polygon points="10,6 14,10 10,14 6,10" fill="currentColor" />
-      </svg>
-      <svg class="corner-ornament corner-bl" viewBox="0 0 48 48" aria-hidden="true">
-        <path d="M2 46 V10 C2 5 5 2 10 2 H46 M8 30 C8 16 16 8 30 8 M10 10 L18 18" fill="none" stroke="currentColor" stroke-width="1.4" />
-        <polygon points="10,6 14,10 10,14 6,10" fill="currentColor" />
-      </svg>
-      <svg class="corner-ornament corner-br" viewBox="0 0 48 48" aria-hidden="true">
-        <path d="M2 46 V10 C2 5 5 2 10 2 H46 M8 30 C8 16 16 8 30 8 M10 10 L18 18" fill="none" stroke="currentColor" stroke-width="1.4" />
-        <polygon points="10,6 14,10 10,14 6,10" fill="currentColor" />
-      </svg>
+    <div class="app-grid">
+      <aside class="sidebar" aria-label="Menu principal RESONANTIA">
+        <header class="brand-header">
+          <div class="brand-crest" aria-hidden="true"></div>
+          <h1 class="brand-title">RESONANTIA</h1>
+          <p class="brand-subtitle">Arena de Combate Rítmico</p>
+        </header>
 
-      <div class="app-grid">
-        <!-- Coluna esquerda: Web Shell Menu -->
-        <aside class="sidebar" aria-label="Menu principal RESONANTIA">
-          <header class="brand-header">
-            <h1 class="brand-title">RESONANTIA</h1>
-            <div class="prism-divider" aria-hidden="true">
-              <span class="prism-line prism-line-left"></span>
-              <span class="prism-gem"></span>
-              <span class="prism-line prism-line-right"></span>
-            </div>
-          </header>
+        <nav class="menu-stack" aria-label="Navegação da arena">
+          <button
+            id="btn-play-demo"
+            type="button"
+            class="cathedral-btn cathedral-btn-primary"
+            disabled
+            aria-describedby="engine-hint"
+          >
+            <span id="btn-play-demo-label" class="btn-label">Setlist</span>
+          </button>
 
-          <nav class="menu-stack" aria-label="Modos de jogo">
-            <button
-              id="btn-play-demo"
-              type="button"
-              class="gothic-btn gothic-btn-primary"
-              disabled
-              aria-describedby="engine-hint"
-              title="Pesquise qualquer música salva ou demo CC0, veja o ranking e jogue"
-            >
-              <span class="btn-diamond btn-diamond-left" aria-hidden="true"></span>
-              <span class="btn-label">TRACK CATALOG</span>
-              <span class="btn-diamond btn-diamond-right" aria-hidden="true"></span>
-            </button>
+          <button
+            id="btn-upload-track"
+            type="button"
+            class="cathedral-btn cathedral-btn-secondary"
+            disabled
+          >
+            <span class="btn-label">Nova Música</span>
+          </button>
 
-            <button
-              id="btn-upload-track"
-              type="button"
-              class="gothic-btn gothic-btn-secondary"
-              disabled
-              title="Envie MP3/WAV/OGG ou importe áudio direto por link de vídeo do TikTok"
-            >
-              <span class="btn-diamond btn-diamond-left" aria-hidden="true"></span>
-              <span class="btn-label">UPLOAD / TIKTOK</span>
-              <span class="btn-diamond btn-diamond-right" aria-hidden="true"></span>
-            </button>
+          <button
+            id="btn-calibrate-audio"
+            type="button"
+            class="cathedral-btn cathedral-btn-secondary"
+            disabled
+          >
+            <span class="btn-label">Sincronizar Áudio</span>
+          </button>
 
-            <button
-              id="btn-calibrate-audio"
-              type="button"
-              class="gothic-btn gothic-btn-secondary"
-              disabled
-              title="Calibrar offset de áudio em ms (Teclado, Mouse ou Controle PS5)"
-            >
-              <span class="btn-diamond btn-diamond-left" aria-hidden="true"></span>
-              <span class="btn-label">CALIBRATE AUDIO</span>
-              <span class="btn-diamond btn-diamond-right" aria-hidden="true"></span>
-            </button>
+          <button
+            id="btn-benchmarks"
+            type="button"
+            class="cathedral-btn cathedral-btn-muted"
+            disabled
+            title="Disponível na próxima etapa"
+          >
+            <span class="btn-label">Desempenho</span>
+          </button>
 
-            <button
-              id="btn-benchmarks"
-              type="button"
-              class="gothic-btn gothic-btn-muted"
-              disabled
-              title="Disponível na Sprint 7–8 (Métricas reais PyTorch CPU + k6)"
-            >
-              <span class="btn-diamond btn-diamond-left" aria-hidden="true"></span>
-              <span class="btn-label">BENCHMARKS</span>
-              <span class="btn-diamond btn-diamond-right" aria-hidden="true"></span>
-            </button>
+          <p id="engine-hint" class="engine-hint" role="status" aria-live="polite">
+            Preparando a arena...
+          </p>
+        </nav>
 
-            <p id="engine-hint" class="engine-hint" role="status" aria-live="polite">
-              Inicializando motor WebGL2...
-            </p>
-          </nav>
+        <footer class="sidebar-footer">
+          <div id="mode-pill" class="engine-status-pill" data-mode="static">
+            <span class="status-dot" aria-hidden="true"></span>
+            <span id="mode-pill-text">120 BPM · Modo Local</span>
+          </div>
+          <button id="btn-open-admin" type="button" class="curadoria-trigger" title="Acesso restrito para revisão do Setlist">
+            Curadoria
+          </button>
+        </footer>
+      </aside>
 
-          <footer class="sidebar-footer">
-            <div id="mode-pill" class="engine-status-pill" data-mode="static">
-              <span class="status-dot" aria-hidden="true"></span>
-              <span id="mode-pill-text">120 BPM // WEBGL2 &bull; STATIC DEMO</span>
-            </div>
-          </footer>
-        </aside>
+      <main class="stage-panel">
+        <div class="canvas-stage" id="canvas-stage">
+          <canvas
+            id="godot-canvas"
+            width="1280"
+            height="720"
+            tabindex="0"
+            aria-label="Arena rítmica RESONANTIA"
+          >
+            Seu navegador não oferece suporte gráfico necessário para executar a arena.
+          </canvas>
 
-        <!-- Coluna direita: Viewport Godot 4 WebGL2 + Barra de Telemetria -->
-        <main class="stage-panel">
-          <div class="canvas-stage" id="canvas-stage">
-            <canvas
-              id="godot-canvas"
-              width="1280"
-              height="720"
-              tabindex="0"
-              aria-label="Arena rítmica RESONANTIA renderizada em Godot 4 WebGL2"
-            >
-              Seu navegador não suporta HTML5 Canvas / WebGL2.
-            </canvas>
-
-            <!-- Overlay de carregamento / erro -->
-            <div id="stage-overlay" class="stage-overlay" role="status" aria-live="polite">
-              <div class="overlay-card">
-                <div class="overlay-crest" aria-hidden="true"></div>
-                <p id="overlay-title" class="overlay-title">CARREGANDO ARENA WEBGL2</p>
-                <p id="overlay-subtitle" class="overlay-subtitle">
-                  Preparando runtime Godot 4 Single-Thread e shader de vitral...
-                </p>
-                <div id="progress-track" class="progress-track" aria-hidden="true">
-                  <div id="progress-fill" class="progress-fill"></div>
-                </div>
-                <p id="progress-label" class="progress-label">0%</p>
+          <div id="stage-overlay" class="stage-overlay" role="status" aria-live="polite">
+            <div class="overlay-card">
+              <div class="overlay-crest" aria-hidden="true"></div>
+              <p id="overlay-title" class="overlay-title">Preparando a Arena</p>
+              <p id="overlay-subtitle" class="overlay-subtitle">
+                Abrindo os vitrais e afinando os instrumentos...
+              </p>
+              <div id="progress-track" class="progress-track" aria-hidden="true">
+                <div id="progress-fill" class="progress-fill"></div>
               </div>
+              <p id="progress-label" class="progress-label">0%</p>
+            </div>
+          </div>
+        </div>
+
+        <section class="telemetry-bar" aria-label="Informações da partida atual">
+          <div class="telemetry-left">
+            <span id="telemetry-track" class="telemetry-track">BATTLE THEME</span>
+            <span id="telemetry-cache-badge" class="telemetry-cache-badge is-hidden"></span>
+          </div>
+
+          <div class="telemetry-center">
+            <div id="section-pill" class="section-pill" data-section="CALM">
+              <span id="telemetry-bar-beat" class="section-pill-bar">Compasso 1.1</span>
+              <span class="telemetry-dot" aria-hidden="true">&middot;</span>
+              <span id="telemetry-section" class="section-pill-name">Calma</span>
             </div>
           </div>
 
-          <section class="telemetry-bar" aria-label="Telemetria em tempo real da arena">
-            <div class="telemetry-left">
-              <span id="telemetry-track" class="telemetry-track">BATTLE THEME • CC0</span>
-              <span id="telemetry-cache-badge" class="telemetry-cache-badge is-hidden"></span>
-            </div>
-
-            <div class="telemetry-center">
-              <div id="section-pill" class="section-pill" data-section="CALM">
-                <span id="telemetry-bar-beat" class="section-pill-bar">BAR 1.1</span>
-                <span id="telemetry-section" class="section-pill-name">SECTION: CALM</span>
-              </div>
-            </div>
-
-            <div class="telemetry-right">
-              <span id="telemetry-offset" class="telemetry-offset" title="Offset de calibração de áudio ativo">
-                OFFSET: +0 ms
-              </span>
-              <span class="telemetry-sep" aria-hidden="true">|</span>
-              <button
-                id="btn-toggle-playback"
-                type="button"
-                class="telemetry-action-btn"
-                disabled
-                title="Pausar ou retomar reprodução (atalho: Esc / P / Options)"
-              >
-                <span id="playback-icon" aria-hidden="true">&#9654;</span>
-                <span id="playback-label">PLAY</span>
-              </button>
-              <span class="telemetry-sep" aria-hidden="true">|</span>
-              <button
-                id="btn-open-leaderboard"
-                type="button"
-                class="telemetry-action-btn"
-                title="Abrir Leaderboard da faixa ativa (Redis ZSET / Local Best)"
-              >
-                <span>RANKING</span>
-              </button>
-              <span class="telemetry-sep" aria-hidden="true">|</span>
-              <span id="telemetry-bridge" class="telemetry-bridge" data-state="loading">
-                JSBRIDGE: LOADING
-              </span>
-            </div>
-          </section>
-        </main>
-      </div>
+          <div class="telemetry-right">
+            <span id="telemetry-offset" class="telemetry-offset">Sincronia: +0 ms</span>
+            <button
+              id="btn-toggle-playback"
+              type="button"
+              class="telemetry-action-btn"
+              disabled
+              title="Pausar ou retomar (Esc / P)"
+            >
+              <span id="playback-icon" aria-hidden="true">&#9654;</span>
+              <span id="playback-label">Tocar</span>
+            </button>
+            <button
+              id="btn-open-leaderboard"
+              type="button"
+              class="telemetry-action-btn"
+            >
+              <span>Placar</span>
+            </button>
+          </div>
+        </section>
+      </main>
     </div>
   </div>
 
-  <!-- Modal Catálogo Pesquisável com Ranking ao Selecionar (Sprint 7) -->
+  <!-- Modal Setlist -->
   <div
     id="demo-catalog-modal"
     class="calib-modal-backdrop is-hidden"
@@ -194,23 +153,20 @@
   >
     <div class="calib-modal-card modal-card-catalog">
       <header class="calib-modal-header">
-        <div>
-          <p class="calib-kicker">RESONANTIA TCN v1 // BIBLIOTECA PERSISTENTE &amp; DEMOS CC0</p>
-          <h2 id="demo-catalog-title" class="calib-title">TRACK CATALOG</h2>
-        </div>
+        <h2 id="demo-catalog-title" class="calib-title">Setlist</h2>
         <div class="catalog-header-actions">
           <button id="btn-catalog-open-upload" type="button" class="calib-ghost-btn">
-            + UPLOAD / TIKTOK
+            + Nova Música
           </button>
-          <button id="btn-demo-close" type="button" class="calib-close-btn" aria-label="Fechar catálogo de músicas">
+          <button id="btn-demo-close" type="button" class="calib-close-btn" aria-label="Fechar Setlist">
             &times;
           </button>
         </div>
       </header>
 
-      <div id="demo-catalog-mode-note" class="calib-gamepad-badge" data-online="false">
-        STATIC DEMO // 100% JOGÁVEL OFFLINE • PESQUISE E SELECIONE UMA DAS 5 FAIXAS CC0
-      </div>
+      <p id="demo-catalog-mode-note" class="modal-subtle-note" data-online="false">
+        5 faixas oficiais prontas para jogar offline.
+      </p>
 
       <div class="catalog-toolbar">
         <div class="catalog-search-wrap">
@@ -219,45 +175,43 @@
             type="search"
             maxlength="120"
             class="gothic-input catalog-search-input"
-            placeholder="Pesquisar música ou artista pelo nome..."
-            aria-label="Pesquisar música pelo nome"
+            placeholder="Buscar música ou artista..."
+            aria-label="Buscar música ou artista"
           />
         </div>
-        <div class="catalog-filter-tabs" role="tablist" aria-label="Filtrar catálogo">
-          <button type="button" class="catalog-filter-btn is-active" data-catalog-filter="ALL">TODAS</button>
-          <button type="button" class="catalog-filter-btn" data-catalog-filter="LIBRARY">SALVAS (API)</button>
-          <button type="button" class="catalog-filter-btn" data-catalog-filter="DEMO">DEMOS CC0</button>
+        <div class="catalog-filter-tabs" role="tablist" aria-label="Filtrar músicas">
+          <button type="button" class="catalog-filter-btn is-active" data-catalog-filter="ALL">Todas</button>
+          <button type="button" class="catalog-filter-btn" data-catalog-filter="LIBRARY">Comunidade</button>
+          <button type="button" class="catalog-filter-btn" data-catalog-filter="DEMO">Oficiais</button>
         </div>
       </div>
 
       <div class="catalog-layout">
         <div id="demo-catalog-list" class="demo-catalog-list catalog-list-pane" role="list"></div>
 
-        <aside class="catalog-detail-pane" aria-label="Detalhes e Ranking da música selecionada">
+        <aside class="catalog-detail-pane" aria-label="Detalhes e placar da música selecionada">
           <div id="catalog-detail-empty" class="catalog-detail-empty">
-            Selecione uma música à esquerda para ver seu ranking e jogar.
+            Selecione uma música à esquerda para ver detalhes e jogar.
           </div>
 
           <div id="catalog-detail-content" class="catalog-detail-content is-hidden">
             <div class="catalog-detail-head">
-              <span id="catalog-detail-source" class="catalog-source-pill" data-source="demo">DEMO CC0</span>
+              <span id="catalog-detail-source" class="catalog-source-pill" data-source="demo">Oficial</span>
               <h3 id="catalog-detail-title" class="catalog-detail-title"></h3>
               <p id="catalog-detail-artist" class="catalog-detail-artist"></p>
               <p id="catalog-detail-meta" class="catalog-detail-meta"></p>
             </div>
 
-            <button id="btn-catalog-play-selected" type="button" class="gothic-btn gothic-btn-primary catalog-play-cta">
-              <span class="btn-diamond btn-diamond-left" aria-hidden="true"></span>
-              <span id="catalog-play-label" class="btn-label">JOGAR ESTA MÚSICA</span>
-              <span class="btn-diamond btn-diamond-right" aria-hidden="true"></span>
+            <button id="btn-catalog-play-selected" type="button" class="cathedral-btn cathedral-btn-primary catalog-play-cta">
+              <span id="catalog-play-label" class="btn-label">Jogar esta Música</span>
             </button>
 
             <div class="catalog-detail-ranking">
-              <div id="catalog-detail-cache" class="calib-gamepad-badge catalog-detail-cache is-hidden" data-cache="STATIC"></div>
+              <div id="catalog-detail-cache" class="modal-subtle-note is-hidden" data-cache="STATIC"></div>
               <p id="catalog-detail-lb-feedback" class="calib-tap-feedback is-hidden" data-tone="neutral"></p>
 
-              <button id="btn-catalog-sync-demo" type="button" class="gothic-btn gothic-btn-secondary calib-inline-btn is-hidden">
-                ATIVAR RANKING NA API
+              <button id="btn-catalog-sync-demo" type="button" class="cathedral-btn cathedral-btn-secondary calib-inline-btn is-hidden">
+                Ativar Placar Online
               </button>
 
               <div id="catalog-detail-static" class="lb-static-box is-hidden">
@@ -270,19 +224,19 @@
                     <thead>
                       <tr>
                         <th>#</th>
-                        <th>PLAYER</th>
-                        <th>SCORE</th>
-                        <th>ACC</th>
-                        <th>COMBO</th>
+                        <th>Jogador</th>
+                        <th>Pontos</th>
+                        <th>Precisão</th>
+                        <th>Combo</th>
                       </tr>
                     </thead>
                     <tbody id="catalog-detail-lb-body"></tbody>
                   </table>
                 </div>
                 <footer class="lb-pagination">
-                  <button id="btn-catalog-lb-prev" type="button" class="calib-ghost-btn" disabled>&larr; ANT</button>
-                  <span id="catalog-detail-lb-page" class="lb-page-info">PÁG 1/1</span>
-                  <button id="btn-catalog-lb-next" type="button" class="calib-ghost-btn" disabled>PRÓX &rarr;</button>
+                  <button id="btn-catalog-lb-prev" type="button" class="calib-ghost-btn" disabled>&larr; Anterior</button>
+                  <span id="catalog-detail-lb-page" class="lb-page-info">Página 1 de 1</span>
+                  <button id="btn-catalog-lb-next" type="button" class="calib-ghost-btn" disabled>Próxima &rarr;</button>
                 </footer>
               </div>
             </div>
@@ -292,7 +246,7 @@
     </div>
   </div>
 
-  <!-- Modal UPLOAD TRACK + IMPORT TIKTOK + SSE Stepper (Sprint 7) -->
+  <!-- Modal Nova Música -->
   <div
     id="upload-modal"
     class="calib-modal-backdrop is-hidden"
@@ -303,29 +257,25 @@
   >
     <div class="calib-modal-card modal-card-wide">
       <header class="calib-modal-header">
-        <div>
-          <p class="calib-kicker">PYTORCH CPU TCN // REDIS STREAMS + SSE + TIKTOK</p>
-          <h2 id="upload-modal-title" class="calib-title">UPLOAD / IMPORTAR TIKTOK</h2>
-        </div>
-        <button id="btn-upload-close" type="button" class="calib-close-btn" aria-label="Fechar upload">
+        <h2 id="upload-modal-title" class="calib-title">Nova Música</h2>
+        <button id="btn-upload-close" type="button" class="calib-close-btn" aria-label="Fechar janela">
           &times;
         </button>
       </header>
 
       <div id="upload-offline-box" class="upload-offline-box is-hidden">
         <p class="calib-desc">
-          Você está no modo <strong>STATIC DEMO</strong> (site estático 24/7 sem back-end). Para enviar arquivos <code>MP3 / WAV / OGG</code> ou importar áudio direto de links do <strong>TikTok</strong> com salvamento no catálogo e workers PyTorch via SSE, suba o stack completo localmente:
+          O envio de músicas personalizadas e links do TikTok requer conexão ativa com a arena online. No modo offline você pode jogar livremente qualquer faixa do Setlist oficial.
         </p>
-        <pre class="gothic-code-block">docker compose up -d --build --scale worker=4</pre>
         <div class="calib-modal-footer">
-          <button id="btn-upload-open-demos" type="button" class="gothic-btn gothic-btn-primary calib-apply-btn">
-            EXPLORAR 5 FAIXAS CC0
+          <button id="btn-upload-open-demos" type="button" class="cathedral-btn cathedral-btn-primary calib-apply-btn">
+            Abrir Setlist Oficial
           </button>
         </div>
       </div>
 
       <div id="upload-online-box">
-        <div class="upload-mode-tabs" role="tablist" aria-label="Método de importação de música">
+        <div class="upload-mode-tabs" role="tablist" aria-label="Origem da música">
           <button
             id="tab-upload-file"
             type="button"
@@ -333,7 +283,7 @@
             aria-selected="true"
             class="upload-tab-btn is-active"
           >
-            ARQUIVO LOCAL (MP3 / WAV / OGG)
+            Arquivo de Áudio
           </button>
           <button
             id="tab-upload-tiktok"
@@ -342,7 +292,7 @@
             aria-selected="false"
             class="upload-tab-btn"
           >
-            LINK DE VÍDEO DO TIKTOK
+            Link do TikTok
           </button>
         </div>
 
@@ -351,15 +301,15 @@
             <input id="upload-file-input" type="file" accept=".mp3,.wav,.ogg,audio/mpeg,audio/wav,audio/ogg" hidden />
             <span class="upload-drop-icon" aria-hidden="true">&#9835;</span>
             <p id="upload-file-info" class="upload-file-info">
-              Arraste um MP3 / WAV / OGG aqui ou clique para escolher
+              Arraste um arquivo MP3, WAV ou OGG ou clique para escolher
             </p>
-            <span class="upload-drop-sub">Limite 20 MB &bull; Salvo automaticamente no Catálogo (SHA-256)</span>
+            <span class="upload-drop-sub">Tamanho máximo: 30 MB · Arquivos locais tocam imediatamente nesta sessão</span>
           </div>
         </div>
 
         <div id="upload-panel-tiktok" class="tiktok-input-box is-hidden">
           <label class="gothic-field">
-            <span class="gothic-field-label">LINK PÚBLICO DO VÍDEO NO TIKTOK (HTTPS)</span>
+            <span class="gothic-field-label">Link público do vídeo no TikTok</span>
             <input
               id="upload-tiktok-url"
               type="url"
@@ -369,48 +319,53 @@
             />
           </label>
           <p class="tiktok-helper-note">
-            Extrai o áudio MP3 automaticamente via <code>yt-dlp + ffmpeg</code>, gera o beatmap na PyTorch TCN e salva a música permanentemente no Catálogo Pesquisável.
+            Aceita vídeos públicos com até 10 minutos. Novos envios passam por revisão antes de entrar no Setlist público.
           </p>
         </div>
 
         <div class="upload-fields-grid">
           <label class="gothic-field">
-            <span class="gothic-field-label">TÍTULO DA FAIXA (OPCIONAL)</span>
+            <span class="gothic-field-label">Título (opcional)</span>
             <input id="upload-title-input" type="text" maxlength="160" class="gothic-input" placeholder="Ex.: Cathedral Requiem" />
           </label>
           <label class="gothic-field">
-            <span class="gothic-field-label">ARTISTA (OPCIONAL)</span>
-            <input id="upload-artist-input" type="text" maxlength="160" class="gothic-input" placeholder="Ex.: Local Upload" />
+            <span class="gothic-field-label">Artista (opcional)</span>
+            <input id="upload-artist-input" type="text" maxlength="160" class="gothic-input" placeholder="Ex.: Sua Banda" />
           </label>
         </div>
 
+        <label class="rights-check">
+          <input id="upload-rights-checkbox" type="checkbox" />
+          <span>Declaro que possuo os direitos ou permissão sobre este áudio para uso rítmico no jogo, e entendo que envios públicos passam por curadoria antes do Setlist.</span>
+        </label>
+
         <div id="upload-cache-hit-banner" class="upload-cache-hit-banner is-hidden" role="status"></div>
 
-        <ol id="upload-stepper" class="upload-stepper" aria-label="Progresso da análise">
-          <li data-step="UPLOADING" class="stepper-item"><span class="stepper-dot"></span><span>IMPORT / UPLOAD</span></li>
-          <li data-step="QUEUED" class="stepper-item"><span class="stepper-dot"></span><span>REDIS QUEUE</span></li>
-          <li data-step="PROCESSING" class="stepper-item"><span class="stepper-dot"></span><span>PYTORCH TCN</span></li>
-          <li data-step="READY" class="stepper-item"><span class="stepper-dot"></span><span>READY</span></li>
+        <ol id="upload-stepper" class="upload-stepper" aria-label="Progresso da preparação">
+          <li data-step="UPLOADING" class="stepper-item"><span class="stepper-dot"></span><span>Envio</span></li>
+          <li data-step="QUEUED" class="stepper-item"><span class="stepper-dot"></span><span>Fila</span></li>
+          <li data-step="PROCESSING" class="stepper-item"><span class="stepper-dot"></span><span>Leitura</span></li>
+          <li data-step="READY" class="stepper-item"><span class="stepper-dot"></span><span>Pronta</span></li>
         </ol>
 
         <p id="upload-worker-meta" class="upload-worker-meta is-hidden"></p>
         <p id="upload-status-msg" class="calib-tap-feedback" data-tone="neutral" role="status" aria-live="polite">
-          Selecione um arquivo MP3, WAV ou OGG (até 20 MB) para analisar e salvar no Catálogo.
+          Escolha um MP3, WAV ou OGG (até 30 MB) para gerar sua partida.
         </p>
 
         <footer class="calib-modal-footer">
-          <button id="btn-upload-submit" type="button" class="gothic-btn gothic-btn-secondary calib-inline-btn" disabled>
-            ANALISAR COM PYTORCH
+          <button id="btn-upload-submit" type="button" class="cathedral-btn cathedral-btn-secondary calib-inline-btn" disabled>
+            Preparar Música
           </button>
-          <button id="btn-upload-launch" type="button" class="gothic-btn gothic-btn-primary calib-apply-btn is-hidden" disabled>
-            INICIAR BATALHA NA ARENA
+          <button id="btn-upload-launch" type="button" class="cathedral-btn cathedral-btn-primary calib-apply-btn is-hidden" disabled>
+            Tocar na Arena
           </button>
         </footer>
       </div>
     </div>
   </div>
 
-  <!-- Modal Pós-Partida & Leaderboard Paginado (Sprint 7 / Card #5) -->
+  <!-- Modal Placar & Pós-Partida -->
   <div
     id="leaderboard-modal"
     class="calib-modal-backdrop is-hidden"
@@ -422,18 +377,17 @@
     <div class="calib-modal-card modal-card-wide">
       <header class="calib-modal-header">
         <div>
-          <p id="lb-track-title" class="calib-kicker">RANKING DA ARENA</p>
-          <h2 id="lb-modal-title" class="calib-title">LEADERBOARD</h2>
+          <h2 id="lb-modal-title" class="calib-title">Placar</h2>
+          <p id="lb-track-title" class="modal-subtitle">Ranking da Arena</p>
         </div>
-        <button id="btn-lb-close" type="button" class="calib-close-btn" aria-label="Fechar leaderboard">
+        <button id="btn-lb-close" type="button" class="calib-close-btn" aria-label="Fechar placar">
           &times;
         </button>
       </header>
 
-      <div id="lb-cache-pill" class="calib-gamepad-badge is-hidden" data-cache="STATIC"></div>
+      <div id="lb-cache-pill" class="modal-subtle-note is-hidden" data-cache="STATIC"></div>
 
       <div id="lb-postrun-box" class="lb-postrun-box is-hidden">
-        <p class="lb-postrun-kicker">PARTIDA CONCLUÍDA</p>
         <p id="lb-postrun-summary" class="lb-postrun-summary"></p>
 
         <div id="lb-submit-form" class="lb-submit-form is-hidden">
@@ -443,11 +397,11 @@
             minlength="2"
             maxlength="32"
             class="gothic-input"
-            placeholder="Sua Player Tag (ex.: Orfeu_BR)"
-            aria-label="Player Tag para o ranking"
+            placeholder="Sua Tag de jogador (ex.: Orfeu_BR)"
+            aria-label="Tag de jogador para registrar pontuação"
           />
-          <button id="btn-lb-submit" type="button" class="gothic-btn gothic-btn-primary lb-submit-btn">
-            ENVIAR SCORE
+          <button id="btn-lb-submit" type="button" class="cathedral-btn cathedral-btn-primary lb-submit-btn">
+            Registrar Pontuação
           </button>
         </div>
       </div>
@@ -455,15 +409,15 @@
       <div id="lb-feedback" class="calib-tap-feedback is-hidden" data-tone="neutral" role="status" aria-live="polite"></div>
 
       <div class="lb-sync-bar">
-        <button id="btn-lb-sync-demo" type="button" class="gothic-btn gothic-btn-secondary calib-inline-btn is-hidden">
-          SINCRONIZAR DEMO NA API (ATIVAR RANKING)
+        <button id="btn-lb-sync-demo" type="button" class="cathedral-btn cathedral-btn-secondary calib-inline-btn is-hidden">
+          Ativar Placar Online
         </button>
       </div>
 
       <div id="lb-static-box" class="lb-static-box is-hidden">
         <p id="lb-static-best" class="lb-static-best"></p>
         <p class="calib-desc">
-          Em modo <strong>STATIC DEMO</strong> seu melhor score é salvo localmente no navegador. Para competir no ranking global determinístico (PostgreSQL 16 + Redis ZSET), suba a stack com <code>docker compose up --scale worker=4</code>.
+          Seus recordes pessoais ficam salvos neste navegador enquanto você joga no modo local.
         </p>
       </div>
 
@@ -473,25 +427,25 @@
             <thead>
               <tr>
                 <th>#</th>
-                <th>PLAYER TAG</th>
-                <th>SCORE</th>
-                <th>ACC</th>
-                <th>COMBO</th>
+                <th>Jogador</th>
+                <th>Pontos</th>
+                <th>Precisão</th>
+                <th>Combo</th>
               </tr>
             </thead>
             <tbody id="lb-table-body"></tbody>
           </table>
         </div>
         <footer class="lb-pagination">
-          <button id="btn-lb-prev" type="button" class="calib-ghost-btn" disabled>&larr; ANTERIOR</button>
-          <span id="lb-page-info" class="lb-page-info">PÁGINA 1 / 1</span>
-          <button id="btn-lb-next" type="button" class="calib-ghost-btn" disabled>PRÓXIMA &rarr;</button>
+          <button id="btn-lb-prev" type="button" class="calib-ghost-btn" disabled>&larr; Anterior</button>
+          <span id="lb-page-info" class="lb-page-info">Página 1 de 1</span>
+          <button id="btn-lb-next" type="button" class="calib-ghost-btn" disabled>Próxima &rarr;</button>
         </footer>
       </div>
     </div>
   </div>
 
-  <!-- Modal Interativo CALIBRATE AUDIO (Sprint 5 / Card #7) -->
+  <!-- Modal Sincronizar Áudio (preserva contratos de ID) -->
   <div
     id="calibration-modal"
     class="calib-modal-backdrop is-hidden"
@@ -502,45 +456,42 @@
   >
     <div class="calib-modal-card">
       <header class="calib-modal-header">
-        <div>
-          <p class="calib-kicker">RHYTHM SYNC // 120 BPM</p>
-          <h2 id="calib-modal-title" class="calib-title">CALIBRATE AUDIO</h2>
-        </div>
-        <button id="btn-calib-close" type="button" class="calib-close-btn" aria-label="Fechar calibração">
+        <h2 id="calib-modal-title" class="calib-title">Sincronizar Áudio</h2>
+        <button id="btn-calib-close" type="button" class="calib-close-btn" aria-label="Fechar sincronização">
           &times;
         </button>
       </header>
 
       <p class="calib-desc">
-        Compense o atraso do seu fone, caixa de som ou navegador. Inicie o pulso de 120 BPM e aperte no tempo exato da batida (8 toques), ou ajuste o slider manualmente.
+        Ajuste o tempo entre o áudio do seu fone ou caixa de som e as batidas na tela. Inicie o pulso e toque no ritmo 8 vezes, ou deslize o ajuste fino abaixo.
       </p>
 
-      <div id="calib-gamepad-badge" class="calib-gamepad-badge" data-connected="false">
-        ENTRADA: TECLADO (ESPAÇO) &bull; CLIQUE &bull; PS5 (X / QUADRADO)
+      <div id="calib-gamepad-badge" class="modal-subtle-note" data-connected="false">
+        Entrada: Teclado (Espaço), Clique ou Controle (X / Quadrado)
       </div>
 
       <div class="calib-pad-zone">
         <div id="calib-pulse-ring" class="calib-pulse-ring" aria-hidden="true"></div>
         <button id="btn-calib-tap-pad" type="button" class="calib-tap-pad" disabled>
-          <span class="calib-tap-label">TAP ON BEAT</span>
-          <span id="calib-tap-counter" class="calib-tap-counter">0 / 8 BEATS</span>
+          <span class="calib-tap-label">Toque no Ritmo</span>
+          <span id="calib-tap-counter" class="calib-tap-counter">0 / 8 batidas</span>
         </button>
       </div>
 
       <div id="calib-tap-gems" class="calib-tap-gems" aria-label="Progresso das 8 batidas"></div>
       <p id="calib-tap-feedback" class="calib-tap-feedback" data-tone="neutral">
-        Clique em INICIAR TESTE ou ajuste o slider manualmente.
+        Clique em Iniciar Teste ou use o controle manual.
       </p>
 
       <div class="calib-test-actions">
-        <button id="btn-calib-toggle-test" type="button" class="gothic-btn gothic-btn-secondary calib-inline-btn">
-          INICIAR TESTE (8 BEATS)
+        <button id="btn-calib-toggle-test" type="button" class="cathedral-btn cathedral-btn-secondary calib-inline-btn">
+          Iniciar Teste (8 batidas)
         </button>
       </div>
 
       <div class="calib-slider-box">
         <div class="calib-slider-head">
-          <label for="calib-offset-slider" class="calib-slider-label">OFFSET MANUAL (-250 ms a +250 ms)</label>
+          <label for="calib-offset-slider" class="calib-slider-label">Ajuste manual (-250 ms a +250 ms)</label>
           <span id="calib-offset-value" class="calib-offset-value">+0 ms</span>
         </div>
         <input
@@ -553,19 +504,85 @@
           class="calib-slider"
         />
         <div class="calib-slider-ticks" aria-hidden="true">
-          <span>-250 ms (Fone atrasado)</span>
+          <span>-250 ms (Som atrasado)</span>
           <span>0 ms</span>
           <span>+250 ms</span>
         </div>
-        <p id="calib-summary" class="calib-summary">Offset atual salvo: +0 ms.</p>
+        <p id="calib-summary" class="calib-summary">Sincronia salva: +0 ms.</p>
       </div>
 
       <footer class="calib-modal-footer">
-        <button id="btn-calib-reset" type="button" class="calib-ghost-btn">RESET (0 MS)</button>
-        <button id="btn-calib-apply" type="button" class="gothic-btn gothic-btn-primary calib-apply-btn">
-          APLICAR &amp; SALVAR
+        <button id="btn-calib-reset" type="button" class="calib-ghost-btn">Zerar (0 ms)</button>
+        <button id="btn-calib-apply" type="button" class="cathedral-btn cathedral-btn-primary calib-apply-btn">
+          Aplicar e Salvar
         </button>
       </footer>
+    </div>
+  </div>
+
+  <!-- Modal Discreto de Curadoria (Admin Login & Revisão) -->
+  <div
+    id="admin-modal"
+    class="calib-modal-backdrop is-hidden"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="admin-modal-title"
+    aria-hidden="true"
+  >
+    <div class="calib-modal-card modal-card-wide">
+      <header class="calib-modal-header">
+        <h2 id="admin-modal-title" class="calib-title">Curadoria do Setlist</h2>
+        <button id="btn-admin-close" type="button" class="calib-close-btn" aria-label="Fechar curadoria">
+          &times;
+        </button>
+      </header>
+
+      <div id="admin-offline-box" class="is-hidden">
+        <p class="calib-desc">
+          A curadoria do Setlist está disponível apenas quando a arena está conectada ao servidor online.
+        </p>
+      </div>
+
+      <div id="admin-login-box" class="is-hidden">
+        <p class="calib-desc">
+          Entre com sua conta de curador para revisar músicas enviadas pela comunidade, ouvir as faixas e aprovar ou bloquear entradas no Setlist.
+        </p>
+        <form id="admin-login-form" class="admin-login-form" autocomplete="on">
+          <label class="gothic-field">
+            <span class="gothic-field-label">Usuário</span>
+            <input id="admin-username-input" type="text" autocomplete="username" class="gothic-input" placeholder="admin" required />
+          </label>
+          <label class="gothic-field">
+            <span class="gothic-field-label">Senha</span>
+            <input id="admin-password-input" type="password" autocomplete="current-password" class="gothic-input" placeholder="••••••••" required />
+          </label>
+          <div class="calib-modal-footer">
+            <button id="btn-admin-login" type="submit" class="cathedral-btn cathedral-btn-primary calib-apply-btn">
+              Entrar na Curadoria
+            </button>
+          </div>
+        </form>
+        <p id="admin-login-feedback" class="calib-tap-feedback is-hidden" data-tone="neutral" role="status" aria-live="polite"></p>
+      </div>
+
+      <div id="admin-workspace-box" class="is-hidden">
+        <div class="admin-toolbar">
+          <div class="admin-curator-info">
+            <span class="modal-subtle-note">Curador conectado: <strong id="admin-curator-name">admin</strong></span>
+          </div>
+          <button id="btn-admin-logout" type="button" class="calib-ghost-btn">Sair</button>
+        </div>
+
+        <div class="catalog-filter-tabs admin-status-tabs" role="tablist" aria-label="Fila de moderação">
+          <button type="button" class="catalog-filter-btn is-active" data-admin-status="PENDING_REVIEW">Pendentes</button>
+          <button type="button" class="catalog-filter-btn" data-admin-status="APPROVED">Aprovadas</button>
+          <button type="button" class="catalog-filter-btn" data-admin-status="REJECTED">Recusadas</button>
+        </div>
+
+        <p id="admin-workspace-feedback" class="calib-tap-feedback is-hidden" data-tone="neutral" role="status" aria-live="polite"></p>
+
+        <div id="admin-track-list" class="admin-track-list" role="list"></div>
+      </div>
     </div>
   </div>
 

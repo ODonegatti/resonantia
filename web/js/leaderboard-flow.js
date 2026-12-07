@@ -67,7 +67,7 @@ export async function syncDemoTrackToApi({
     return { alreadySynced: true, trackSha256: track.sha256 };
   }
 
-  onStateChange({ phase: "SYNC_DOWNLOAD", message: "Preparando áudio CC0 para ingestão na API local..." });
+  onStateChange({ phase: "SYNC_DOWNLOAD", message: "Ativando ranking público da música..." });
   const audioResp = await fetchImpl(track.audio_url, { cache: "no-store" });
   if (!audioResp.ok) {
     throw new ApiError(`Falha ao ler áudio demo (${audioResp.status}).`, { status: audioResp.status });

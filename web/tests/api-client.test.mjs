@@ -280,4 +280,52 @@ describe("createApiClient REST & SSE contracts", () => {
     await chartWithTokenClient.getTrackChart(VALID_SHA, { accessToken: "signed-tok" });
     assert.ok(seenUrls.some((u) => u.url.includes("?accessToken=signed-tok")));
   });
+
+  it("handles admin auth session, moderation queue, preview URL and approve/reject endpoints", async () => {
+    const calls = [];
+    const adminClient = createApiClient({
+      fetchImpl: async (url, init) => {
+        calls.push({ url: String(url), method: init?.method || "GET", credentials: init?.credentials, body: init?.body });
+        if (String(url).endsWith("/admin/auth/login")) {
+          return mockResponse({ status: 200, body: { authenticated: true, username: "curator" } });
+        }
+        if (String(url).endsWith("/admin/auth/session")) {
+          return mockResponse({ status: 200, body: { authenticated: true, username: "curator" } });
+        }
+        if (String(url).endsWith("/admin/auth/logout")) {
+          return mockResponse({ status: 200, body: { authenticated: false, username: null } });
+        }
+        if (String(url).includes("/admin/tracks?status=PENDING_REVIEW")) {
+          return mockResponse({ status: 200, body: { page: 0, size: 25, totalTracks: 1, totalPages: 1, items: [{ trackSha256: VALID_SHA }] } });
+        }
+        if (String(url).endsWith(`/admin/tracks/${VALID_SHA}/chart`)) {
+          return mockResponse({ status: 200, body: '{"schema_version":"1.0","bpm":132}' });
+        }
+        return mockResponse({ status: 200, body: { trackSha256: VALID_SHA, moderationStatus: "APPROVED" } });
+      },
+    });
+
+    const loginRes = await adminClient.adminLogin({ username: "curator", password: "secret" });
+    assert.equal(loginRes.data.authenticated, true);
+    assert.equal(calls[0].credentials, "same-origin");
+
+    const sessionRes = await adminClient.getAdminSession();
+    assert.equal(sessionRes.data.username, "curator");
+
+    const queueRes = await adminClient.listAdminTracks({ status: "PENDING_REVIEW", page: 0, size: 25 });
+    assert.equal(queueRes.data.items.length, 1);
+
+    assert.equal(adminClient.getAdminTrackAudioUrl(VALID_SHA), `/api/admin/tracks/${VALID_SHA}/audio`);
+
+    const chartRes = await adminClient.getAdminTrackChart(VALID_SHA);
+    assert.equal(chartRes.parsed.bpm, 132);
+
+    await adminClient.approveAdminTrack(VALID_SHA);
+    await adminClient.rejectAdminTrack(VALID_SHA, { reason: "No permission", blockHash: true });
+    await adminClient.adminLogout();
+
+    assert.ok(calls.some((c) => c.url.endsWith(`/admin/tracks/${VALID_SHA}/approve`) && c.method === "POST"));
+    assert.ok(calls.some((c) => c.url.endsWith(`/admin/tracks/${VALID_SHA}/reject`) && c.method === "POST"));
+    assert.ok(calls.some((c) => c.url.endsWith("/admin/auth/logout") && c.method === "POST"));
+  });
 });
