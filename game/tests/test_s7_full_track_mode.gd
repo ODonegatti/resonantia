@@ -118,7 +118,7 @@ static func _test_full_track_boss_cycle_and_victory(tree: SceneTree, h: TestHarn
 	tree.root.add_child(arena)
 
 	var bridge: WebBridge = arena.web_bridge
-	h.expect(WebBridge.BRIDGE_VERSION == "2.1", "WebBridge deve estar na versao 2.1")
+	h.expect(WebBridge.BRIDGE_VERSION == "2.2", "WebBridge deve estar na versao 2.2")
 
 	# 1. Carrega faixa longa de 72s via WebBridge -> deve inferir FULL_TRACK (loop_enabled=false)
 	var load_res: Dictionary = bridge.handle_load_chart(_build_long_chart_json(72.0), true)

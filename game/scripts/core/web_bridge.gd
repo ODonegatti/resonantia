@@ -7,7 +7,7 @@ extends Node
 ## para permitir testes automatizados sem depender do runtime de navegador.
 
 const BRIDGE_GLOBAL_NAME: String = "ResonantiaBridge"
-const BRIDGE_VERSION: String = "2.1"
+const BRIDGE_VERSION: String = "2.2"
 
 var _arena: Node = null
 var _is_web_runtime: bool = false
@@ -18,6 +18,7 @@ var _js_callbacks: Array[JavaScriptObject] = []
 var _last_result_json: String = ""
 var _last_telemetry_json: String = ""
 var _last_run_summary_json: String = ""
+var _summary_closed_notified: bool = false
 var _last_web_telemetry_push_msec: int = -1000
 
 
@@ -254,12 +255,32 @@ func notify_restart_requested() -> void:
 func notify_track_finished(run_summary: Dictionary) -> String:
 	var summary_json: String = JSON.stringify(run_summary)
 	_last_run_summary_json = summary_json
+	_summary_closed_notified = false
 	if _is_web_runtime and _bridge_js_object != null:
 		_bridge_js_object.set("lastRunSummaryJson", summary_json)
 		JavaScriptBridge.eval(
 			"if (typeof window.onResonantiaTrackFinished === 'function') { window.onResonantiaTrackFinished(window.ResonantiaBridge.lastRunSummaryJson); }"
 		)
 	return summary_json
+
+
+func notify_run_summary_closed() -> String:
+	if _summary_closed_notified:
+		return ""
+	_summary_closed_notified = true
+	if _is_web_runtime and _bridge_js_object != null:
+		JavaScriptBridge.eval(
+			"if (typeof window.onResonantiaRunSummaryClosed === 'function') { window.onResonantiaRunSummaryClosed(window.ResonantiaBridge.lastRunSummaryJson); }"
+		)
+	return _last_run_summary_json
+
+
+func reset_summary_state() -> void:
+	_summary_closed_notified = false
+
+
+func is_summary_closed_notified() -> bool:
+	return _summary_closed_notified
 
 
 func push_telemetry(force: bool = false) -> String:

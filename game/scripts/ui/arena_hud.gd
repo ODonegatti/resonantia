@@ -7,6 +7,7 @@ extends CanvasLayer
 signal resume_requested()
 signal restart_requested()
 signal toggle_crystal_requested()
+signal run_summary_closed()
 
 const COLOR_BG: Color = Color(0.055, 0.055, 0.085, 0.84)
 const COLOR_PAUSE_BACKDROP: Color = Color(0.024, 0.024, 0.043, 0.80)
@@ -352,7 +353,7 @@ func show_run_summary(summary: Dictionary, defeated: bool = false) -> void:
 	) % [kills_total, shards_k, prismas_k, seraph_k, bonus_suffix, parries_val, reflects_val, rem_hp, PrismaticKnight.MAX_HP]
 
 	_btn_summary_restart.text = "[ENTER]  TENTAR NOVAMENTE" if defeated else "[ENTER]  JOGAR NOVAMENTE"
-	_btn_summary_menu.text = "[ESC]  PAUSA / OPCOES"
+	_btn_summary_menu.text = "[ESC]  CONTINUAR / REGISTRAR SCORE"
 	_summary_overlay.visible = true
 	_btn_summary_restart.grab_focus()
 
@@ -360,6 +361,14 @@ func show_run_summary(summary: Dictionary, defeated: bool = false) -> void:
 func hide_run_summary() -> void:
 	if _summary_overlay != null:
 		_summary_overlay.visible = false
+
+
+func dismiss_run_summary(open_pause_menu: bool = false) -> void:
+	if not is_run_summary_visible():
+		return
+	hide_run_summary()
+	set_pause_visible(open_pause_menu)
+	run_summary_closed.emit()
 
 
 func is_run_summary_visible() -> bool:
@@ -624,10 +633,9 @@ func _build_run_summary_overlay() -> void:
 
 	var btn_center_2: CenterContainer = CenterContainer.new()
 	vbox.add_child(btn_center_2)
-	_btn_summary_menu = _make_gothic_action_button("[ESC]  PAUSA / OPCOES", false)
+	_btn_summary_menu = _make_gothic_action_button("[ESC]  CONTINUAR / REGISTRAR SCORE", false)
 	_btn_summary_menu.pressed.connect(func() -> void:
-		hide_run_summary()
-		set_pause_visible(true)
+		dismiss_run_summary(false)
 	)
 	btn_center_2.add_child(_btn_summary_menu)
 

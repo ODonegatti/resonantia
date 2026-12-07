@@ -197,6 +197,8 @@ func _ready() -> void:
 			arena_hud.restart_requested.connect(_on_hud_restart_requested)
 		if not arena_hud.toggle_crystal_requested.is_connected(_on_hud_toggle_crystal_requested):
 			arena_hud.toggle_crystal_requested.connect(_on_hud_toggle_crystal_requested)
+		if not arena_hud.run_summary_closed.is_connected(_on_hud_run_summary_closed):
+			arena_hud.run_summary_closed.connect(_on_hud_run_summary_closed)
 
 	_current_accent_color = _color_for_section(rhythm_clock.current_section_type)
 	_display_accent_color = _current_accent_color
@@ -247,10 +249,18 @@ func _input(event: InputEvent) -> void:
 				_on_hud_restart_requested()
 				get_viewport().set_input_as_handled()
 				return
+			if kev.pressed and not kev.echo and kev.keycode == KEY_ESCAPE:
+				arena_hud.dismiss_run_summary(false)
+				get_viewport().set_input_as_handled()
+				return
 		if event is InputEventJoypadButton:
 			var jb: InputEventJoypadButton = event as InputEventJoypadButton
 			if jb.pressed and jb.button_index == JOY_BUTTON_A:
 				_on_hud_restart_requested()
+				get_viewport().set_input_as_handled()
+				return
+			if jb.pressed and jb.button_index == JOY_BUTTON_B:
+				arena_hud.dismiss_run_summary(false)
 				get_viewport().set_input_as_handled()
 				return
 	if event.is_action_pressed(InputBindings.ACTION_PAUSE):
@@ -337,6 +347,8 @@ func start_playback() -> void:
 	if arena_hud != null:
 		arena_hud.set_pause_visible(false)
 		arena_hud.hide_run_summary()
+	if web_bridge != null:
+		web_bridge.reset_summary_state()
 	_beats_received_count = 0
 	_current_accent_color = _color_for_section(rhythm_clock.current_section_type)
 	_display_accent_color = _current_accent_color
@@ -384,6 +396,8 @@ func resume_playback() -> void:
 	if arena_hud != null:
 		arena_hud.set_pause_visible(false)
 		arena_hud.hide_run_summary()
+	if web_bridge != null:
+		web_bridge.reset_summary_state()
 	_sync_visuals(0.0)
 	if web_bridge != null:
 		web_bridge.push_telemetry()
@@ -935,6 +949,11 @@ func _on_hud_restart_requested() -> void:
 
 func _on_hud_toggle_crystal_requested() -> void:
 	set_training_crystal_enabled(not _training_crystal_enabled)
+
+
+func _on_hud_run_summary_closed() -> void:
+	if web_bridge != null:
+		web_bridge.notify_run_summary_closed()
 
 
 func _emit_knight_judgment_feedback(judgment: Dictionary, custom_label: String) -> void:
