@@ -15,8 +15,8 @@ spring:
     multipart:
       enabled: true
       file-size-threshold: 2MB
-      max-file-size: ${MAX_UPLOAD_SIZE_MB:20}MB
-      max-request-size: ${MAX_UPLOAD_REQUEST_MB:22}MB
+      max-file-size: ${MAX_UPLOAD_SIZE_MB:30}MB
+      max-request-size: ${MAX_UPLOAD_REQUEST_MB:32}MB
   mvc:
     async:
       request-timeout: ${SSE_TIMEOUT_MS:300000}
@@ -49,7 +49,7 @@ resonantia:
     db-validation-timeout-seconds: 2
   storage:
     audio-dir: ${AUDIO_STORAGE_DIR:/data/uploads}
-    max-upload-size-mb: ${MAX_UPLOAD_SIZE_MB:20}
+    max-upload-size-mb: ${MAX_UPLOAD_SIZE_MB:30}
   redis:
     stream-key: ${REDIS_STREAM_KEY:resonantia:tracks:stream}
     consumer-group: ${REDIS_CONSUMER_GROUP:audio-workers}
@@ -75,7 +75,7 @@ resonantia:
   tiktok:
     enabled: ${TIKTOK_IMPORT_ENABLED:true}
     extractor-url: ${TIKTOK_EXTRACTOR_URL:http://media-extractor:8090}
-    timeout-ms: ${TIKTOK_IMPORT_TIMEOUT_MS:55000}
+    timeout-ms: ${TIKTOK_IMPORT_TIMEOUT_MS:185000}
     max-duration-seconds: ${TIKTOK_MAX_DURATION_SEC:600}
   admin:
     username: ${ADMIN_USERNAME:admin}

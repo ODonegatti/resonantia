@@ -1,5 +1,6 @@
 package com.odonegatti.resonantia.controller;
 
+import com.odonegatti.resonantia.dto.MediaImportResponse;
 import com.odonegatti.resonantia.dto.TrackCatalogItemDto;
 import com.odonegatti.resonantia.dto.TrackCatalogPageResponse;
 import com.odonegatti.resonantia.dto.TrackMetadataResponse;
@@ -237,14 +238,16 @@ class TrackControllerTest {
 
     @Test
     void shouldImportTikTokUrlAndReturnProblemDetailOnExtractionError() throws Exception {
-        UUID jobId = UUID.fromString("88888888-8888-8888-8888-888888888888");
-        TrackUploadResponse response = new TrackUploadResponse(
-                SHA, jobId, "QUEUED", false, false, "Cathedral Edit", "TikTok DJ",
-                "/api/jobs/" + jobId + "/stream", "/api/tracks/" + SHA + "/chart"
+        UUID importId = UUID.fromString("88888888-8888-8888-8888-888888888888");
+        MediaImportResponse response = new MediaImportResponse(
+                importId, "FETCHING", "TIKTOK", null, null, null,
+                "Cathedral Edit", "TikTok DJ", null, null,
+                "/api/imports/" + importId, null, null, null, null,
+                Instant.parse("2026-12-06T22:00:00Z")
         );
-        when(tikTokTrackImportService.importFromTikTokUrl(
+        when(tikTokTrackImportService.startAsyncTikTokImport(
                 "https://vm.tiktok.com/ZM8abc/", "Cathedral Edit", "TikTok DJ", false
-        )).thenReturn(new TrackIngestionService.IngestResult(response, false));
+        )).thenReturn(response);
 
         mockMvc.perform(post("/api/tracks/import-tiktok")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -252,11 +255,12 @@ class TrackControllerTest {
                                 {"url":"https://vm.tiktok.com/ZM8abc/","title":"Cathedral Edit","artist":"TikTok DJ"}
                                 """))
                 .andExpect(status().isAccepted())
-                .andExpect(header().string("Location", "/api/jobs/" + jobId))
-                .andExpect(jsonPath("$.trackSha256").value(SHA))
-                .andExpect(jsonPath("$.status").value("QUEUED"));
+                .andExpect(header().string("Location", "/api/imports/" + importId))
+                .andExpect(jsonPath("$.importId").value(importId.toString()))
+                .andExpect(jsonPath("$.status").value("FETCHING"))
+                .andExpect(jsonPath("$.statusUrl").value("/api/imports/" + importId));
 
-        when(tikTokTrackImportService.importFromTikTokUrl("https://vm.tiktok.com/private/", null, null, false))
+        when(tikTokTrackImportService.startAsyncTikTokImport("https://vm.tiktok.com/private/", null, null, false))
                 .thenThrow(new ExternalMediaImportException(
                         HttpStatus.UNPROCESSABLE_ENTITY,
                         "TIKTOK_VIDEO_UNAVAILABLE",

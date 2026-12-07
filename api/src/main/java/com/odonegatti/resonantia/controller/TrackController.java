@@ -1,6 +1,7 @@
 package com.odonegatti.resonantia.controller;
 
 import com.odonegatti.resonantia.dto.ImportTikTokRequest;
+import com.odonegatti.resonantia.dto.MediaImportResponse;
 import com.odonegatti.resonantia.dto.TrackCatalogPageResponse;
 import com.odonegatti.resonantia.dto.TrackMetadataResponse;
 import com.odonegatti.resonantia.dto.TrackUploadResponse;
@@ -89,18 +90,22 @@ public class TrackController {
             consumes = MediaType.APPLICATION_JSON_VALUE,
             produces = MediaType.APPLICATION_JSON_VALUE
     )
-    public ResponseEntity<TrackUploadResponse> importTikTokTrack(
+    public ResponseEntity<MediaImportResponse> importTikTokTrack(
             @Valid @RequestBody ImportTikTokRequest request,
             HttpServletRequest httpRequest
     ) {
         boolean isAdmin = adminSessionService.isAdminRequest(httpRequest);
-        TrackIngestionService.IngestResult result = tikTokTrackImportService.importFromTikTokUrl(
+        MediaImportResponse response = tikTokTrackImportService.startAsyncTikTokImport(
                 request.url(),
                 request.title(),
                 request.artist(),
                 isAdmin
         );
-        return toUploadResponseEntity(result);
+        ResponseEntity.BodyBuilder builder = ResponseEntity.status(HttpStatus.ACCEPTED);
+        if (response.importId() != null) {
+            builder.location(URI.create("/api/imports/" + response.importId()));
+        }
+        return builder.body(response);
     }
 
     private ResponseEntity<TrackUploadResponse> toUploadResponseEntity(TrackIngestionService.IngestResult result) {
