@@ -204,6 +204,19 @@ public class AudioStorageService {
         return deleted;
     }
 
+    public boolean deleteConfinedIfExists(String relativePosixPath) {
+        if (relativePosixPath == null || relativePosixPath.isBlank()) {
+            return false;
+        }
+        try {
+            Path resolved = resolveConfinedPath(relativePosixPath);
+            return Files.deleteIfExists(resolved);
+        } catch (IllegalArgumentException | IOException ex) {
+            log.warn("Failed to remove stored audio file {}: {}", relativePosixPath, ex.getMessage());
+            return false;
+        }
+    }
+
     public static String buildCanonicalRelativePath(String sha256, AudioFormat format) {
         String normalized = Sha256Validator.normalizeAndValidate(sha256);
         return normalized.substring(0, 2) + "/" + normalized + "." + format.extension();

@@ -6,10 +6,14 @@ import com.odonegatti.resonantia.dto.SubmitRunRequest;
 import com.odonegatti.resonantia.dto.SubmitRunResponse;
 import com.odonegatti.resonantia.exception.AnalysisConflictException;
 import com.odonegatti.resonantia.exception.ResourceNotFoundException;
+import com.odonegatti.resonantia.exception.TrackModerationException;
 import com.odonegatti.resonantia.model.AnalysisJobEntity;
 import com.odonegatti.resonantia.model.AnalysisJobStatus;
+import com.odonegatti.resonantia.model.ModerationStatus;
 import com.odonegatti.resonantia.model.PlayerBestRun;
 import com.odonegatti.resonantia.model.RunEntity;
+import com.odonegatti.resonantia.model.TrackEntity;
+import com.odonegatti.resonantia.model.TrackSourceType;
 import com.odonegatti.resonantia.repository.AnalysisJobRepository;
 import com.odonegatti.resonantia.repository.BeatmapRepository;
 import com.odonegatti.resonantia.repository.RunRepository;
@@ -156,7 +160,7 @@ class LeaderboardServiceTest {
     @Test
     void shouldHandleLeaderboardMissWarmupBypassAndPaginationBounds() {
         when(redisStore.readPageIfWarm(SHA, 0, 2)).thenReturn(Optional.empty());
-        when(trackRepository.existsBySha256(SHA)).thenReturn(true);
+        when(trackRepository.isApprovedBySha256(SHA)).thenReturn(true);
         List<PlayerBestRun> all = List.of(
                 new PlayerBestRun(UUID.randomUUID(), SHA, "P1", 90_000, new BigDecimal("98.00"), 100, NOW),
                 new PlayerBestRun(UUID.randomUUID(), SHA, "P2", 80_000, new BigDecimal("92.00"), 80, NOW),
@@ -184,5 +188,23 @@ class LeaderboardServiceTest {
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> service.getLeaderboard(SHA, 0, 101))
                 .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void shouldRejectRunAndLeaderboardForPendingOrRejectedTrack() {
+        when(trackRepository.findBySha256(SHA)).thenReturn(Optional.of(new TrackEntity(
+                SHA, "Pending Track", "User", "pending.mp3", "audio/mpeg", 1024L, 120.0, 22050,
+                "bb/" + SHA + ".mp3", NOW, ModerationStatus.PENDING_REVIEW, TrackSourceType.COMMUNITY_UPLOAD, null, null, null
+        )));
+        SubmitRunRequest validReq = new SubmitRunRequest(
+                "Knight", 10_000, new BigDecimal("90.00"), 20, 15, 5, 0, null
+        );
+        assertThatThrownBy(() -> service.submitRun(SHA, validReq))
+                .isInstanceOf(TrackModerationException.class);
+
+        when(redisStore.readPageIfWarm(SHA, 0, 20)).thenReturn(Optional.empty());
+        when(trackRepository.isApprovedBySha256(SHA)).thenReturn(false);
+        assertThatThrownBy(() -> service.getLeaderboard(SHA, 0, 20))
+                .isInstanceOf(ResourceNotFoundException.class);
     }
 }

@@ -24,6 +24,7 @@ class FlywayMigrationContractTest {
     private static final String V1_MIGRATION_PATH = "db/migration/V1__initial_schema.sql";
     private static final String V2_MIGRATION_PATH = "db/migration/V2__sprint4_indexes_and_guards.sql";
     private static final String V3_MIGRATION_PATH = "db/migration/V3__track_catalog_search_indexes.sql";
+    private static final String V4_MIGRATION_PATH = "db/migration/V4__moderation_blocklist_and_async_imports.sql";
 
     @Test
     void shouldResolveOnlyValidSqlMigrationsInClasspath() throws IOException {
@@ -39,7 +40,8 @@ class FlywayMigrationContractTest {
                 .containsExactly(
                         "V1__initial_schema.sql",
                         "V2__sprint4_indexes_and_guards.sql",
-                        "V3__track_catalog_search_indexes.sql"
+                        "V3__track_catalog_search_indexes.sql",
+                        "V4__moderation_blocklist_and_async_imports.sql"
                 )
                 .allMatch(name -> name != null && name.matches("^V\\d+__[a-z0-9_]+\\.sql$"));
     }
@@ -117,6 +119,22 @@ class FlywayMigrationContractTest {
                 .contains("ON tracks (LOWER(title) text_pattern_ops)")
                 .contains("CREATE INDEX idx_tracks_artist_lower")
                 .contains("ON tracks (LOWER(artist) text_pattern_ops)");
+    }
+
+    @Test
+    void shouldDeclareModerationBlocklistAndAsyncImportsInV4Migration() throws IOException {
+        ClassPathResource migration = new ClassPathResource(V4_MIGRATION_PATH);
+        assertThat(migration.exists()).isTrue();
+
+        String sql = migration.getContentAsString(StandardCharsets.UTF_8);
+
+        assertThat(sql)
+                .contains("ALTER TABLE tracks")
+                .contains("moderation_status")
+                .contains("CHECK (moderation_status IN ('APPROVED', 'PENDING_REVIEW', 'REJECTED'))")
+                .contains("CREATE TABLE blocked_track_hashes")
+                .contains("CREATE TABLE media_imports")
+                .contains("CHECK (status IN ('FETCHING', 'QUEUED', 'COMPLETED', 'FAILED'))");
     }
 
     @Test

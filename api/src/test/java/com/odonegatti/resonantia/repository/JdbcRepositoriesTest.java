@@ -73,6 +73,8 @@ class JdbcRepositoriesTest {
         when(rs.wasNull()).thenReturn(true, true);
         when(rs.getString("storage_path")).thenReturn("aa/" + SHA + ".mp3");
         when(rs.getObject("created_at", OffsetDateTime.class)).thenReturn(NOW.atOffset(ZoneOffset.UTC));
+        when(rs.getString("moderation_status")).thenReturn("APPROVED");
+        when(rs.getString("source_type")).thenReturn("UPLOAD");
 
         TrackEntity mappedTrack = mapperCaptor.getValue().mapRow(rs, 0);
         assertThat(mappedTrack).isEqualTo(track);

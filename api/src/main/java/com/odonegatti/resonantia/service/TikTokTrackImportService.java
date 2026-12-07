@@ -3,6 +3,7 @@ package com.odonegatti.resonantia.service;
 import com.odonegatti.resonantia.config.ResonantiaProperties;
 import com.odonegatti.resonantia.config.TikTokImportProperties;
 import com.odonegatti.resonantia.exception.ExternalMediaImportException;
+import com.odonegatti.resonantia.model.TrackSourceType;
 import com.odonegatti.resonantia.validation.TikTokUrlValidator;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -31,6 +32,15 @@ public class TikTokTrackImportService {
             String rawUrl,
             String customTitle,
             String customArtist
+    ) {
+        return importFromTikTokUrl(rawUrl, customTitle, customArtist, false);
+    }
+
+    public TrackIngestionService.IngestResult importFromTikTokUrl(
+            String rawUrl,
+            String customTitle,
+            String customArtist,
+            boolean isAdmin
     ) {
         if (!tiktokProperties.enabled()) {
             throw new ExternalMediaImportException(
@@ -68,7 +78,8 @@ public class TikTokTrackImportService {
                 extracted.audioBytes()
         );
 
-        return trackIngestionService.ingest(multipartFile, resolvedTitle, resolvedArtist);
+        TrackSourceType sourceType = isAdmin ? TrackSourceType.ADMIN_TIKTOK : TrackSourceType.COMMUNITY_TIKTOK;
+        return trackIngestionService.ingest(multipartFile, resolvedTitle, resolvedArtist, isAdmin, sourceType, canonicalUrl);
     }
 
     private static boolean hasText(String value) {

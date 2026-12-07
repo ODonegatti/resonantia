@@ -10,6 +10,8 @@ import com.odonegatti.resonantia.exception.GlobalExceptionHandler;
 import com.odonegatti.resonantia.exception.ResourceNotFoundException;
 import com.odonegatti.resonantia.exception.UnsupportedAudioMediaException;
 import com.odonegatti.resonantia.model.AnalysisJobStatus;
+import com.odonegatti.resonantia.model.TrackSourceType;
+import com.odonegatti.resonantia.service.AdminSessionService;
 import com.odonegatti.resonantia.service.BeatmapQueryService;
 import com.odonegatti.resonantia.service.TikTokTrackImportService;
 import com.odonegatti.resonantia.service.TrackCatalogService;
@@ -64,6 +66,9 @@ class TrackControllerTest {
     @MockitoBean
     private TikTokTrackImportService tikTokTrackImportService;
 
+    @MockitoBean
+    private AdminSessionService adminSessionService;
+
     @Test
     void shouldReturn202AcceptedWithLocationWhenTrackIsQueued() throws Exception {
         UUID jobId = UUID.fromString("22222222-2222-2222-2222-222222222222");
@@ -73,7 +78,8 @@ class TrackControllerTest {
                 SHA, jobId, "QUEUED", false, false, "Vitral", "Composer",
                 "/api/jobs/" + jobId + "/stream", "/api/tracks/" + SHA + "/chart"
         );
-        when(trackIngestionService.ingest(any(), eq("Vitral"), eq("Composer")))
+        when(adminSessionService.isAdminRequest(any())).thenReturn(false);
+        when(trackIngestionService.ingest(any(), eq("Vitral"), eq("Composer"), eq(false), eq(TrackSourceType.COMMUNITY_UPLOAD), eq(null)))
                 .thenReturn(new TrackIngestionService.IngestResult(response, false));
 
         mockMvc.perform(multipart("/api/tracks")
@@ -98,7 +104,7 @@ class TrackControllerTest {
                 SHA, null, "COMPLETED", true, true, "song", "Unknown Artist",
                 null, "/api/tracks/" + SHA + "/chart"
         );
-        when(trackIngestionService.ingest(any(), eq(null), eq(null)))
+        when(trackIngestionService.ingest(any(), eq(null), eq(null), eq(false), eq(TrackSourceType.COMMUNITY_UPLOAD), eq(null)))
                 .thenReturn(new TrackIngestionService.IngestResult(response, true));
 
         mockMvc.perform(multipart("/api/tracks").file(file))
@@ -112,7 +118,7 @@ class TrackControllerTest {
     @Test
     void shouldReturn415ProblemDetailForInvalidAudioAnd400WhenFilePartIsMissing() throws Exception {
         MockMultipartFile badFile = new MockMultipartFile("file", "bad.txt", "text/plain", "hello".getBytes());
-        when(trackIngestionService.ingest(any(), any(), any()))
+        when(trackIngestionService.ingest(any(), any(), any(), eq(false), any(), any()))
                 .thenThrow(new UnsupportedAudioMediaException("Unsupported audio format"));
 
         mockMvc.perform(multipart("/api/tracks").file(badFile))
@@ -127,7 +133,7 @@ class TrackControllerTest {
 
     @Test
     void shouldReturnRawChartJsonWithXCacheHeader() throws Exception {
-        when(beatmapQueryService.getChart(SHA))
+        when(beatmapQueryService.getChart(SHA, null, false))
                 .thenReturn(new BeatmapQueryService.ChartLookupResult("{\"schema_version\":\"1.0\",\"bpm\":128}", "HIT"));
 
         mockMvc.perform(get("/api/tracks/{sha256}/chart", SHA))
@@ -141,7 +147,7 @@ class TrackControllerTest {
     @Test
     void shouldReturn409ForInFlightChartAnd200ForTrackMetadata() throws Exception {
         UUID jobId = UUID.fromString("77777777-7777-7777-7777-777777777777");
-        when(beatmapQueryService.getChart(SHA)).thenThrow(new AnalysisConflictException(
+        when(beatmapQueryService.getChart(SHA, null, false)).thenThrow(new AnalysisConflictException(
                 "Beatmap in progress", jobId, SHA, AnalysisJobStatus.QUEUED, "/api/jobs/" + jobId + "/stream"
         ));
 
@@ -151,7 +157,7 @@ class TrackControllerTest {
                 .andExpect(jsonPath("$.status").value(409))
                 .andExpect(jsonPath("$.jobStatus").value("QUEUED"));
 
-        when(beatmapQueryService.getTrackMetadata(SHA)).thenReturn(new TrackMetadataResponse(
+        when(beatmapQueryService.getTrackMetadata(SHA, false)).thenReturn(new TrackMetadataResponse(
                 SHA, "Cathedral", "ODonegatti", "cathedral.wav", "audio/wav", 2048L,
                 10.0, 22050, false, "/api/tracks/" + SHA + "/chart",
                 jobId, AnalysisJobStatus.QUEUED, "/api/jobs/" + jobId + "/stream",
@@ -164,7 +170,7 @@ class TrackControllerTest {
                 .andExpect(jsonPath("$.hasChart").value(false))
                 .andExpect(jsonPath("$.latestJobStatus").value("QUEUED"));
 
-        when(beatmapQueryService.getTrackMetadata("0".repeat(64)))
+        when(beatmapQueryService.getTrackMetadata("0".repeat(64), false))
                 .thenThrow(new ResourceNotFoundException("Track", "0".repeat(64)));
 
         mockMvc.perform(get("/api/tracks/{sha256}", "0".repeat(64)))
@@ -237,7 +243,7 @@ class TrackControllerTest {
                 "/api/jobs/" + jobId + "/stream", "/api/tracks/" + SHA + "/chart"
         );
         when(tikTokTrackImportService.importFromTikTokUrl(
-                "https://vm.tiktok.com/ZM8abc/", "Cathedral Edit", "TikTok DJ"
+                "https://vm.tiktok.com/ZM8abc/", "Cathedral Edit", "TikTok DJ", false
         )).thenReturn(new TrackIngestionService.IngestResult(response, false));
 
         mockMvc.perform(post("/api/tracks/import-tiktok")
@@ -250,7 +256,7 @@ class TrackControllerTest {
                 .andExpect(jsonPath("$.trackSha256").value(SHA))
                 .andExpect(jsonPath("$.status").value("QUEUED"));
 
-        when(tikTokTrackImportService.importFromTikTokUrl("https://vm.tiktok.com/private/", null, null))
+        when(tikTokTrackImportService.importFromTikTokUrl("https://vm.tiktok.com/private/", null, null, false))
                 .thenThrow(new ExternalMediaImportException(
                         HttpStatus.UNPROCESSABLE_ENTITY,
                         "TIKTOK_VIDEO_UNAVAILABLE",

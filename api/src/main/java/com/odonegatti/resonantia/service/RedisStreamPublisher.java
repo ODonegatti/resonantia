@@ -66,6 +66,17 @@ public class RedisStreamPublisher {
             String title,
             String artist
     ) {
+        return publishTrackAnalysisJob(jobId, sha256, audioPath, title, artist, true);
+    }
+
+    public String publishTrackAnalysisJob(
+            UUID jobId,
+            String sha256,
+            String audioPath,
+            String title,
+            String artist,
+            boolean cacheChartInPublicRedis
+    ) {
         try {
             writeInitialQueuedSnapshot(jobId, sha256);
 
@@ -75,6 +86,7 @@ public class RedisStreamPublisher {
             payload.put("audio_path", audioPath);
             payload.put("title", title);
             payload.put("artist", artist);
+            payload.put("cache_chart", cacheChartInPublicRedis ? "true" : "false");
 
             StringRecord record = StreamRecords.string(payload)
                     .withStreamKey(properties.redis().streamKey());
@@ -87,6 +99,20 @@ public class RedisStreamPublisher {
             throw ex;
         } catch (DataAccessException ex) {
             throw new QueuePublishException("Redis unavailable while publishing job " + jobId, ex);
+        }
+    }
+
+    public void evictTrackCaches(String sha256) {
+        try {
+            redisTemplate.delete(java.util.List.of(
+                    RedisKeys.chartCacheKey(sha256),
+                    RedisKeys.pendingChartKey(sha256),
+                    RedisKeys.leaderboardZsetKey(sha256),
+                    RedisKeys.leaderboardMetaKey(sha256),
+                    RedisKeys.leaderboardWarmedKey(sha256)
+            ));
+        } catch (DataAccessException ex) {
+            log.warn("Failed to evict Redis caches for {}: {}", sha256, ex.getMessage());
         }
     }
 

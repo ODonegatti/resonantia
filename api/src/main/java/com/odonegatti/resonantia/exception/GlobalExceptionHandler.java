@@ -204,6 +204,32 @@ public class GlobalExceptionHandler {
         return problem;
     }
 
+    @ExceptionHandler(AdminUnauthorizedException.class)
+    public ProblemDetail handleAdminUnauthorized(AdminUnauthorizedException ex) {
+        ProblemDetail problem = createProblem(
+                HttpStatus.UNAUTHORIZED,
+                "https://resonantia.dev/errors/admin-unauthorized",
+                "Admin Authentication Required",
+                ex.getMessage()
+        );
+        problem.setProperty("errorCode", "ADMIN_UNAUTHORIZED");
+        return problem;
+    }
+
+    @ExceptionHandler(TrackModerationException.class)
+    public ProblemDetail handleTrackModeration(TrackModerationException ex) {
+        ProblemDetail problem = createProblem(
+                ex.getStatus(),
+                "https://resonantia.dev/errors/track-moderation",
+                "Track Moderation Restriction",
+                ex.getMessage()
+        );
+        if (ex.getErrorCode() != null && !ex.getErrorCode().isBlank()) {
+            problem.setProperty("errorCode", ex.getErrorCode());
+        }
+        return problem;
+    }
+
     @ExceptionHandler(QueuePublishException.class)
     public ProblemDetail handleQueueUnavailable(QueuePublishException ex) {
         log.error("Failed to enqueue audio analysis job", ex);

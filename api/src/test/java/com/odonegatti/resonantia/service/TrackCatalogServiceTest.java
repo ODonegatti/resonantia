@@ -2,8 +2,10 @@ package com.odonegatti.resonantia.service;
 
 import com.odonegatti.resonantia.dto.TrackCatalogPageResponse;
 import com.odonegatti.resonantia.exception.ResourceNotFoundException;
+import com.odonegatti.resonantia.model.ModerationStatus;
 import com.odonegatti.resonantia.model.TrackCatalogRow;
 import com.odonegatti.resonantia.model.TrackEntity;
+import com.odonegatti.resonantia.model.TrackSourceType;
 import com.odonegatti.resonantia.repository.TrackRepository;
 import com.odonegatti.resonantia.validation.AudioUploadValidator;
 import org.junit.jupiter.api.BeforeEach;
@@ -127,5 +129,26 @@ class TrackCatalogServiceTest {
 
         assertThatThrownBy(() -> service.loadTrackAudio("not-a-sha"))
                 .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void shouldHidePendingReviewAudioFromPublicButAllowAdminPreview() throws Exception {
+        String relPath = "bb/" + SHA + ".mp3";
+        Path stored = tempDir.resolve(relPath);
+        Files.createDirectories(stored.getParent());
+        Files.write(stored, "ID3pending".getBytes());
+
+        TrackEntity pending = new TrackEntity(
+                SHA, "Pending", "Artist", "pending.mp3", "audio/mpeg",
+                10L, 120.0, 44100, relPath, NOW,
+                ModerationStatus.PENDING_REVIEW, TrackSourceType.COMMUNITY_UPLOAD, null, null, null
+        );
+        when(trackRepository.findBySha256(SHA)).thenReturn(Optional.of(pending));
+
+        assertThatThrownBy(() -> service.loadTrackAudio(SHA))
+                .isInstanceOf(ResourceNotFoundException.class);
+
+        TrackCatalogService.AudioFileResult adminPreview = service.loadAdminTrackAudio(SHA);
+        assertThat(adminPreview.path()).isEqualTo(stored);
     }
 }

@@ -35,4 +35,12 @@ public final class RedisKeys {
     public static String rateLimitKey(String scope, String clientIp, long bucket) {
         return "resonantia:ratelimit:" + scope + ":" + clientIp + ":" + bucket;
     }
+
+    public static String adminSessionKey(String tokenSha256) {
+        return "resonantia:admin:session:" + tokenSha256.trim().toLowerCase(Locale.ROOT);
+    }
+
+    public static String pendingChartKey(String sha256) {
+        return "resonantia:pending-chart:" + sha256.trim().toLowerCase(Locale.ROOT);
+    }
 }

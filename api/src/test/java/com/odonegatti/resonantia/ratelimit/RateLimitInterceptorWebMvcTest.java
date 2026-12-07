@@ -5,6 +5,8 @@ import com.odonegatti.resonantia.config.WebMvcConfig;
 import com.odonegatti.resonantia.controller.TrackController;
 import com.odonegatti.resonantia.dto.TrackUploadResponse;
 import com.odonegatti.resonantia.exception.GlobalExceptionHandler;
+import com.odonegatti.resonantia.model.TrackSourceType;
+import com.odonegatti.resonantia.service.AdminSessionService;
 import com.odonegatti.resonantia.service.BeatmapQueryService;
 import com.odonegatti.resonantia.service.TikTokTrackImportService;
 import com.odonegatti.resonantia.service.TrackCatalogService;
@@ -20,6 +22,8 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -55,6 +59,9 @@ class RateLimitInterceptorWebMvcTest {
     @MockitoBean
     private TikTokTrackImportService tikTokTrackImportService;
 
+    @MockitoBean
+    private AdminSessionService adminSessionService;
+
     @Test
     void shouldAttachRateLimitHeadersOnAllowedPostAndRejectWith429WhenDenied() throws Exception {
         MockMultipartFile file = new MockMultipartFile("file", "song.wav", "audio/wav", "RIFF1234WAVE".getBytes());
@@ -64,7 +71,8 @@ class RateLimitInterceptorWebMvcTest {
                         new RedisRateLimiter.RateLimitDecision(true, 5, 4, 0L, 1_796_500_060L),
                         new RedisRateLimiter.RateLimitDecision(false, 5, 0, 52L, 1_796_500_060L)
                 );
-        when(trackIngestionService.ingest(any(), any(), any())).thenReturn(
+        when(trackIngestionService.ingest(any(), any(), any(), eq(false), eq(TrackSourceType.COMMUNITY_UPLOAD), isNull()))
+                .thenReturn(
                 new TrackIngestionService.IngestResult(
                         new TrackUploadResponse(SHA, null, "COMPLETED", true, true, "song", "Artist", null, "/api/tracks/" + SHA + "/chart"),
                         true
@@ -98,7 +106,7 @@ class RateLimitInterceptorWebMvcTest {
 
     @Test
     void shouldNeverRateLimitUnannotatedGetRoutesUnderApiTracks() throws Exception {
-        when(beatmapQueryService.getChart(SHA))
+        when(beatmapQueryService.getChart(SHA, null, false))
                 .thenReturn(new BeatmapQueryService.ChartLookupResult("{\"schema_version\":\"1.0\"}", "HIT"));
 
         mockMvc.perform(get("/api/tracks/{sha256}/chart", SHA))

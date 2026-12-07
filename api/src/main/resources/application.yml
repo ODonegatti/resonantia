@@ -77,3 +77,17 @@ resonantia:
     extractor-url: ${TIKTOK_EXTRACTOR_URL:http://media-extractor:8090}
     timeout-ms: ${TIKTOK_IMPORT_TIMEOUT_MS:55000}
     max-duration-seconds: ${TIKTOK_MAX_DURATION_SEC:600}
+  admin:
+    username: ${ADMIN_USERNAME:admin}
+    password: ${ADMIN_PASSWORD:}
+    password-hash: ${ADMIN_PASSWORD_HASH:}
+    session-ttl-seconds: ${ADMIN_SESSION_TTL_SEC:28800}
+    cookie-name: ${ADMIN_COOKIE_NAME:RESONANTIA_ADMIN_SID}
+    cookie-secure: ${ADMIN_COOKIE_SECURE:false}
+    login-attempts-per-minute: ${RATE_LIMIT_ADMIN_LOGIN_PER_MIN:5}
+  moderation:
+    require-approval: ${MODERATION_REQUIRE_APPROVAL:true}
+    community-uploads-enabled: ${COMMUNITY_UPLOADS_ENABLED:true}
+    max-pending-tracks: ${MODERATION_MAX_PENDING_TRACKS:50}
+    chart-access-secret: ${CHART_ACCESS_SECRET:}
+    chart-access-ttl-seconds: ${CHART_ACCESS_TTL_SEC:7200}

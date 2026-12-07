@@ -4,12 +4,15 @@ import com.odonegatti.resonantia.dto.ImportTikTokRequest;
 import com.odonegatti.resonantia.dto.TrackCatalogPageResponse;
 import com.odonegatti.resonantia.dto.TrackMetadataResponse;
 import com.odonegatti.resonantia.dto.TrackUploadResponse;
+import com.odonegatti.resonantia.model.TrackSourceType;
 import com.odonegatti.resonantia.ratelimit.RateLimitScope;
 import com.odonegatti.resonantia.ratelimit.RateLimited;
+import com.odonegatti.resonantia.service.AdminSessionService;
 import com.odonegatti.resonantia.service.BeatmapQueryService;
 import com.odonegatti.resonantia.service.TikTokTrackImportService;
 import com.odonegatti.resonantia.service.TrackCatalogService;
 import com.odonegatti.resonantia.service.TrackIngestionService;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
@@ -40,17 +43,20 @@ public class TrackController {
     private final BeatmapQueryService beatmapQueryService;
     private final TrackCatalogService trackCatalogService;
     private final TikTokTrackImportService tikTokTrackImportService;
+    private final AdminSessionService adminSessionService;
 
     public TrackController(
             TrackIngestionService trackIngestionService,
             BeatmapQueryService beatmapQueryService,
             TrackCatalogService trackCatalogService,
-            TikTokTrackImportService tikTokTrackImportService
+            TikTokTrackImportService tikTokTrackImportService,
+            AdminSessionService adminSessionService
     ) {
         this.trackIngestionService = trackIngestionService;
         this.beatmapQueryService = beatmapQueryService;
         this.trackCatalogService = trackCatalogService;
         this.tikTokTrackImportService = tikTokTrackImportService;
+        this.adminSessionService = adminSessionService;
     }
 
     @GetMapping(produces = MediaType.APPLICATION_JSON_VALUE)
@@ -67,9 +73,13 @@ public class TrackController {
     public ResponseEntity<TrackUploadResponse> uploadTrack(
             @RequestPart("file") MultipartFile file,
             @RequestParam(value = "title", required = false) String title,
-            @RequestParam(value = "artist", required = false) String artist
+            @RequestParam(value = "artist", required = false) String artist,
+            HttpServletRequest request
     ) {
-        TrackIngestionService.IngestResult result = trackIngestionService.ingest(file, title, artist);
+        boolean isAdmin = adminSessionService.isAdminRequest(request);
+        TrackSourceType sourceType = isAdmin ? TrackSourceType.ADMIN_UPLOAD : TrackSourceType.COMMUNITY_UPLOAD;
+        TrackIngestionService.IngestResult result =
+                trackIngestionService.ingest(file, title, artist, isAdmin, sourceType, null);
         return toUploadResponseEntity(result);
     }
 
@@ -80,12 +90,15 @@ public class TrackController {
             produces = MediaType.APPLICATION_JSON_VALUE
     )
     public ResponseEntity<TrackUploadResponse> importTikTokTrack(
-            @Valid @RequestBody ImportTikTokRequest request
+            @Valid @RequestBody ImportTikTokRequest request,
+            HttpServletRequest httpRequest
     ) {
+        boolean isAdmin = adminSessionService.isAdminRequest(httpRequest);
         TrackIngestionService.IngestResult result = tikTokTrackImportService.importFromTikTokUrl(
                 request.url(),
                 request.title(),
-                request.artist()
+                request.artist(),
+                isAdmin
         );
         return toUploadResponseEntity(result);
     }
@@ -104,13 +117,22 @@ public class TrackController {
     }
 
     @GetMapping(value = "/{sha256}", produces = MediaType.APPLICATION_JSON_VALUE)
-    public ResponseEntity<TrackMetadataResponse> getTrackMetadata(@PathVariable String sha256) {
-        return ResponseEntity.ok(beatmapQueryService.getTrackMetadata(sha256));
+    public ResponseEntity<TrackMetadataResponse> getTrackMetadata(
+            @PathVariable String sha256,
+            HttpServletRequest request
+    ) {
+        boolean isAdmin = adminSessionService.isAdminRequest(request);
+        return ResponseEntity.ok(beatmapQueryService.getTrackMetadata(sha256, isAdmin));
     }
 
     @GetMapping(value = "/{sha256}/chart", produces = MediaType.APPLICATION_JSON_VALUE)
-    public ResponseEntity<String> getTrackChart(@PathVariable String sha256) {
-        BeatmapQueryService.ChartLookupResult result = beatmapQueryService.getChart(sha256);
+    public ResponseEntity<String> getTrackChart(
+            @PathVariable String sha256,
+            @RequestParam(value = "accessToken", required = false) String accessToken,
+            HttpServletRequest request
+    ) {
+        boolean isAdmin = adminSessionService.isAdminRequest(request);
+        BeatmapQueryService.ChartLookupResult result = beatmapQueryService.getChart(sha256, accessToken, isAdmin);
         return ResponseEntity.ok()
                 .contentType(MediaType.APPLICATION_JSON)
                 .header("X-Cache", result.cacheStatus())
@@ -120,14 +142,30 @@ public class TrackController {
     @GetMapping(value = "/{sha256}/audio")
     public ResponseEntity<Resource> streamTrackAudio(@PathVariable String sha256) {
         TrackCatalogService.AudioFileResult audio = trackCatalogService.loadTrackAudio(sha256);
+        String ext = inferExtension(audio.mediaType());
         ContentDisposition disposition = ContentDisposition.inline()
-                .filename(audio.filename())
+                .filename("track_" + sha256.substring(0, Math.min(12, sha256.length())) + ext)
                 .build();
         return ResponseEntity.ok()
                 .contentType(audio.mediaType())
                 .contentLength(audio.contentLength())
                 .cacheControl(CacheControl.maxAge(Duration.ofDays(365)).cachePublic().immutable())
                 .header(HttpHeaders.CONTENT_DISPOSITION, disposition.toString())
+                .header("X-Content-Type-Options", "nosniff")
+                .header("Content-Security-Policy", "default-src 'none'; sandbox")
+                .header("Cross-Origin-Resource-Policy", "same-origin")
                 .body(new FileSystemResource(audio.path()));
+    }
+
+    private static String inferExtension(MediaType mediaType) {
+        if (mediaType != null) {
+            if ("wav".equalsIgnoreCase(mediaType.getSubtype()) || "x-wav".equalsIgnoreCase(mediaType.getSubtype())) {
+                return ".wav";
+            }
+            if ("ogg".equalsIgnoreCase(mediaType.getSubtype())) {
+                return ".ogg";
+            }
+        }
+        return ".mp3";
     }
 }

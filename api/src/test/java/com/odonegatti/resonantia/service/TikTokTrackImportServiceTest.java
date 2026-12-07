@@ -4,6 +4,7 @@ import com.odonegatti.resonantia.config.ResonantiaProperties;
 import com.odonegatti.resonantia.config.TikTokImportProperties;
 import com.odonegatti.resonantia.dto.TrackUploadResponse;
 import com.odonegatti.resonantia.exception.ExternalMediaImportException;
+import com.odonegatti.resonantia.model.TrackSourceType;
 import com.odonegatti.resonantia.validation.TikTokUrlValidator;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -120,7 +121,14 @@ class TikTokTrackImportServiceTest {
                 SHA, jobId, "QUEUED", false, false, "Cathedral Phonk", "DJ Vitral",
                 "/api/jobs/" + jobId + "/stream", "/api/tracks/" + SHA + "/chart"
         );
-        when(trackIngestionService.ingest(any(MultipartFile.class), eq("Cathedral Phonk"), eq("DJ Vitral")))
+        when(trackIngestionService.ingest(
+                any(MultipartFile.class),
+                eq("Cathedral Phonk"),
+                eq("DJ Vitral"),
+                eq(false),
+                eq(TrackSourceType.COMMUNITY_TIKTOK),
+                eq(url)
+        ))
                 .thenReturn(new TrackIngestionService.IngestResult(expectedResponse, false));
 
         TrackIngestionService.IngestResult result = service.importFromTikTokUrl(url, "", "   ");
@@ -129,7 +137,14 @@ class TikTokTrackImportServiceTest {
         assertThat(result.response()).isEqualTo(expectedResponse);
 
         ArgumentCaptor<MultipartFile> fileCaptor = ArgumentCaptor.forClass(MultipartFile.class);
-        verify(trackIngestionService).ingest(fileCaptor.capture(), eq("Cathedral Phonk"), eq("DJ Vitral"));
+        verify(trackIngestionService).ingest(
+                fileCaptor.capture(),
+                eq("Cathedral Phonk"),
+                eq("DJ Vitral"),
+                eq(false),
+                eq(TrackSourceType.COMMUNITY_TIKTOK),
+                eq(url)
+        );
         assertThat(fileCaptor.getValue().getOriginalFilename()).isEqualTo("cathedral_phonk.mp3");
         assertThat(fileCaptor.getValue().getContentType()).isEqualTo("audio/mpeg");
         assertThat(fileCaptor.getValue().getBytes()).isEqualTo(fakeMp3);
