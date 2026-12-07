@@ -64,9 +64,11 @@ var _squash_scale: Vector2 = Vector2.ONE
 var _plume_world: PackedVector2Array = PackedVector2Array()
 var _cloak_world: PackedVector2Array = PackedVector2Array()
 var _chains_initialized: bool = false
+var _is_web_runtime: bool = false
 
 
 func _ready() -> void:
+	_is_web_runtime = OS.has_feature("web")
 	reset_chains(global_position)
 
 
@@ -262,12 +264,12 @@ func _world_to_local_array(world_pts: PackedVector2Array) -> PackedVector2Array:
 func _draw() -> void:
 	# 1. Sombra projetada dura no piso vitral (estilo Curse of the Dead Gods / Hades)
 	var shadow_rx: float = 22.0 + 4.0 * _dash_ratio
-	var shadow_pts: PackedVector2Array = _build_ellipse(Vector2(0.0, 3.0), shadow_rx, 10.5, 24)
+	var shadow_pts: PackedVector2Array = _build_ellipse(Vector2(0.0, 3.0), shadow_rx, 10.5, 14 if _is_web_runtime else 24)
 	draw_colored_polygon(shadow_pts, COL_SHADOW)
 	# Filete ciano muito discreto ancorando a silhueta no piso
 	var shadow_rim: PackedVector2Array = shadow_pts.duplicate()
 	shadow_rim.append(shadow_pts[0])
-	draw_polyline(shadow_rim, Color(COL_CYAN.r, COL_CYAN.g, COL_CYAN.b, 0.18 + 0.16 * _beat_pulse), 1.2, true)
+	draw_polyline(shadow_rim, Color(COL_CYAN.r, COL_CYAN.g, COL_CYAN.b, 0.18 + 0.16 * _beat_pulse), 1.2, not _is_web_runtime)
 
 	# Transformacao de squash & stretch + leve inclinacao de corrida/ataque
 	var speed_norm: float = clampf(velocity_logical.length() / 280.0, 0.0, 1.0)
@@ -854,7 +856,7 @@ func _stroke_closed(poly: PackedVector2Array, color: Color, width: float) -> voi
 		return
 	var closed: PackedVector2Array = poly.duplicate()
 	closed.append(poly[0])
-	draw_polyline(closed, color, width, true)
+	draw_polyline(closed, color, width, not _is_web_runtime)
 
 
 func _build_ellipse(center_pt: Vector2, rx: float, ry: float, segs: int) -> PackedVector2Array:

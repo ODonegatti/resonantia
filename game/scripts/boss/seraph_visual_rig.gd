@@ -38,6 +38,12 @@ var _outer_ring_rot: float = 0.0
 var _beat_pulse: float = 0.0
 var _hurt_flash: float = 0.0
 var _attack_flare: float = 0.0
+var _is_web_runtime: bool = false
+var _web_redraw_acc: float = 0.0
+
+
+func _ready() -> void:
+	_is_web_runtime = OS.has_feature("web")
 
 
 static func get_shatter_palette() -> Array[Color]:
@@ -74,7 +80,13 @@ func update_rig(p_look_dir: Vector2, delta: float) -> void:
 	_beat_pulse = maxf(0.0, _beat_pulse - safe_delta * 3.2)
 	_hurt_flash = maxf(0.0, _hurt_flash - safe_delta * 5.5)
 	_attack_flare = maxf(0.0, _attack_flare - safe_delta * 3.5)
-	queue_redraw()
+	if not _is_web_runtime or _hurt_flash > 0.05 or _attack_flare > 0.05:
+		queue_redraw()
+	else:
+		_web_redraw_acc += safe_delta
+		if _web_redraw_acc >= 0.032:
+			_web_redraw_acc = 0.0
+			queue_redraw()
 
 
 func get_phase_name() -> String:
@@ -120,8 +132,8 @@ func _draw() -> void:
 		for r_i: int in range(ray_count):
 			var ang: float = _outer_ring_rot + (TAU * float(r_i) / float(ray_count))
 			var dir_r: Vector2 = Vector2(cos(ang), sin(ang))
-			draw_line(c + dir_r * 58.0, c + dir_r * ray_len, Color(COL_INK.r, COL_INK.g, COL_INK.b, 0.8), ray_w + 3.0, true)
-			draw_line(c + dir_r * 58.0, c + dir_r * ray_len, primary_col.lerp(COL_WHITE, 0.55), ray_w, true)
+			draw_line(c + dir_r * 58.0, c + dir_r * ray_len, Color(COL_INK.r, COL_INK.g, COL_INK.b, 0.8), ray_w + 3.0, not _is_web_runtime)
+			draw_line(c + dir_r * 58.0, c + dir_r * ray_len, primary_col.lerp(COL_WHITE, 0.55), ray_w, not _is_web_runtime)
 
 	# 2. 6 Asas Monumentais de Vitral Chumbado (3 a esquerda, 3 a direita — batida no ritmo!)
 	var flap: float = sin(_elapsed_sec * 3.6) * 0.08 + _beat_pulse * 0.14 + (0.16 if phase == Phase.DROP_CLIMAX else 0.0)
@@ -152,11 +164,11 @@ func _draw() -> void:
 
 	# 6. Nucleo Ocular Solar Radiante (olha para o Orfeu!)
 	var core_r: float = 22.0 + 3.0 * _beat_pulse + 4.0 * _attack_flare
-	var eye_outer: PackedVector2Array = _build_polygon(c, core_r, 16, 0.0)
+	var eye_outer: PackedVector2Array = _build_polygon(c, core_r, 12 if _is_web_runtime else 16, 0.0)
 	draw_colored_polygon(eye_outer, COL_WHITE)
 	_stroke_closed(eye_outer, COL_INK, 3.2)
 
-	var iris_pts: PackedVector2Array = _build_polygon(c + look_target_dir * 3.5, core_r * 0.64, 12, _inner_ring_rot)
+	var iris_pts: PackedVector2Array = _build_polygon(c + look_target_dir * 3.5, core_r * 0.64, 10 if _is_web_runtime else 12, _inner_ring_rot)
 	draw_colored_polygon(iris_pts, secondary_col.lerp(COL_WHITE, 0.30 + flash * 0.65))
 	_stroke_closed(iris_pts, COL_INK, 1.8)
 
@@ -198,8 +210,9 @@ func _draw_stained_glass_wing(
 		var f_col: Color = col_bright if (f % 2 == 0) else col_deep
 		draw_colored_polygon(feather, f_col)
 		# Nervura interna de chumbo + brilho na ponta
-		draw_line(p0, p2, COL_INK, 1.5, true)
-		draw_line(p1, p2, Color(COL_WHITE.r, COL_WHITE.g, COL_WHITE.b, 0.72), 1.4, true)
+		var aa_w: bool = not _is_web_runtime
+		draw_line(p0, p2, COL_INK, 1.5, aa_w)
+		draw_line(p1, p2, Color(COL_WHITE.r, COL_WHITE.g, COL_WHITE.b, 0.72), 1.4, aa_w)
 		_stroke_closed(feather, COL_INK, 2.2)
 
 	# Engaste de latao na raiz da asa
@@ -232,8 +245,9 @@ func _draw_seraph_crown(top_c: Vector2, gem_col: Color) -> void:
 
 
 func _draw_outer_ophanim_ring(c: Vector2, r: float, primary_col: Color, secondary_col: Color, flash: float) -> void:
-	var outer_pts: PackedVector2Array = _build_polygon(c, r, 24, _outer_ring_rot)
-	var inner_pts: PackedVector2Array = _build_polygon(c, r - 11.0, 24, _outer_ring_rot)
+	var ring_segs: int = 16 if _is_web_runtime else 24
+	var outer_pts: PackedVector2Array = _build_polygon(c, r, ring_segs, _outer_ring_rot)
+	var inner_pts: PackedVector2Array = _build_polygon(c, r - 11.0, ring_segs, _outer_ring_rot)
 	draw_colored_polygon(outer_pts, COL_OBSIDIAN.lerp(COL_WHITE, flash * 0.7))
 	_stroke_closed(outer_pts, COL_INK, 3.4)
 	_stroke_closed(outer_pts, COL_BRASS_HI, 1.8)
@@ -293,4 +307,4 @@ func _stroke_closed(poly: PackedVector2Array, color: Color, width: float) -> voi
 		return
 	var closed: PackedVector2Array = poly.duplicate()
 	closed.append(poly[0])
-	draw_polyline(closed, color, width, true)
+	draw_polyline(closed, color, width, not _is_web_runtime)

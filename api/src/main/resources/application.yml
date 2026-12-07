@@ -1,5 +1,12 @@
 server:
   port: ${SERVER_PORT:8080}
+  tomcat:
+    threads:
+      max: 250
+      min-spare: 32
+    accept-count: 300
+    max-connections: 8192
+    max-keep-alive-requests: 10000
 
 spring:
   application:
@@ -65,3 +72,8 @@ resonantia:
     empty-sentinel-ttl-seconds: ${LEADERBOARD_EMPTY_SENTINEL_TTL_SEC:60}
   runs:
     max-telemetry-bytes: ${RUNS_MAX_TELEMETRY_BYTES:16384}
+  tiktok:
+    enabled: ${TIKTOK_IMPORT_ENABLED:true}
+    extractor-url: ${TIKTOK_EXTRACTOR_URL:http://media-extractor:8090}
+    timeout-ms: ${TIKTOK_IMPORT_TIMEOUT_MS:55000}
+    max-duration-seconds: ${TIKTOK_MAX_DURATION_SEC:600}

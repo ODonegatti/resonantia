@@ -190,6 +190,20 @@ public class GlobalExceptionHandler {
                 .body(problem);
     }
 
+    @ExceptionHandler(ExternalMediaImportException.class)
+    public ProblemDetail handleExternalMediaImport(ExternalMediaImportException ex) {
+        ProblemDetail problem = createProblem(
+                ex.getStatus(),
+                "https://resonantia.dev/errors/external-media-import",
+                "External Media Import Failed",
+                ex.getMessage()
+        );
+        if (ex.getErrorCode() != null && !ex.getErrorCode().isBlank()) {
+            problem.setProperty("errorCode", ex.getErrorCode());
+        }
+        return problem;
+    }
+
     @ExceptionHandler(QueuePublishException.class)
     public ProblemDetail handleQueueUnavailable(QueuePublishException ex) {
         log.error("Failed to enqueue audio analysis job", ex);

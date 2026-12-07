@@ -1,0 +1,45 @@
+{
+  "schema_version": "1.0",
+  "tracks": [
+    {
+      "id": "cathedral-battle",
+      "title": "Battle Theme",
+      "artist": "Wolfgang_",
+      "license": "CC0-1.0",
+      "source_url": "https://opengameart.org/content/battle-theme-0",
+      "audio_file": "cathedral-battle.mp3"
+    },
+    {
+      "id": "seraph-boss-battle",
+      "title": "Epic Boss Battle",
+      "artist": "Juhani Junkala (SubspaceAudio)",
+      "license": "CC0-1.0",
+      "source_url": "https://opengameart.org/content/boss-battle-music",
+      "audio_file": "seraph-boss-battle.mp3"
+    },
+    {
+      "id": "prism-megawall",
+      "title": "Awake! (Megawall-10)",
+      "artist": "cynicmusic",
+      "license": "CC0-1.0",
+      "source_url": "https://opengameart.org/content/awake-megawall-10",
+      "audio_file": "prism-megawall.mp3"
+    },
+    {
+      "id": "astral-synthwave",
+      "title": "Space Synth Wave",
+      "artist": "Pro Sensory",
+      "license": "CC0-1.0",
+      "source_url": "https://opengameart.org/content/space-synth-wave",
+      "audio_file": "astral-synthwave.mp3"
+    },
+    {
+      "id": "obsidian-stage",
+      "title": "Action Stage III",
+      "artist": "Juhani Junkala (SubspaceAudio)",
+      "license": "CC0-1.0",
+      "source_url": "https://opengameart.org/content/5-chiptunes-action",
+      "audio_file": "obsidian-stage.mp3"
+    }
+  ]
+}

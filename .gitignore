@@ -67,8 +67,11 @@ web/game-export/*.audio.worklet.js
 web/game-export/*.side.wasm
 web/game-export/resonantia.*
 
-# Load Tests temporary outputs
+# Load Tests temporary outputs & generated audio fixtures
 loadtests/results/*.tmp.json
+loadtests/fixtures/*.mp3
+loadtests/fixtures/*.wav
+loadtests/fixtures/fixtures_manifest.json
 
 # Local AI-generated concept art drafts (keep official start-screen concepts tracked)
 docs/design-refs/concept-art-ai-generated-*

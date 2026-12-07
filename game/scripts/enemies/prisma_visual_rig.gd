@@ -32,6 +32,12 @@ var _ring_angle: float = 0.0
 var _beat_pulse: float = 0.0
 var _hurt_flash: float = 0.0
 var _fire_recoil: float = 0.0
+var _is_web_runtime: bool = false
+var _web_redraw_acc: float = 0.0
+
+
+func _ready() -> void:
+	_is_web_runtime = OS.has_feature("web")
 
 
 static func get_shatter_palette() -> Array[Color]:
@@ -81,7 +87,13 @@ func update_rig(p_aim_dir: Vector2, delta: float) -> void:
 	_fire_recoil = maxf(0.0, _fire_recoil - safe_delta * 5.2)
 	if state == State.CHARGE_ONSET:
 		charge_progress = clampf(charge_progress + safe_delta * 1.5, 0.0, 1.0)
-	queue_redraw()
+	if not _is_web_runtime or _hurt_flash > 0.05 or _fire_recoil > 0.05 or state == State.CHARGE_ONSET:
+		queue_redraw()
+	else:
+		_web_redraw_acc += safe_delta
+		if _web_redraw_acc >= 0.032:
+			_web_redraw_acc = 0.0
+			queue_redraw()
 
 
 func get_state_name() -> String:
@@ -102,7 +114,7 @@ func _draw() -> void:
 		screen_dir = Vector2.LEFT
 
 	# 1. Sombra no piso
-	var shadow_pts: PackedVector2Array = _build_ellipse(Vector2(0.0, 4.0), 19.0, 9.5, 22)
+	var shadow_pts: PackedVector2Array = _build_ellipse(Vector2(0.0, 4.0), 19.0, 9.5, 12 if _is_web_runtime else 22)
 	draw_colored_polygon(shadow_pts, COL_SHADOW)
 
 	var bob: float = sin(_elapsed_sec * 3.1) * 5.0 - _beat_pulse * 3.0
@@ -180,7 +192,8 @@ func _draw() -> void:
 
 
 func _draw_astrolabe_ring(center_pt: Vector2, rx: float, ry: float, tilt: float, spin: float, back_half: bool) -> void:
-	var segs: int = 16
+	var segs: int = 10 if _is_web_runtime else 16
+	var aa: bool = not _is_web_runtime
 	var start_ang: float = PI if back_half else 0.0
 	var end_ang: float = TAU if back_half else PI
 	var pts: PackedVector2Array = PackedVector2Array()
@@ -189,8 +202,8 @@ func _draw_astrolabe_ring(center_pt: Vector2, rx: float, ry: float, tilt: float,
 		var local_p: Vector2 = Vector2(cos(ang) * rx, sin(ang) * ry).rotated(tilt)
 		pts.append(center_pt + local_p)
 	var col: Color = COL_BRASS.darkened(0.35) if back_half else COL_BRASS_HI
-	draw_polyline(pts, COL_INK, 4.4, true)
-	draw_polyline(pts, col, 2.0, true)
+	draw_polyline(pts, COL_INK, 4.4, aa)
+	draw_polyline(pts, col, 2.0, aa)
 
 	# 2 marcadores orbitais de esmeralda no anel
 	for m: int in range(2):
@@ -213,7 +226,7 @@ func _stroke_closed(poly: PackedVector2Array, color: Color, width: float) -> voi
 		return
 	var closed: PackedVector2Array = poly.duplicate()
 	closed.append(poly[0])
-	draw_polyline(closed, color, width, true)
+	draw_polyline(closed, color, width, not _is_web_runtime)
 
 
 func _build_ellipse(center_pt: Vector2, rx: float, ry: float, segs: int) -> PackedVector2Array:

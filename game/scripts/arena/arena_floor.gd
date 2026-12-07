@@ -34,11 +34,39 @@ var _shadow_points: PackedVector2Array = PackedVector2Array()
 var _last_drawn_pulse: float = -1.0
 var _last_drawn_phase: float = -1.0
 var _last_drawn_accent: Color = Color(0.0, 0.0, 0.0, 0.0)
+var _last_static_accent: Color = Color(0.0, 0.0, 0.0, 0.0)
+var _static_pedestal: Node2D = null
+var _is_web_runtime: bool = false
+var _web_wave_redraw_acc: float = 0.0
+var _last_beat_time: float = -1.0
+var _had_wave_last_frame: bool = false
+
+
+class _StaticFloorPedestal extends Node2D:
+	var owner_floor: ArenaFloor = null
+
+	func _draw() -> void:
+		if owner_floor != null:
+			owner_floor._draw_static_pedestal_onto(self)
 
 
 func _ready() -> void:
+	_is_web_runtime = OS.has_feature("web")
+	_ensure_static_pedestal()
 	_ensure_floor_polygon()
 	rebuild_geometry()
+
+
+func _ensure_static_pedestal() -> void:
+	if _static_pedestal != null:
+		return
+	var node: _StaticFloorPedestal = _StaticFloorPedestal.new()
+	node.name = "StaticFloorPedestal"
+	node.owner_floor = self
+	node.z_index = 0
+	add_child(node)
+	move_child(node, 0)
+	_static_pedestal = node
 
 
 func rebuild_geometry() -> void:
@@ -68,6 +96,10 @@ func rebuild_geometry() -> void:
 	_floor_polygon.polygon = vertices
 	_floor_polygon.uv = uvs
 	_last_drawn_pulse = -1.0
+	_last_static_accent = Color(0.0, 0.0, 0.0, 0.0)
+	_ensure_static_pedestal()
+	if _static_pedestal != null:
+		_static_pedestal.queue_redraw()
 	queue_redraw()
 
 
@@ -101,15 +133,36 @@ func apply_beat_state(
 		mat.set_shader_parameter("u_player_uv", player_uv)
 		mat.set_shader_parameter("u_player_glow", clampf(player_glow, 0.0, 1.5))
 
-	# O shader do piso roda 60 FPS na GPU; a cantaria em _draw() so retriangula quando ha variacao visivel!
-	var pulse_diff: bool = absf(_current_pulse - _last_drawn_pulse) > 0.035
-	var phase_diff: bool = (_current_pulse > 0.05) and (absf(_current_beat_phase - _last_drawn_phase) > 0.045)
-	var col_diff: bool = absf(_current_accent.r - _last_drawn_accent.r) + absf(_current_accent.g - _last_drawn_accent.g) + absf(_current_accent.b - _last_drawn_accent.b) > 0.02
-	if pulse_diff or phase_diff or col_diff:
-		_last_drawn_pulse = _current_pulse
-		_last_drawn_phase = _current_beat_phase
-		_last_drawn_accent = _current_accent
-		queue_redraw()
+	# A cantaria pesada (32 blocos + nichos + 8 marcos) fica cacheada em _StaticFloorPedestal
+	# e so retriangula quando a cor de secao muda; aqui so redesenhamos a onda externa leve!
+	var col_diff: bool = absf(_current_accent.r - _last_static_accent.r) + absf(_current_accent.g - _last_static_accent.g) + absf(_current_accent.b - _last_static_accent.b) > (0.08 if _is_web_runtime else 0.025)
+	if col_diff or _last_drawn_pulse < 0.0:
+		_last_static_accent = _current_accent
+		if _static_pedestal != null:
+			_static_pedestal.queue_redraw()
+
+	var step_dt: float = absf(elapsed_sec - _last_beat_time) if _last_beat_time >= 0.0 else 0.05
+	_last_beat_time = elapsed_sec
+	var wave_active: bool = _current_pulse > 0.05
+	if not wave_active and not _had_wave_last_frame:
+		return
+
+	if _is_web_runtime:
+		_web_wave_redraw_acc += step_dt
+		if wave_active and _had_wave_last_frame and _web_wave_redraw_acc < 0.040:
+			return
+		_web_wave_redraw_acc = 0.0
+	else:
+		var pulse_diff: bool = absf(_current_pulse - _last_drawn_pulse) > 0.035
+		var phase_diff: bool = wave_active and (absf(_current_beat_phase - _last_drawn_phase) > 0.045)
+		if wave_active and _had_wave_last_frame and not (pulse_diff or phase_diff or col_diff):
+			return
+
+	_last_drawn_pulse = _current_pulse
+	_last_drawn_phase = _current_beat_phase
+	_last_drawn_accent = _current_accent
+	_had_wave_last_frame = wave_active
+	queue_redraw()
 
 
 func get_shader_material() -> ShaderMaterial:
@@ -127,9 +180,34 @@ func get_cardinal_marker_count() -> int:
 func _draw() -> void:
 	if _outer_points.size() < 3:
 		return
+	if _static_pedestal == null:
+		_draw_static_pedestal_onto(self)
+
+	# Onda externa cortante hard-edge no tempo da batida (unico elemento dinamico em _draw!)
+	if _current_pulse > 0.05:
+		var aa: bool = not _is_web_runtime
+		var wave_segs: int = 36 if _is_web_runtime else segments
+		var expand: float = lerpf(4.0, 22.0, _current_beat_phase)
+		var wave_pts: PackedVector2Array = PackedVector2Array()
+		wave_pts.resize(wave_segs + 1)
+		for i: int in range(wave_segs + 1):
+			var angle: float = (TAU * float(i % wave_segs)) / float(wave_segs)
+			wave_pts[i] = Vector2(
+				cos(angle) * (arena_radius + expand),
+				sin(angle) * (arena_radius + expand) * y_scale
+			)
+		var wave_alpha: float = (1.0 - _current_beat_phase) * _current_pulse * 0.52
+		var wave_col: Color = Color(_current_accent.r, _current_accent.g, _current_accent.b, wave_alpha)
+		draw_polyline(wave_pts, wave_col, 2.0, aa)
+
+
+func _draw_static_pedestal_onto(target: CanvasItem) -> void:
+	if _outer_points.size() < 3:
+		return
+	var aa: bool = not _is_web_runtime
 
 	# 1. Sombra abissal projetada pela plataforma suspensa
-	draw_colored_polygon(_shadow_points, COLOR_STONE_SHADOW)
+	target.draw_colored_polygon(_shadow_points, COLOR_STONE_SHADOW)
 
 	# 2. Pedestal de cantaria esculpida 3/4 (parede frontal segmentada em blocos chanfrados)
 	var half_count: int = int(segments / 2)
@@ -151,13 +229,13 @@ func _draw() -> void:
 			block_col = COLOR_STONE_MID if ((i / block_stride) % 2 == 0) else COLOR_STONE_DARK
 
 		var quad: PackedVector2Array = PackedVector2Array([tl, tr, br, bl])
-		draw_colored_polygon(quad, block_col)
+		target.draw_colored_polygon(quad, block_col)
 
 		# Faixa de sombra sob a cornija superior
 		var cornice_shadow: PackedVector2Array = PackedVector2Array([
 			tl, tr, tr + Vector2(0.0, 7.0), tl + Vector2(0.0, 7.0)
 		])
-		draw_colored_polygon(cornice_shadow, COLOR_INK)
+		target.draw_colored_polygon(cornice_shadow, COLOR_INK)
 
 		# Nicho ogival gotico esculpido a cada 2 blocos frontais
 		if front_lit > 0.22 and ((i / block_stride) % 2 == 1):
@@ -171,19 +249,19 @@ func _draw() -> void:
 				mid_bot + Vector2(-niche_w, 0.0),
 				mid_top + Vector2(-niche_w, 6.0),
 			])
-			draw_colored_polygon(niche, COLOR_INK)
+			target.draw_colored_polygon(niche, COLOR_INK)
 			# Micro-brilho da secao no fundo do nicho
-			draw_line(
+			target.draw_line(
 				mid_top + Vector2(0.0, 5.0),
 				mid_bot + Vector2(0.0, -3.0),
-				Color(_current_accent.r, _current_accent.g, _current_accent.b, 0.25 + 0.35 * _current_pulse),
+				Color(_current_accent.r, _current_accent.g, _current_accent.b, 0.38),
 				1.6,
-				true
+				aa
 			)
 
 		# Junta dura de tinta preta entre blocos
-		draw_line(tl, bl, COLOR_INK, 2.2, true)
-		draw_line(tr, br, COLOR_INK, 2.2, true)
+		target.draw_line(tl, bl, COLOR_INK, 2.2, aa)
+		target.draw_line(tr, br, COLOR_INK, 2.2, aa)
 
 	# 3. Cornija inferior + friso de latao + aura contida sob o pedestal
 	var bot_arc: PackedVector2Array = PackedVector2Array()
@@ -193,16 +271,16 @@ func _draw() -> void:
 		_current_accent.r,
 		_current_accent.g,
 		_current_accent.b,
-		0.14 + 0.18 * _current_pulse + 0.08 * _current_section_intensity
+		0.22 + 0.08 * _current_section_intensity
 	)
-	draw_polyline(bot_arc, aura_col, 7.0, true)
-	draw_polyline(bot_arc, COLOR_INK, 4.0, true)
-	draw_polyline(bot_arc, Color(COLOR_BRASS.r, COLOR_BRASS.g, COLOR_BRASS.b, 0.45 + 0.28 * _current_pulse), 1.5, true)
+	target.draw_polyline(bot_arc, aura_col, 7.0, aa)
+	target.draw_polyline(bot_arc, COLOR_INK, 4.0, aa)
+	target.draw_polyline(bot_arc, Color(COLOR_BRASS.r, COLOR_BRASS.g, COLOR_BRASS.b, 0.58), 1.5, aa)
 
 	# 4. Contorno externo de tinta dura + filete de latao na borda do piso
-	draw_polyline(_outer_points, COLOR_INK, 6.5, true)
-	var rim_brass: Color = Color(COLOR_BRASS_HI.r, COLOR_BRASS_HI.g, COLOR_BRASS_HI.b, 0.55 + 0.38 * _current_pulse)
-	draw_polyline(_outer_points, rim_brass, 1.8, true)
+	target.draw_polyline(_outer_points, COLOR_INK, 6.5, aa)
+	var rim_brass: Color = Color(COLOR_BRASS_HI.r, COLOR_BRASS_HI.g, COLOR_BRASS_HI.b, 0.72)
+	target.draw_polyline(_outer_points, rim_brass, 1.8, aa)
 
 	# 5. 8 marcos cardeais de latao (mostrador musical / bussola de combate na borda da arena)
 	for m: int in range(8):
@@ -219,29 +297,14 @@ func _draw() -> void:
 			center_m - dir_v.normalized() * len_m,
 			center_m - tan_v * wid_m,
 		])
-		draw_colored_polygon(diamond, COLOR_BRASS_HI if is_major else COLOR_BRASS)
+		target.draw_colored_polygon(diamond, COLOR_BRASS_HI if is_major else COLOR_BRASS)
 		var closed_d: PackedVector2Array = diamond.duplicate()
 		closed_d.append(diamond[0])
-		draw_polyline(closed_d, COLOR_INK, 1.5, true)
+		target.draw_polyline(closed_d, COLOR_INK, 1.5, aa)
 		if is_major:
 			var dot_col: Color = COLOR_CYAN.lerp(_current_accent, 0.45)
-			dot_col.a = 0.55 + 0.45 * _current_pulse
-			draw_circle(center_m, 2.2, dot_col)
-
-	# 6. Onda externa cortante hard-edge no tempo da batida
-	if _current_pulse > 0.05:
-		var expand: float = lerpf(4.0, 22.0, _current_beat_phase)
-		var wave_pts: PackedVector2Array = PackedVector2Array()
-		wave_pts.resize(segments + 1)
-		for i: int in range(segments + 1):
-			var angle: float = (TAU * float(i % segments)) / float(segments)
-			wave_pts[i] = Vector2(
-				cos(angle) * (arena_radius + expand),
-				sin(angle) * (arena_radius + expand) * y_scale
-			)
-		var wave_alpha: float = (1.0 - _current_beat_phase) * _current_pulse * 0.52
-		var wave_col: Color = Color(_current_accent.r, _current_accent.g, _current_accent.b, wave_alpha)
-		draw_polyline(wave_pts, wave_col, 2.0, true)
+			dot_col.a = 0.78
+			target.draw_circle(center_m, 2.2, dot_col)
 
 
 func _ensure_floor_polygon() -> void:

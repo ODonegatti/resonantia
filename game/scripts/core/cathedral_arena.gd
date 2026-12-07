@@ -23,6 +23,10 @@ const GRACE_SPAWN_CADENCE_BARS: int = 4
 const GRACE_MERCY_CADENCE_BARS: int = 2
 const GRACE_MERCY_HP_THRESHOLD: int = 45
 const VICTORY_CELEBRATION_SEC: float = 1.0
+const TRACK_MODE_SPIKE_LOOP: String = "SPIKE_LOOP"
+const TRACK_MODE_FULL_TRACK: String = "FULL_TRACK"
+const FULL_TRACK_DURATION_THRESHOLD_SEC: float = 20.5
+const BOSS_SHATTER_BANNER_DURATION_SEC: float = 2.6
 
 @export var auto_start_audio: bool = true
 
@@ -76,10 +80,15 @@ var _input_mode: String = InputBindings.MODE_KEYBOARD_MOUSE
 var _training_crystal_enabled: bool = true
 var _is_web_runtime: bool = false
 var _web_hud_acc: float = 0.0
+var _web_godrays_acc: float = 1.0
+var _web_rosacea_acc: float = 1.0
+var _web_lighting_acc: float = 1.0
 var _victory_pending: bool = false
 var _victory_delay_sec: float = 0.0
 var _victory_triggered: bool = false
 var _boss_spawn_time_sec: float = -1.0
+var _track_mode: String = TRACK_MODE_SPIKE_LOOP
+var _boss_shatter_banner_sec: float = 0.0
 
 
 func _ready() -> void:
@@ -193,6 +202,8 @@ func _ready() -> void:
 	_display_accent_color = _current_accent_color
 	_reseed_grace_rng()
 	_refresh_boss_spawn_time()
+	if arena_hud != null and rhythm_clock != null and rhythm_clock.chart != null:
+		arena_hud.set_track_sections(rhythm_clock.chart.sections, rhythm_clock.chart.duration_sec)
 
 	if web_bridge != null:
 		web_bridge.bind_arena(self)
@@ -204,6 +215,16 @@ func _ready() -> void:
 	if is_web and abyss_mist_rect != null:
 		# Na Web (WebGL2 Single-Thread), elimina ~626k px/frame de overdraw atmosferico
 		abyss_mist_rect.visible = false
+	if is_web and god_rays_rect != null:
+		# Na Web, recorta o quad dos GodRays para o cone real da Rosacea (-40% fillrate) + perfil leve
+		god_rays_rect.offset_left = 128.0
+		god_rays_rect.offset_right = 1152.0
+		god_rays_rect.offset_top = 36.0
+		god_rays_rect.offset_bottom = 576.0
+		if god_rays_rect.material is ShaderMaterial:
+			var wray_mat: ShaderMaterial = god_rays_rect.material as ShaderMaterial
+			wray_mat.set_shader_parameter("u_web_fast", 1.0)
+			wray_mat.set_shader_parameter("u_origin", Vector2(0.5, 0.28))
 	if auto_start_audio and not is_web:
 		start_playback()
 
@@ -254,6 +275,8 @@ func _process(delta: float) -> void:
 		_hitstop_remaining_sec = maxf(0.0, _hitstop_remaining_sec - safe_delta)
 	if _resume_input_grace_sec > 0.0:
 		_resume_input_grace_sec = maxf(0.0, _resume_input_grace_sec - safe_delta)
+	if _boss_shatter_banner_sec > 0.0:
+		_boss_shatter_banner_sec = maxf(0.0, _boss_shatter_banner_sec - safe_delta)
 
 	if not _is_track_running() and not rhythm_clock.manual_clock_enabled and not rhythm_clock.is_paused:
 		_standby_time_sec += safe_delta
@@ -302,8 +325,11 @@ func start_playback() -> void:
 	_victory_pending = false
 	_victory_delay_sec = 0.0
 	_victory_triggered = false
+	_boss_shatter_banner_sec = 0.0
 	_reseed_grace_rng()
 	_refresh_boss_spawn_time()
+	if arena_hud != null and rhythm_clock != null and rhythm_clock.chart != null:
+		arena_hud.set_track_sections(rhythm_clock.chart.sections, rhythm_clock.chart.duration_sec)
 	if vitral_shatter_fx != null:
 		vitral_shatter_fx.reset_fx()
 	if combat_vfx != null:
@@ -397,6 +423,31 @@ func sync_external_clock(time_sec: float, playing: bool, duration_sec: float = -
 	rhythm_clock.sync_external_clock(time_sec, playing, duration_sec)
 
 
+func is_full_track_mode() -> bool:
+	return _track_mode == TRACK_MODE_FULL_TRACK
+
+
+func set_loop_enabled(enabled: bool) -> bool:
+	if rhythm_clock != null:
+		rhythm_clock.set_loop_enabled(enabled)
+	_track_mode = TRACK_MODE_SPIKE_LOOP if enabled else TRACK_MODE_FULL_TRACK
+	if arena_hud != null and rhythm_clock != null and rhythm_clock.chart != null:
+		arena_hud.set_track_sections(rhythm_clock.chart.sections, rhythm_clock.chart.duration_sec)
+	_sync_visuals(0.0)
+	if web_bridge != null:
+		web_bridge.push_telemetry(true)
+	return enabled
+
+
+func notify_audio_ended() -> void:
+	if not is_full_track_mode():
+		return
+	if _victory_triggered or (knight != null and knight.is_defeated):
+		return
+	if rhythm_clock != null:
+		rhythm_clock.force_track_finished()
+
+
 func set_training_crystal_enabled(enabled: bool) -> bool:
 	_training_crystal_enabled = enabled
 	if training_crystal != null:
@@ -449,8 +500,11 @@ func load_encounter_chart_json(json_text: String) -> bool:
 	_victory_pending = false
 	_victory_delay_sec = 0.0
 	_victory_triggered = false
+	_boss_shatter_banner_sec = 0.0
 	_reseed_grace_rng()
 	_refresh_boss_spawn_time()
+	if arena_hud != null:
+		arena_hud.set_track_sections(parsed.sections, parsed.duration_sec)
 	_beats_received_count = 0
 	_current_accent_color = _color_for_section(rhythm_clock.current_section_type)
 	_display_accent_color = _current_accent_color
@@ -458,7 +512,7 @@ func load_encounter_chart_json(json_text: String) -> bool:
 	return true
 
 
-func load_chart_from_bridge(json_text: String, auto_start: bool = true) -> Dictionary:
+func load_chart_from_bridge(json_text: String, auto_start: bool = true, loop_override: Variant = null) -> Dictionary:
 	var loaded: bool = load_encounter_chart_json(json_text)
 	if not loaded:
 		return {
@@ -467,17 +521,27 @@ func load_chart_from_bridge(json_text: String, auto_start: bool = true) -> Dicti
 			"error": _last_chart_error,
 		}
 
+	var chart_ref: EncounterChart = rhythm_clock.chart
+	var desired_loop: bool = true
+	if loop_override is bool:
+		desired_loop = bool(loop_override)
+	elif chart_ref != null:
+		desired_loop = chart_ref.duration_sec <= FULL_TRACK_DURATION_THRESHOLD_SEC
+	set_loop_enabled(desired_loop)
+
 	_chart_loaded_via_bridge = true
 	if auto_start:
 		start_playback()
 
-	var chart_ref: EncounterChart = rhythm_clock.chart
 	return {
 		"ok": true,
 		"action": "loadChartAndStart" if auto_start else "loadChart",
 		"title": chart_ref.track_title if chart_ref != null else "",
 		"artist": chart_ref.track_artist if chart_ref != null else "",
 		"bpm": chart_ref.bpm if chart_ref != null else 0.0,
+		"duration_sec": chart_ref.duration_sec if chart_ref != null else 0.0,
+		"loop_enabled": desired_loop,
+		"track_mode": _track_mode,
 		"beats_count": chart_ref.beats.size() if chart_ref != null else 0,
 		"sections_count": chart_ref.sections.size() if chart_ref != null else 0,
 		"events_count": chart_ref.events.size() if chart_ref != null else 0,
@@ -491,6 +555,8 @@ func step_manual_clock(raw_song_time_sec: float, delta: float) -> void:
 	var safe_delta: float = maxf(delta, 0.0)
 	if _hitstop_remaining_sec > 0.0:
 		_hitstop_remaining_sec = maxf(0.0, _hitstop_remaining_sec - safe_delta)
+	if _boss_shatter_banner_sec > 0.0:
+		_boss_shatter_banner_sec = maxf(0.0, _boss_shatter_banner_sec - safe_delta)
 	rhythm_clock.manual_clock_enabled = true
 	rhythm_clock.update_clock(raw_song_time_sec, delta)
 	if encounter_director != null and not rhythm_clock.is_paused and not is_hitstop_active():
@@ -515,11 +581,17 @@ func get_telemetry_json() -> String:
 func get_telemetry_snapshot() -> Dictionary:
 	var bpm_value: float = rhythm_clock.chart.bpm if rhythm_clock.chart != null else 0.0
 	var title_value: String = rhythm_clock.chart.track_title if rhythm_clock.chart != null else ""
+	var duration_val: float = rhythm_clock.chart.duration_sec if rhythm_clock.chart != null else 16.0
+	var progress_norm: float = clampf(rhythm_clock.song_time_sec / maxf(0.1, duration_val), 0.0, 1.0)
 	var beats_total: int = rhythm_clock.chart.beats.size() if rhythm_clock.chart != null else 0
 	var sections_total: int = rhythm_clock.chart.sections.size() if rhythm_clock.chart != null else 0
 	return {
 		"track_title": title_value,
 		"bpm": bpm_value,
+		"track_mode": _track_mode,
+		"loop_enabled": rhythm_clock.loop_enabled if rhythm_clock != null else true,
+		"track_duration_sec": duration_val,
+		"track_progress_norm": progress_norm,
 		"song_time_sec": rhythm_clock.song_time_sec,
 		"bar": rhythm_clock.current_bar,
 		"beat_in_bar": rhythm_clock.current_beat_in_bar,
@@ -548,12 +620,15 @@ func get_telemetry_snapshot() -> Dictionary:
 		"enemies_defeated": rhythm_judge.enemies_defeated if rhythm_judge != null else 0,
 		"active_enemies": get_active_enemy_count(),
 		"director_triggered_events": encounter_director.triggered_count if encounter_director != null else 0,
-		"boss_active": active_boss != null and is_instance_valid(active_boss) and not active_boss.is_dead,
-		"boss_hp": active_boss.current_hp if (active_boss != null and is_instance_valid(active_boss) and not active_boss.is_dead) else 0,
+		"boss_active": active_boss != null and is_instance_valid(active_boss) and not active_boss.is_dead and not active_boss.is_retreating,
+		"boss_hp": active_boss.current_hp if (active_boss != null and is_instance_valid(active_boss) and not active_boss.is_dead and not active_boss.is_retreating) else 0,
 		"boss_max_hp": SeraphBoss.MAX_HP,
-		"boss_phase": active_boss.get_phase_label() if (active_boss != null and is_instance_valid(active_boss) and not active_boss.is_dead) else "CALM",
+		"boss_phase": active_boss.get_phase_label() if (active_boss != null and is_instance_valid(active_boss) and not active_boss.is_dead and not active_boss.is_retreating) else "CALM",
 		"boss_eta_sec": _get_boss_arrival_eta_sec(),
 		"boss_arrival_total_sec": _boss_spawn_time_sec,
+		"boss_shatter_count": rhythm_judge.boss_shatter_count if rhythm_judge != null else 0,
+		"boss_shatter_bonus": rhythm_judge.boss_shatter_bonus_total if rhythm_judge != null else 0,
+		"boss_shatter_banner_active": _boss_shatter_banner_sec > 0.0,
 		"victory_pending": _victory_pending,
 		"beats_received": _beats_received_count,
 		"beats_total": beats_total,
@@ -619,7 +694,13 @@ func _on_beat_triggered(
 func _on_section_changed(section_type: String, _intensity: float) -> void:
 	_current_accent_color = _color_for_section(section_type)
 	if active_boss != null and is_instance_valid(active_boss) and not active_boss.is_dead:
-		active_boss.set_music_section(section_type)
+		if is_full_track_mode() and (section_type == "COOLDOWN" or section_type == "CALM"):
+			if not active_boss.is_retreating:
+				active_boss.request_retreat()
+				if beat_guide_overlay != null:
+					beat_guide_overlay.spawn_judgment_popup(Vector2(640.0, 236.0), RhythmJudge.GRADE_GREAT, "ON", 0.0, "SERAFIM RECUA...")
+		else:
+			active_boss.set_music_section(section_type)
 	if web_bridge != null:
 		web_bridge.push_telemetry()
 
@@ -668,7 +749,7 @@ func _on_knight_defeated() -> void:
 		rhythm_clock.set_paused(true)
 	if music_player != null and music_player.playing:
 		music_player.stream_paused = true
-	var summary: Dictionary = rhythm_judge.build_run_summary(_input_mode, 0, true) if rhythm_judge != null else {}
+	var summary: Dictionary = rhythm_judge.build_run_summary(_input_mode, 0, true, _track_mode) if rhythm_judge != null else {}
 	if arena_hud != null:
 		arena_hud.show_run_summary(summary, true)
 	if web_bridge != null:
@@ -704,7 +785,7 @@ func _trigger_victory_summary() -> void:
 	if knight != null:
 		knight.input_enabled = false
 	var rem_hp: int = knight.current_hp if knight != null else PrismaticKnight.MAX_HP
-	var summary: Dictionary = rhythm_judge.build_run_summary(_input_mode, rem_hp, false) if rhythm_judge != null else {}
+	var summary: Dictionary = rhythm_judge.build_run_summary(_input_mode, rem_hp, false, _track_mode) if rhythm_judge != null else {}
 	if arena_hud != null:
 		arena_hud.show_run_summary(summary, false)
 	if web_bridge != null:
@@ -918,25 +999,41 @@ func _sync_visuals(delta: float) -> void:
 	if backdrop_rosacea != null:
 		if backdrop_nave != null:
 			backdrop_rosacea.position = ROSACEA_BASE_POS + backdrop_nave.get_mid_parallax_offset()
-		backdrop_rosacea.vitral_opacity = clampf(0.58 + 0.22 * section_intensity + 0.14 * active_pulse, 0.48, 0.90)
-		backdrop_rosacea.apply_beat_state(
-			active_pulse,
-			rhythm_clock.beat_phase,
-			bass,
-			mid,
-			high,
-			_display_accent_color,
-			active_time
-		)
+		var push_rosacea: bool = true
+		if _is_web_runtime and delta > 0.0:
+			_web_rosacea_acc += delta
+			if _web_rosacea_acc < 0.040 and active_pulse < 0.85:
+				push_rosacea = false
+			else:
+				_web_rosacea_acc = 0.0
+		if push_rosacea:
+			backdrop_rosacea.vitral_opacity = clampf(0.58 + 0.22 * section_intensity + 0.14 * active_pulse, 0.48, 0.90)
+			backdrop_rosacea.apply_beat_state(
+				active_pulse,
+				rhythm_clock.beat_phase,
+				bass,
+				mid,
+				high,
+				_display_accent_color,
+				active_time
+			)
 
-	if god_rays_rect != null and god_rays_rect.material is ShaderMaterial:
-		var ray_mat: ShaderMaterial = god_rays_rect.material as ShaderMaterial
-		ray_mat.set_shader_parameter("u_pulse", active_pulse)
-		ray_mat.set_shader_parameter("u_bass", clampf(bass, 0.0, 1.0))
-		ray_mat.set_shader_parameter("u_high", clampf(high, 0.0, 1.0))
-		ray_mat.set_shader_parameter("u_section_intensity", section_intensity)
-		ray_mat.set_shader_parameter("u_time", active_time)
-		ray_mat.set_shader_parameter("u_accent_color", _display_accent_color)
+	if god_rays_rect != null and god_rays_rect.visible and god_rays_rect.material is ShaderMaterial:
+		var push_rays: bool = true
+		if _is_web_runtime and delta > 0.0:
+			_web_godrays_acc += delta
+			if _web_godrays_acc < 0.050 and active_pulse < 0.85:
+				push_rays = false
+			else:
+				_web_godrays_acc = 0.0
+		if push_rays:
+			var ray_mat: ShaderMaterial = god_rays_rect.material as ShaderMaterial
+			ray_mat.set_shader_parameter("u_pulse", active_pulse)
+			ray_mat.set_shader_parameter("u_bass", clampf(bass, 0.0, 1.0))
+			ray_mat.set_shader_parameter("u_high", clampf(high, 0.0, 1.0))
+			ray_mat.set_shader_parameter("u_section_intensity", section_intensity)
+			ray_mat.set_shader_parameter("u_time", active_time)
+			ray_mat.set_shader_parameter("u_accent_color", _display_accent_color)
 
 	if abyss_mist_rect != null and abyss_mist_rect.visible and abyss_mist_rect.material is ShaderMaterial:
 		var mist_mat: ShaderMaterial = abyss_mist_rect.material as ShaderMaterial
@@ -960,65 +1057,74 @@ func _sync_visuals(delta: float) -> void:
 		)
 
 	if lighting_rig != null:
-		var orfeu_screen: Vector2 = knight.position if knight != null else geometry.logical_to_screen(_player_focus_logical)
-		var crystal_active: bool = training_crystal != null and training_crystal.crystal_enabled and not training_crystal.is_shattered()
-		var crystal_screen: Vector2 = training_crystal.position if training_crystal != null else geometry.logical_to_screen(TrainingCrystal.DEFAULT_LOGICAL_POS)
-		var casters: Array[Dictionary] = [
-			{
-				"pos": orfeu_screen,
-				"radius": 20.0,
-				"height": 76.0,
-				"color": CathedralLightingRig.COL_ORFEU_LIGHT,
-				"bounce": 0.45 + 0.50 * _player_glow_strength,
-			},
-		]
-		if crystal_active:
-			casters.append({
-				"pos": crystal_screen,
-				"radius": 24.0,
-				"height": 88.0,
-				"color": CathedralLightingRig.COL_CRYSTAL_LIGHT.lerp(_display_accent_color, 0.35),
-				"bounce": 0.68,
+		var push_lighting: bool = true
+		if _is_web_runtime and delta > 0.0:
+			_web_lighting_acc += delta
+			if _web_lighting_acc < 0.032 and active_pulse < 0.85:
+				push_lighting = false
+			else:
+				_web_lighting_acc = 0.0
+		if push_lighting:
+			var orfeu_screen: Vector2 = knight.position if knight != null else geometry.logical_to_screen(_player_focus_logical)
+			var crystal_active: bool = training_crystal != null and training_crystal.crystal_enabled and not training_crystal.is_shattered()
+			var crystal_screen: Vector2 = training_crystal.position if training_crystal != null else geometry.logical_to_screen(TrainingCrystal.DEFAULT_LOGICAL_POS)
+			var casters: Array[Dictionary] = [
+				{
+					"pos": orfeu_screen,
+					"radius": 20.0,
+					"height": 76.0,
+					"color": CathedralLightingRig.COL_ORFEU_LIGHT,
+					"bounce": 0.45 + 0.50 * _player_glow_strength,
+				},
+			]
+			var caster_limit: int = 2 if _is_web_runtime else CathedralLightingRig.MAX_CASTERS
+			if crystal_active and casters.size() < caster_limit:
+				casters.append({
+					"pos": crystal_screen,
+					"radius": 24.0,
+					"height": 88.0,
+					"color": CathedralLightingRig.COL_CRYSTAL_LIGHT.lerp(_display_accent_color, 0.35),
+					"bounce": 0.68,
+				})
+			for shard: ShardEnemy in active_shards:
+				if casters.size() >= caster_limit:
+					break
+				if is_instance_valid(shard) and not shard.is_dead:
+					casters.append({
+						"pos": shard.position,
+						"radius": 18.0,
+						"height": 64.0,
+						"color": COLOR_DROP,
+						"bounce": 0.72 if shard.ai_state == ShardEnemy.AiState.TELEGRAPH else 0.48,
+					})
+			for prisma: PrismaEnemy in active_prismas:
+				if casters.size() >= caster_limit:
+					break
+				if is_instance_valid(prisma) and not prisma.is_dead:
+					casters.append({
+						"pos": prisma.position,
+						"radius": 18.0,
+						"height": 72.0,
+						"color": COLOR_BUILDUP,
+						"bounce": 0.80 if prisma.ai_state == PrismaEnemy.AiState.CHARGE_ONSET else 0.52,
+					})
+			var boss_alive: bool = active_boss != null and is_instance_valid(active_boss) and not active_boss.is_dead
+			lighting_rig.apply_lighting_state({
+				"elapsed_sec": active_time,
+				"pulse": active_pulse,
+				"section_intensity": section_intensity,
+				"accent_color": _display_accent_color,
+				"rosacea_pos": backdrop_rosacea.position if backdrop_rosacea != null else ROSACEA_BASE_POS,
+				"orfeu_pos": orfeu_screen,
+				"orfeu_energy": 0.65 + 0.72 * _player_glow_strength,
+				"crystal_pos": crystal_screen,
+				"crystal_energy": 0.85 if crystal_active else 0.06,
+				"crystal_color": CathedralLightingRig.COL_CRYSTAL_LIGHT.lerp(_display_accent_color, 0.35),
+				"feature_pos": active_boss.position if boss_alive else ROSACEA_BASE_POS,
+				"feature_energy": (1.40 if rhythm_clock.current_section_type == "DROP" else 0.95) if boss_alive else 0.0,
+				"feature_color": active_boss.get_glow_color() if boss_alive else _display_accent_color,
+				"casters": casters,
 			})
-		for shard: ShardEnemy in active_shards:
-			if casters.size() >= CathedralLightingRig.MAX_CASTERS:
-				break
-			if is_instance_valid(shard) and not shard.is_dead:
-				casters.append({
-					"pos": shard.position,
-					"radius": 18.0,
-					"height": 64.0,
-					"color": COLOR_DROP,
-					"bounce": 0.72 if shard.ai_state == ShardEnemy.AiState.TELEGRAPH else 0.48,
-				})
-		for prisma: PrismaEnemy in active_prismas:
-			if casters.size() >= CathedralLightingRig.MAX_CASTERS:
-				break
-			if is_instance_valid(prisma) and not prisma.is_dead:
-				casters.append({
-					"pos": prisma.position,
-					"radius": 18.0,
-					"height": 72.0,
-					"color": COLOR_BUILDUP,
-					"bounce": 0.80 if prisma.ai_state == PrismaEnemy.AiState.CHARGE_ONSET else 0.52,
-				})
-		var boss_alive: bool = active_boss != null and is_instance_valid(active_boss) and not active_boss.is_dead
-		lighting_rig.apply_lighting_state({
-			"elapsed_sec": active_time,
-			"pulse": active_pulse,
-			"section_intensity": section_intensity,
-			"accent_color": _display_accent_color,
-			"rosacea_pos": backdrop_rosacea.position if backdrop_rosacea != null else ROSACEA_BASE_POS,
-			"orfeu_pos": orfeu_screen,
-			"orfeu_energy": 0.65 + 0.72 * _player_glow_strength,
-			"crystal_pos": crystal_screen,
-			"crystal_energy": 0.85 if crystal_active else 0.06,
-			"crystal_color": CathedralLightingRig.COL_CRYSTAL_LIGHT.lerp(_display_accent_color, 0.35),
-			"feature_pos": active_boss.position if boss_alive else ROSACEA_BASE_POS,
-			"feature_energy": (1.40 if rhythm_clock.current_section_type == "DROP" else 0.95) if boss_alive else 0.0,
-			"feature_color": active_boss.get_glow_color() if boss_alive else _display_accent_color,
-			"casters": casters,
-		})
 
 	if parallax_layer != null:
 		parallax_layer.apply_atmosphere(
@@ -1121,9 +1227,14 @@ func spawn_prism_projectile(
 func spawn_seraph_boss() -> SeraphBoss:
 	if combat_layer == null:
 		return null
-	if active_boss != null and is_instance_valid(active_boss) and not active_boss.is_dead:
-		active_boss.set_music_section(rhythm_clock.current_section_type if rhythm_clock != null else "DROP")
-		return active_boss
+	if active_boss != null and is_instance_valid(active_boss):
+		if not active_boss.is_dead and not active_boss.is_retreating:
+			active_boss.set_music_section(rhythm_clock.current_section_type if rhythm_clock != null else "DROP")
+			return active_boss
+		if active_boss.get_parent() != null:
+			active_boss.get_parent().remove_child(active_boss)
+		active_boss.free()
+		active_boss = null
 	var boss: SeraphBoss = SeraphBoss.new()
 	boss.name = "SeraphBoss"
 	combat_layer.add_child(boss)
@@ -1584,17 +1695,40 @@ func _on_enemy_shattered(
 		var tag: String = "PARRY SHATTER +%d" % awarded if killed_by_special else "SHATTER +%d" % awarded
 		beat_guide_overlay.spawn_judgment_popup(screen_pos, RhythmJudge.GRADE_PERFECT, "ON", 0.0, tag)
 
-	# Derrotar o Boss Serafim da Rosacea encerra a batalha com VITORIA apos 1s de celebracao!
+	# Comportamento ao derrotar o Boss Serafim da Rosacea:
+	# - FULL_TRACK (faixas CC0 / uploads): NAO encerra a musica; concede +1.500 BOSS SHATTER BONUS e recua ate o proximo DROP!
+	# - SPIKE_LOOP (demo curta de 16s / Sprint 6): celebra 1.0s e abre Tela de Vitoria.
 	if enemy_type == SeraphBoss.ENEMY_TYPE and not _victory_pending and not _victory_triggered:
-		_victory_pending = true
-		_victory_delay_sec = VICTORY_CELEBRATION_SEC
-		_clear_minions_and_hazards_on_victory()
-		if knight != null and knight.combat_sfx != null:
-			knight.combat_sfx.play_heal_chime()
-		if beat_guide_overlay != null:
-			beat_guide_overlay.spawn_judgment_popup(Vector2(640.0, 260.0), RhythmJudge.GRADE_PERFECT, "ON", 0.0, "SERAFIM ESTILHACADO! VITORIA!")
-		if arena_hud != null:
-			arena_hud.update_hud(get_telemetry_snapshot())
+		if is_full_track_mode():
+			var shatter_bonus: int = RhythmJudge.BOSS_SHATTER_BONUS
+			if rhythm_judge != null:
+				shatter_bonus = rhythm_judge.register_boss_shatter_bonus(RhythmJudge.BOSS_SHATTER_BONUS)
+			_boss_shatter_banner_sec = BOSS_SHATTER_BANNER_DURATION_SEC
+			_clear_boss_projectiles_only()
+			if knight != null and knight.combat_sfx != null:
+				knight.combat_sfx.play_heal_chime()
+			if beat_guide_overlay != null:
+				beat_guide_overlay.spawn_judgment_popup(Vector2(640.0, 260.0), RhythmJudge.GRADE_PERFECT, "ON", 0.0, "BOSS SHATTER BONUS +%d!" % shatter_bonus)
+			if arena_hud != null:
+				arena_hud.update_hud(get_telemetry_snapshot())
+			if web_bridge != null:
+				web_bridge.push_telemetry(true)
+		else:
+			_victory_pending = true
+			_victory_delay_sec = VICTORY_CELEBRATION_SEC
+			_clear_minions_and_hazards_on_victory()
+			if knight != null and knight.combat_sfx != null:
+				knight.combat_sfx.play_heal_chime()
+			if beat_guide_overlay != null:
+				beat_guide_overlay.spawn_judgment_popup(Vector2(640.0, 260.0), RhythmJudge.GRADE_PERFECT, "ON", 0.0, "SERAFIM ESTILHACADO! VITORIA!")
+			if arena_hud != null:
+				arena_hud.update_hud(get_telemetry_snapshot())
+
+
+func _clear_boss_projectiles_only() -> void:
+	for proj: PrismProjectile in active_projectiles:
+		if is_instance_valid(proj) and not proj.is_expired and proj.source_type == SeraphBoss.ENEMY_TYPE:
+			proj.is_expired = true
 
 
 func _clear_minions_and_hazards_on_victory() -> void:

@@ -31,6 +31,12 @@ var _elapsed_sec: float = 0.0
 var _beat_pulse: float = 0.0
 var _hurt_flash: float = 0.0
 var _strike_flash: float = 0.0
+var _is_web_runtime: bool = false
+var _web_redraw_acc: float = 0.0
+
+
+func _ready() -> void:
+	_is_web_runtime = OS.has_feature("web")
 
 
 static func get_shatter_palette() -> Array[Color]:
@@ -61,7 +67,13 @@ func update_rig(p_aim_dir: Vector2, delta: float) -> void:
 	_strike_flash = maxf(0.0, _strike_flash - safe_delta * 5.0)
 	if state == State.TELEGRAPH:
 		telegraph_progress = clampf(telegraph_progress + safe_delta * 1.6, 0.0, 1.0)
-	queue_redraw()
+	if not _is_web_runtime or _hurt_flash > 0.05 or _strike_flash > 0.05 or state == State.TELEGRAPH:
+		queue_redraw()
+	else:
+		_web_redraw_acc += safe_delta
+		if _web_redraw_acc >= 0.032:
+			_web_redraw_acc = 0.0
+			queue_redraw()
 
 
 func get_state_name() -> String:
@@ -87,7 +99,7 @@ func _draw() -> void:
 		_draw_lunge_telegraph(screen_dir, perp)
 
 	# 2. Sombra eliptica dura no piso
-	var shadow_pts: PackedVector2Array = _build_ellipse(Vector2(0.0, 4.0), 18.0, 9.0, 20)
+	var shadow_pts: PackedVector2Array = _build_ellipse(Vector2(0.0, 4.0), 18.0, 9.0, 12 if _is_web_runtime else 20)
 	draw_colored_polygon(shadow_pts, COL_SHADOW)
 
 	# 3. Postura dinamica por estado (recuo no TELEGRAPH, esticada no STRIKE, tremor no HURT)
@@ -206,7 +218,7 @@ func _stroke_closed(poly: PackedVector2Array, color: Color, width: float) -> voi
 		return
 	var closed: PackedVector2Array = poly.duplicate()
 	closed.append(poly[0])
-	draw_polyline(closed, color, width, true)
+	draw_polyline(closed, color, width, not _is_web_runtime)
 
 
 func _build_ellipse(center_pt: Vector2, rx: float, ry: float, segs: int) -> PackedVector2Array:

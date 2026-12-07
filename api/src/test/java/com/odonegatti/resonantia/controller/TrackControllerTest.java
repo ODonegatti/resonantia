@@ -1,24 +1,35 @@
 package com.odonegatti.resonantia.controller;
 
+import com.odonegatti.resonantia.dto.TrackCatalogItemDto;
+import com.odonegatti.resonantia.dto.TrackCatalogPageResponse;
 import com.odonegatti.resonantia.dto.TrackMetadataResponse;
 import com.odonegatti.resonantia.dto.TrackUploadResponse;
 import com.odonegatti.resonantia.exception.AnalysisConflictException;
+import com.odonegatti.resonantia.exception.ExternalMediaImportException;
 import com.odonegatti.resonantia.exception.GlobalExceptionHandler;
 import com.odonegatti.resonantia.exception.ResourceNotFoundException;
 import com.odonegatti.resonantia.exception.UnsupportedAudioMediaException;
 import com.odonegatti.resonantia.model.AnalysisJobStatus;
 import com.odonegatti.resonantia.service.BeatmapQueryService;
+import com.odonegatti.resonantia.service.TikTokTrackImportService;
+import com.odonegatti.resonantia.service.TrackCatalogService;
 import com.odonegatti.resonantia.service.TrackIngestionService;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.math.BigDecimal;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 import static org.mockito.ArgumentMatchers.any;
@@ -26,6 +37,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -45,6 +57,12 @@ class TrackControllerTest {
 
     @MockitoBean
     private BeatmapQueryService beatmapQueryService;
+
+    @MockitoBean
+    private TrackCatalogService trackCatalogService;
+
+    @MockitoBean
+    private TikTokTrackImportService tikTokTrackImportService;
 
     @Test
     void shouldReturn202AcceptedWithLocationWhenTrackIsQueued() throws Exception {
@@ -152,5 +170,101 @@ class TrackControllerTest {
         mockMvc.perform(get("/api/tracks/{sha256}", "0".repeat(64)))
                 .andExpect(status().isNotFound())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON));
+    }
+
+    @Test
+    void shouldSearchTrackCatalogWithPaginationAndStreamAudio(@TempDir Path tempDir) throws Exception {
+        TrackCatalogPageResponse catalogPage = new TrackCatalogPageResponse(
+                "vitral",
+                0,
+                20,
+                1,
+                1,
+                List.of(new TrackCatalogItemDto(
+                        SHA,
+                        "Vitral Requiem",
+                        "ODonegatti",
+                        "vitral.mp3",
+                        "audio/mpeg",
+                        512_000L,
+                        138.2,
+                        new BigDecimal("128.00"),
+                        true,
+                        7,
+                        95_400,
+                        "/api/tracks/" + SHA + "/audio",
+                        "/api/tracks/" + SHA + "/chart",
+                        Instant.parse("2026-12-06T20:00:00Z")
+                ))
+        );
+        when(trackCatalogService.searchCatalog("vitral", 0, 20)).thenReturn(catalogPage);
+
+        mockMvc.perform(get("/api/tracks").param("q", "vitral").param("page", "0").param("size", "20"))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.query").value("vitral"))
+                .andExpect(jsonPath("$.totalTracks").value(1))
+                .andExpect(jsonPath("$.items[0].trackSha256").value(SHA))
+                .andExpect(jsonPath("$.items[0].title").value("Vitral Requiem"))
+                .andExpect(jsonPath("$.items[0].playersCount").value(7))
+                .andExpect(jsonPath("$.items[0].audioUrl").value("/api/tracks/" + SHA + "/audio"));
+
+        Path audioFile = tempDir.resolve("vitral.mp3");
+        byte[] audioBytes = "ID3demo-audio-stream".getBytes();
+        Files.write(audioFile, audioBytes);
+
+        when(trackCatalogService.loadTrackAudio(SHA)).thenReturn(
+                new TrackCatalogService.AudioFileResult(
+                        audioFile,
+                        MediaType.parseMediaType("audio/mpeg"),
+                        audioBytes.length,
+                        "vitral.mp3"
+                )
+        );
+
+        mockMvc.perform(get("/api/tracks/{sha256}/audio", SHA))
+                .andExpect(status().isOk())
+                .andExpect(content().contentType("audio/mpeg"))
+                .andExpect(header().string("Cache-Control", org.hamcrest.Matchers.containsString("immutable")))
+                .andExpect(content().bytes(audioBytes));
+    }
+
+    @Test
+    void shouldImportTikTokUrlAndReturnProblemDetailOnExtractionError() throws Exception {
+        UUID jobId = UUID.fromString("88888888-8888-8888-8888-888888888888");
+        TrackUploadResponse response = new TrackUploadResponse(
+                SHA, jobId, "QUEUED", false, false, "Cathedral Edit", "TikTok DJ",
+                "/api/jobs/" + jobId + "/stream", "/api/tracks/" + SHA + "/chart"
+        );
+        when(tikTokTrackImportService.importFromTikTokUrl(
+                "https://vm.tiktok.com/ZM8abc/", "Cathedral Edit", "TikTok DJ"
+        )).thenReturn(new TrackIngestionService.IngestResult(response, false));
+
+        mockMvc.perform(post("/api/tracks/import-tiktok")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"url":"https://vm.tiktok.com/ZM8abc/","title":"Cathedral Edit","artist":"TikTok DJ"}
+                                """))
+                .andExpect(status().isAccepted())
+                .andExpect(header().string("Location", "/api/jobs/" + jobId))
+                .andExpect(jsonPath("$.trackSha256").value(SHA))
+                .andExpect(jsonPath("$.status").value("QUEUED"));
+
+        when(tikTokTrackImportService.importFromTikTokUrl("https://vm.tiktok.com/private/", null, null))
+                .thenThrow(new ExternalMediaImportException(
+                        HttpStatus.UNPROCESSABLE_ENTITY,
+                        "TIKTOK_VIDEO_UNAVAILABLE",
+                        "Vídeo privado."
+                ));
+
+        mockMvc.perform(post("/api/tracks/import-tiktok")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"url":"https://vm.tiktok.com/private/"}
+                                """))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.errorCode").value("TIKTOK_VIDEO_UNAVAILABLE"))
+                .andExpect(jsonPath("$.detail").value("Vídeo privado."));
     }
 }

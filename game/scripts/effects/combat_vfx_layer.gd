@@ -23,6 +23,19 @@ var _bursts: Array[Dictionary] = []
 var _shards: Array[Dictionary] = []
 var _impact_flash_timer: float = 0.0
 var _impact_flash_color: Color = COL_CYAN
+var _is_web_runtime: bool = false
+var _had_vfx_last_frame: bool = false
+
+
+func _ready() -> void:
+	_is_web_runtime = OS.has_feature("web")
+
+
+func _request_redraw_if_needed() -> void:
+	var has_vfx: bool = (not _slashes.is_empty()) or (not _dash_ghosts.is_empty()) or (not _speed_lines.is_empty()) or (not _bursts.is_empty()) or (not _shards.is_empty()) or (_impact_flash_timer > 0.0)
+	if has_vfx or _had_vfx_last_frame:
+		_had_vfx_last_frame = has_vfx
+		queue_redraw()
 
 
 func reset_vfx() -> void:
@@ -32,7 +45,7 @@ func reset_vfx() -> void:
 	_bursts.clear()
 	_shards.clear()
 	_impact_flash_timer = 0.0
-	queue_redraw()
+	_request_redraw_if_needed()
 
 
 func spawn_slash_smear(
@@ -63,7 +76,7 @@ func spawn_slash_smear(
 	if grade == RhythmJudge.GRADE_PERFECT:
 		spawn_impact_star(tip_screen, color, 28.0, false)
 	_spawn_glass_shards(tip_screen, dir, color, 11 if grade == RhythmJudge.GRADE_PERFECT else 6)
-	queue_redraw()
+	_request_redraw_if_needed()
 
 
 func spawn_dash_ghost(snapshot: Dictionary, step_index: int, grade: String) -> void:
@@ -84,7 +97,7 @@ func spawn_dash_ghost(snapshot: Dictionary, step_index: int, grade: String) -> v
 		"age": 0.0,
 		"life": 0.20,
 	})
-	queue_redraw()
+	_request_redraw_if_needed()
 
 
 func spawn_dash_burst(origin_screen: Vector2, dash_dir_logical: Vector2, color: Color, is_perfect: bool) -> void:
@@ -116,7 +129,7 @@ func spawn_dash_burst(origin_screen: Vector2, dash_dir_logical: Vector2, color: 
 		"age": 0.0,
 		"life": 0.22,
 	})
-	queue_redraw()
+	_request_redraw_if_needed()
 
 
 func spawn_impact_star(pos_screen: Vector2, color: Color, star_size: float, trigger_impact_frame: bool) -> void:
@@ -134,7 +147,7 @@ func spawn_impact_star(pos_screen: Vector2, color: Color, star_size: float, trig
 	if trigger_impact_frame:
 		_impact_flash_timer = 0.048
 		_impact_flash_color = color
-	queue_redraw()
+	_request_redraw_if_needed()
 
 
 func step_vfx(delta: float) -> void:
@@ -162,7 +175,7 @@ func step_vfx(delta: float) -> void:
 			sh["rot"] = float(sh.get("rot", 0.0)) + float(sh.get("spin", 6.0)) * safe_delta
 		idx -= 1
 
-	queue_redraw()
+	_request_redraw_if_needed()
 
 
 func get_active_effect_count() -> int:
@@ -182,9 +195,10 @@ func _tick_array(arr: Array[Dictionary], delta: float) -> void:
 
 
 func _spawn_glass_shards(origin_screen: Vector2, base_dir: Vector2, color: Color, count: int) -> void:
+	var eff_count: int = maxi(3, int(ceil(float(count) * 0.55))) if _is_web_runtime else count
 	var base_ang: float = atan2(base_dir.y, base_dir.x)
-	for i: int in range(count):
-		var spread: float = (TAU * float(i) / float(maxi(1, count))) + base_ang
+	for i: int in range(eff_count):
+		var spread: float = (TAU * float(i) / float(maxi(1, eff_count))) + base_ang
 		var speed: float = 125.0 + float((i * 53) % 185)
 		_shards.append({
 			"pos": origin_screen,
@@ -196,6 +210,9 @@ func _spawn_glass_shards(origin_screen: Vector2, base_dir: Vector2, color: Color
 			"age": 0.0,
 			"life": 0.22 + float(i % 3) * 0.06,
 		})
+	var shard_cap: int = 28 if _is_web_runtime else 72
+	while _shards.size() > shard_cap:
+		_shards.pop_front()
 
 
 func _draw() -> void:
@@ -211,8 +228,8 @@ func _draw() -> void:
 		var length: float = float(line.get("length", 50.0)) * (0.4 + 0.6 * t)
 		var col: Color = line.get("color", COL_CYAN) as Color
 		col.a = t
-		draw_line(st, st + dir_v * length, COL_INK, 4.4 * t, true)
-		draw_line(st, st + dir_v * length, col, 2.2 * t, true)
+		draw_line(st, st + dir_v * length, COL_INK, 4.4 * t, not _is_web_runtime)
+		draw_line(st, st + dir_v * length, col, 2.2 * t, not _is_web_runtime)
 
 	# 3. Smear frames graficos de golpe (Hollow Knight + Hades)
 	for sl: Dictionary in _slashes:
@@ -239,7 +256,7 @@ func _draw() -> void:
 		draw_colored_polygon(diamond, col_sh)
 		var closed_d: PackedVector2Array = diamond.duplicate()
 		closed_d.append(diamond[0])
-		draw_polyline(closed_d, Color(COL_INK.r, COL_INK.g, COL_INK.b, col_sh.a), 1.3, true)
+		draw_polyline(closed_d, Color(COL_INK.r, COL_INK.g, COL_INK.b, col_sh.a), 1.3, not _is_web_runtime)
 
 	# 6. Breve flash de impacto (impact frame de alto contraste no Perfect Parry)
 	if _impact_flash_timer > 0.0:
@@ -268,14 +285,14 @@ func _draw_dash_ghost(ghost: Dictionary) -> void:
 	draw_colored_polygon(sil, col)
 	var closed_s: PackedVector2Array = sil.duplicate()
 	closed_s.append(sil[0])
-	draw_polyline(closed_s, Color(COL_INK.r, COL_INK.g, COL_INK.b, stepped_alpha * 0.9), 1.8, true)
+	draw_polyline(closed_s, Color(COL_INK.r, COL_INK.g, COL_INK.b, stepped_alpha * 0.9), 1.8, not _is_web_runtime)
 
 	var plume: PackedVector2Array = ghost.get("plume", PackedVector2Array()) as PackedVector2Array
 	if plume.size() >= 3:
 		var shifted: PackedVector2Array = PackedVector2Array()
 		for pt: Vector2 in plume:
 			shifted.append(pos + pt)
-		draw_polyline(shifted, Color(COL_WHITE.r, COL_WHITE.g, COL_WHITE.b, stepped_alpha * 0.85), 3.0, true)
+		draw_polyline(shifted, Color(COL_WHITE.r, COL_WHITE.g, COL_WHITE.b, stepped_alpha * 0.85), 3.0, not _is_web_runtime)
 
 
 func _draw_slash_smear(sl: Dictionary) -> void:
@@ -292,7 +309,7 @@ func _draw_slash_smear(sl: Dictionary) -> void:
 	var grade: String = str(sl.get("grade", RhythmJudge.GRADE_PERFECT))
 	var col: Color = sl.get("color", COL_CYAN) as Color
 
-	var segs: int = 20
+	var segs: int = 12 if _is_web_runtime else 20
 	var outer_pts: PackedVector2Array = PackedVector2Array()
 	var mid_pts: PackedVector2Array = PackedVector2Array()
 	var inner_pts: PackedVector2Array = PackedVector2Array()
@@ -324,15 +341,18 @@ func _draw_slash_smear(sl: Dictionary) -> void:
 
 	# 3) Fendas graficas de nanquim (estilo vitral rachado / traco de pincel seco — tira 100% a cara de IA!)
 	if grade != RhythmJudge.GRADE_OFF_BEAT and segs >= 12:
+		var i_a: int = int(segs * 0.25)
+		var i_b: int = int(segs * 0.50)
+		var i_c: int = int(segs * 0.72)
 		var slit_a: PackedVector2Array = PackedVector2Array([
-			inner_pts[5].lerp(mid_pts[5], 0.35),
-			inner_pts[10].lerp(mid_pts[10], 0.55),
-			inner_pts[14].lerp(mid_pts[14], 0.25),
+			inner_pts[i_a].lerp(mid_pts[i_a], 0.35),
+			inner_pts[i_b].lerp(mid_pts[i_b], 0.55),
+			inner_pts[i_c].lerp(mid_pts[i_c], 0.25),
 		])
-		draw_polyline(slit_a, Color(COL_INK.r, COL_INK.g, COL_INK.b, 0.88 * fade), 2.8, true)
+		draw_polyline(slit_a, Color(COL_INK.r, COL_INK.g, COL_INK.b, 0.88 * fade), 2.8, not _is_web_runtime)
 
 	# 4) Contorno fino de nanquim na aresta externa
-	draw_polyline(outer_pts, Color(COL_INK.r, COL_INK.g, COL_INK.b, 0.75 * fade), 1.6, true)
+	draw_polyline(outer_pts, Color(COL_INK.r, COL_INK.g, COL_INK.b, 0.75 * fade), 1.6, not _is_web_runtime)
 
 
 func _draw_burst(burst: Dictionary) -> void:
@@ -353,8 +373,8 @@ func _draw_burst(burst: Dictionary) -> void:
 	for i: int in range(sides + 1):
 		var ang: float = (TAU * float(i % sides)) / float(sides)
 		ring.append(pos + Vector2(cos(ang) * r, sin(ang) * r * (y_scale if is_floor else 0.90)))
-	draw_polyline(ring, Color(COL_INK.r, COL_INK.g, COL_INK.b, 0.75 * fade), 4.2, true)
-	draw_polyline(ring, Color(col.r, col.g, col.b, 0.95 * fade), 2.2, true)
+	draw_polyline(ring, Color(COL_INK.r, COL_INK.g, COL_INK.b, 0.75 * fade), 4.2, not _is_web_runtime)
+	draw_polyline(ring, Color(col.r, col.g, col.b, 0.95 * fade), 2.2, not _is_web_runtime)
 
 	# Estrela geometrica de 4 pontas (Hi-Fi RUSH / Hades)
 	if star_sz > 1.0:
@@ -368,7 +388,7 @@ func _draw_burst(burst: Dictionary) -> void:
 		draw_colored_polygon(star, Color(COL_WHITE.r, COL_WHITE.g, COL_WHITE.b, 0.95 * fade))
 		var closed_star: PackedVector2Array = star.duplicate()
 		closed_star.append(star[0])
-		draw_polyline(closed_star, Color(col.r, col.g, col.b, 0.95 * fade), 2.0, true)
+		draw_polyline(closed_star, Color(col.r, col.g, col.b, 0.95 * fade), 2.0, not _is_web_runtime)
 
 
 func _stitch_ribbon(outer_pts: PackedVector2Array, inner_pts: PackedVector2Array) -> PackedVector2Array:

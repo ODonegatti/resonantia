@@ -5,6 +5,7 @@ import com.odonegatti.resonantia.model.AnalysisJobStatus;
 import com.odonegatti.resonantia.model.BeatmapEntity;
 import com.odonegatti.resonantia.model.PlayerBestRun;
 import com.odonegatti.resonantia.model.RunEntity;
+import com.odonegatti.resonantia.model.TrackCatalogRow;
 import com.odonegatti.resonantia.model.TrackEntity;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -158,5 +159,32 @@ class JdbcRepositoriesTest {
         );
         assertThat(beatmap.bpm()).isEqualByComparingTo("128.00");
         assertThat(run.playerTag()).isEqualTo("ODonegatti");
+    }
+
+    @Test
+    void shouldQueryTrackCatalogWithZeroNPlusOneLateralSql() throws Exception {
+        JdbcClient jdbc = mock(JdbcClient.class);
+        JdbcClient.StatementSpec spec = mock(JdbcClient.StatementSpec.class);
+        JdbcClient.MappedQuerySpec<Long> countMapped = mock(JdbcClient.MappedQuerySpec.class);
+        JdbcClient.MappedQuerySpec<TrackCatalogRow> rowMapped = mock(JdbcClient.MappedQuerySpec.class);
+
+        when(jdbc.sql(anyString())).thenReturn(spec);
+        when(spec.param(anyString(), any())).thenReturn(spec);
+        when(spec.query(Long.class)).thenReturn(countMapped);
+        when(spec.query(any(RowMapper.class))).thenReturn(rowMapped);
+        when(countMapped.single()).thenReturn(2L);
+        when(rowMapped.list()).thenReturn(List.of());
+
+        TrackRepository repo = new TrackRepository(jdbc);
+        assertThat(repo.countCatalogTracks(null)).isEqualTo(2L);
+        assertThat(repo.findCatalogPage("%vitral%", 20, 0)).isEmpty();
+
+        ArgumentCaptor<String> sqlCaptor = ArgumentCaptor.forClass(String.class);
+        verify(jdbc, org.mockito.Mockito.times(2)).sql(sqlCaptor.capture());
+        assertThat(sqlCaptor.getAllValues().get(0)).contains("INNER JOIN beatmaps");
+        assertThat(sqlCaptor.getAllValues().get(1))
+                .contains("LEFT JOIN LATERAL")
+                .contains("LOWER(t.title) LIKE :pattern ESCAPE")
+                .contains("LIMIT :limit OFFSET :offset");
     }
 }
