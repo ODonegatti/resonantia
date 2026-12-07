@@ -291,6 +291,57 @@ def test_end_to_end_pipeline_processes_valid_track_and_poison_pill(tmp_path: Pat
     assert "status = 'FAILED'" in "\n".join(sql for sql, _ in pg_log)
 
 
+def test_pipeline_skips_public_redis_chart_cache_when_cache_chart_is_false(tmp_path: Path) -> None:
+    storage_dir = tmp_path / "uploads"
+    storage_dir.mkdir()
+    wav_path = storage_dir / "pending_community.wav"
+    sha256 = _write_percussive_wav(wav_path, duration_sec=6.0)
+
+    loaded_model = load_tcn_model(_resolve_release_model_path(), verify_sha256=True)
+    pg_log: list[tuple[str, tuple[Any, ...] | None]] = []
+    pg_repo = PostgresRepository(
+        "host=postgres dbname=resonantia",
+        connect_fn=lambda _dsn: _FakePgConnection(pg_log),
+    )
+    fake_redis = _FakeFullRedis()
+    redis_store = RedisJobStore(fake_redis, chart_cache_ttl_sec=86_400)
+    dlq = DeadLetterPublisher(fake_redis, dlq_key="resonantia:tracks:dlq")
+
+    pipeline = AudioAnalysisPipeline(
+        loaded_model=loaded_model,
+        storage_dir=storage_dir,
+        postgres_repo=pg_repo,
+        redis_store=redis_store,
+        worker_id="worker-pending",
+    )
+    consumer = RedisStreamConsumer(
+        fake_redis,
+        stream_key="resonantia:tracks:stream",
+        consumer_group="audio-workers",
+        worker_id="worker-pending",
+        dlq_publisher=dlq,
+        on_terminal_failure=pipeline.handle_terminal_failure,
+    )
+
+    pending_job_id = str(uuid.uuid4())
+    fake_redis.xadd(
+        "resonantia:tracks:stream",
+        {
+            "job_id": pending_job_id,
+            "sha256": sha256,
+            "audio_path": "pending_community.wav",
+            "title": "Community Pending",
+            "artist": "Indie",
+            "cache_chart": "false",
+        },
+    )
+
+    assert consumer.process_once(lambda j: pipeline.process_job(j)) == 1
+    assert fake_redis.get(chart_cache_key(sha256)) is None
+    assert fake_redis.hashes[job_snapshot_key(pending_job_id)]["status"] == "COMPLETED"
+    assert "INSERT INTO beatmaps" in "\n".join(sql for sql, _ in pg_log)
+
+
 def test_parse_args_and_offline_generate_chart_cli(tmp_path: Path) -> None:
     worker_args = parse_args(["--once"])
     assert worker_args.command is None

@@ -266,3 +266,27 @@ def test_redis_job_store_caches_chart_snapshots_hash_and_publishes_sse_events() 
     assert [c for c, _ in client.published] == [channel, channel, channel]
     published_statuses = [json.loads(msg)["status"] for _, msg in client.published]
     assert published_statuses == ["PROCESSING", "COMPLETED", "FAILED"]
+
+
+def test_redis_job_store_skips_public_chart_cache_when_cache_chart_is_false() -> None:
+    client = _FakeRedisClient()
+    store = RedisJobStore(client, chart_cache_ttl_sec=7200, job_snapshot_ttl_sec=3600)
+
+    job_id = str(uuid.uuid4())
+    sha = "d" * 64
+    chart = _sample_chart(sha)
+
+    ev_done = store.cache_chart_and_publish_completed(
+        job_id=job_id,
+        sha256=sha,
+        chart=chart,
+        worker_id="worker-pending",
+        attempt=1,
+        processing_ms=310,
+        updated_at="2026-12-06T20:00:00Z",
+        cache_chart=False,
+    )
+    assert ev_done["status"] == "COMPLETED"
+    assert store.get_cached_chart_json(sha) is None
+    assert chart_cache_key(sha) not in client.kv
+    assert client.hashes[job_snapshot_key(job_id)]["status"] == "COMPLETED"
